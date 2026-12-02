@@ -24,7 +24,6 @@ function loadMembers(flat) {
     console.log('部门数：' + list.length);
     const deptMap = {};
     list.forEach(function (x) { deptMap[String(x.id)] = x.name || ''; });
-    fs.writeFileSync(path.join(DATA, 'wecom-departments.json'), JSON.stringify(deptMap, null, 2), { mode: 0o600 });
 
     const seen = new Set();
     const members = [];
@@ -42,7 +41,7 @@ function loadMembers(flat) {
           console.log('  警告：部门 ' + dept.id + ' 读取失败：' + e.message);
         });
       });
-    }, Promise.resolve()).then(function () { return members; });
+    }, Promise.resolve()).then(function () { return { members: members, deptMap: deptMap }; });
   });
 }
 
@@ -51,9 +50,13 @@ async function main() {
   if (!secret) throw new Error('缺少密钥：' + path.join(DATA, 'wecom-client-secret.txt'));
   console.log('中转服务：' + wecom.RELAY);
 
-  const members = await loadMembers(secret);
+  const loaded = await loadMembers(secret);
+  const members = loaded.members;
   console.log('成员数：' + members.length);
-  fs.writeFileSync(path.join(DATA, 'wecom-members.json'), JSON.stringify(members, null, 2), { mode: 0o600 });
+  if (!members.length) {
+    console.log('未拉到任何成员，多为接口权限未开通或可见范围为空；本地快照保持不变，不做任何写入。');
+    return;
+  }
 
   const accPath = path.join(DATA, 'accounts.json');
   const accounts = JSON.parse(fs.readFileSync(accPath, 'utf8'));
@@ -92,8 +95,10 @@ async function main() {
     console.log('\n预览模式，未写入。确认无误后加 --apply 执行。');
     return;
   }
+  fs.writeFileSync(path.join(DATA, 'wecom-departments.json'), JSON.stringify(loaded.deptMap, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(DATA, 'wecom-members.json'), JSON.stringify(members, null, 2), { mode: 0o600 });
   fs.writeFileSync(accPath, JSON.stringify(accounts, null, 2), { mode: 0o600 });
-  console.log('\n已写入 ' + changed + ' 人的 userid 校正。需重启服务生效。');
+  console.log('\n已写入 ' + changed + ' 人的 userid 校正，并更新通讯录快照。需重启服务生效。');
 }
 
 main().catch(function (e) { console.error('同步失败：' + e.message); process.exitCode = 1; });
