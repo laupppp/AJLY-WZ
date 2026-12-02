@@ -5042,6 +5042,23 @@ module.exports = {
   }
 
   /* ---------- 6. 启动 ---------- */
+  /* 企业微信内置浏览器里免点击自动登录；普通浏览器仍显示登录框。
+   * 退出登录会写 skip 标记，避免刚退出又被自动拉回去，方便切换账号。 */
+  function maybeWecomAutoLogin() {
+    if (!ENABLED) return false;
+    const ua = String(navigator.userAgent || '');
+    if (!/wxwork/i.test(ua)) return false;
+    try { if (sessionStorage.getItem(PREFIX + 'wecom_auto_skip') === '1') return false; } catch (e) {}
+    const key = PREFIX + 'wecom_auto_at';
+    let tried = 0;
+    try { tried = Number(sessionStorage.getItem(key) || 0); } catch (e) {}
+    const now = Date.now();
+    if (tried && now - tried < 5 * 60 * 1000) return false;
+    try { sessionStorage.setItem(key, String(now)); } catch (e) {}
+    location.replace((location.origin || '') + '/login/wecom');
+    return true;
+  }
+
   function ready() {
     if (!ENABLED) return Promise.resolve(null);
 
@@ -5057,6 +5074,9 @@ module.exports = {
     }
     token = getToken(TOKEN_KEY);
     if (!token) {
+      if (maybeWecomAutoLogin()) {
+        return new Promise(function () { /* 正在企微内自动登录 */ });
+      }
       showLogin('');
       return new Promise(function () { /* 登录成功后整页重载，这里刻意不 resolve */ });
     }
@@ -5109,6 +5129,7 @@ module.exports = {
     token: function () { return token; },
     logout: function () {
       setToken('');
+      try { sessionStorage.setItem(PREFIX + 'wecom_auto_skip', '1'); } catch (e) {}
       location.reload();
     }
   };
