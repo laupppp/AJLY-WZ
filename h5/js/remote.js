@@ -126,6 +126,9 @@
         ? '<input id="remote-user" type="text" placeholder="用户名" autocomplete="username" style="' + fieldStyle + '" />' +
           '<input id="remote-pass" type="password" placeholder="密码" autocomplete="current-password" style="' + fieldStyle + '" />'
         : '<input id="remote-token" type="password" placeholder="粘贴访问令牌" autocomplete="off" style="' + fieldStyle + '" />';
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+      const wecomHref = (location.origin || '') + '/login/wecom';
+      const wecomTarget = isMac ? ' target="_blank" rel="noopener"' : '';
       host.innerHTML =
         '<div style="width:100%;max-width:420px;background:#fff;border:1px solid #dce4ee;border-radius:14px;padding:28px">' +
         '<div style="font-size:19px;font-weight:600;margin-bottom:6px">安居乐寓物资采购</div>' +
@@ -138,7 +141,7 @@
           (mode === 'password' ? '改用访问令牌登录' : '改用账号密码登录') + '</a></div>' +
         '<div style="display:flex;align-items:center;gap:10px;margin:18px 0 12px;color:#a9b6c6;font-size:12px">' +
           '<span style="flex:1;height:1px;background:#dce4ee"></span>或者<span style="flex:1;height:1px;background:#dce4ee"></span></div>' +
-        '<a href="' + API + '/login/wecom" style="display:block;width:100%;box-sizing:border-box;padding:11px;border:1px solid #164e87;border-radius:8px;background:#fff;color:#164e87;font-size:15px;text-align:center;text-decoration:none;cursor:pointer">企业微信扫码登录</a>' +
+        '<a href="' + wecomHref + '"' + wecomTarget + ' style="display:block;width:100%;box-sizing:border-box;padding:11px;border:1px solid #164e87;border-radius:8px;background:#fff;color:#164e87;font-size:15px;text-align:center;text-decoration:none;cursor:pointer">企业微信扫码登录</a>' +
         '<div style="color:#92a1b3;font-size:12px;margin-top:14px">身份由服务端判定，进入后不能自行切换角色。</div>' +
         '</div>';
 
