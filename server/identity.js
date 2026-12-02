@@ -26,10 +26,10 @@ function hashPassword(password, salt) {
 }
 function makeAccount(base, existing) {
   const salt = (existing && existing.salt) || crypto.randomBytes(16).toString('hex');
+  // 兼容老数据里已有的明文密码用于计算 hash，但绝不写回文件
   const password = (existing && existing.password) || randomPassword();
   return Object.assign({}, base, {
     salt: salt,
-    password: password,
     hash: hashPassword(password, salt),
     token: (existing && existing.token) || randomToken()
   });
@@ -205,7 +205,7 @@ function writeAccountSheet(DATA, index) {
     '安居乐寓物资采购 · 试点账号（用户名 + 密码）',
     '生成时间：' + new Date().toLocaleString('zh-CN'),
     '请把「姓名 + 用户名 + 密码」单独发给对应人员，不要把本文件发到群里。',
-    '门店用手机浏览器打开系统地址，用用户名 + 密码登录；token 仍可作为备用方式。',
+    '门店用手机浏览器打开系统地址，用用户名 + 密码登录；在企业微信内打开可自动登录。',
     '休假/停用账号不可登录；代管授权到期自动失效，只需改 grants.json，不动账号。',
     ''
   ];
@@ -214,8 +214,7 @@ function writeAccountSheet(DATA, index) {
     const p = index.BY_ID.get(id);
     lines.push(a.name + '　[' + (p ? p.role : '无有效授权') + ']　id=' + id + (a.active === false ? '　【' + a.status + '·不可登录】' : ''));
     lines.push('  用户名: ' + a.username);
-    lines.push('  密码: ' + (a.password || '（见首次生成记录）'));
-    lines.push('  token（备用）: ' + (a.token || ''));
+    lines.push('  密码: （不落盘，需要重置请联系管理员）');
     if (a.wecom_userid && a.wecom_userid !== id) lines.push('  企微 userid: ' + a.wecom_userid + (a.userid_verified ? '' : '（待校正）'));
     if (p) {
       if (p.role === 'store') lines.push('  可下单门店: ' + (p.stores || []).join('、'));
@@ -241,9 +240,25 @@ function bindWecomUserid(DATA, id, userid, department) {
   return true;
 }
 
+/* 重置密码：只把 hash/salt 落盘，明文通过返回值交给管理员单独分发，不写入任何文件 */
+function resetPassword(DATA, id) {
+  const p = path.join(DATA, 'accounts.json');
+  const accounts = JSON.parse(fs.readFileSync(p, 'utf8'));
+  const a = accounts[id];
+  if (!a) return null;
+  const password = randomPassword();
+  const salt = crypto.randomBytes(16).toString('hex');
+  a.salt = salt;
+  a.hash = hashPassword(password, salt);
+  delete a.password;
+  fs.writeFileSync(p, JSON.stringify(accounts, null, 2), { mode: 0o600 });
+  return password;
+}
+
 module.exports = {
   buildIndex: buildIndex,
   writeAccountSheet: writeAccountSheet,
   activeGrant: activeGrant,
-  bindWecomUserid: bindWecomUserid
+  bindWecomUserid: bindWecomUserid,
+  resetPassword: resetPassword
 };

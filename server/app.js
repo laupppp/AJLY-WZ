@@ -38,6 +38,29 @@ DB.exec(`
     id INTEGER PRIMARY KEY CHECK(id = 1),
     body TEXT NOT NULL CHECK(json_valid(body))
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    account TEXT NOT NULL,
+    createdAt TEXT NOT NULL,
+    expiresAt TEXT NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account);
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    orderId TEXT,
+    kind TEXT,
+    actor TEXT,
+    body TEXT NOT NULL,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS audit_order ON audit_log(orderId);
+  CREATE TABLE IF NOT EXISTS login_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS login_attempts_key ON login_attempts(key);
 `);
 
 const KEEP_DEMO = process.env.AJLY_KEEP_DEMO === '1';
@@ -52,20 +75,70 @@ const initial = Object.assign({}, SEED_STATE, {
 });
 DB.prepare('INSERT OR IGNORE INTO shared_state VALUES (1, ?)').run(JSON.stringify(initial));
 
-const load = () => JSON.parse(DB.prepare('SELECT body FROM shared_state WHERE id = 1').get().body);
-const save = (s) => DB.prepare('UPDATE shared_state SET body = ? WHERE id = 1').run(JSON.stringify(s));
+/* 审计独立成表：读取时装配进 state（前端接口不变），写入时不落回 shared_state */
+const load = () => {
+  const s = JSON.parse(DB.prepare('SELECT body FROM shared_state WHERE id = 1').get().body);
+  s.serverAudit = DB.prepare('SELECT body FROM audit_log ORDER BY id DESC LIMIT 600').all()
+    .map(function (r) { return JSON.parse(r.body); });
+  return s;
+};
+const save = (s) => {
+  const copy = Object.assign({}, s);
+  delete copy.serverAudit;
+  DB.prepare('UPDATE shared_state SET body = ? WHERE id = 1').run(JSON.stringify(copy));
+};
 
 /* ---------- 身份 / 授权分离（账号与权限各自独立维护） ---------- */
 const CONTRACT_SUPPLIER = {};
 (CONTRACTS_DEFAULT || []).forEach(function (c) {
   if (c && c.id && c.supplier) CONTRACT_SUPPLIER[c.id] = c.supplier;
 });
+
 const IDX = identity.buildIndex(DATA, { contractSupplier: CONTRACT_SUPPLIER });
 const BY_ID = IDX.BY_ID;
 const ACTORS = IDX.ACTORS;
 const TOKEN_BY_ID = IDX.TOKEN_BY_ID;
 const USERS = IDX.USERS;
-const loginFails = new Map();
+/* 登录限流落库：重启不清零，也便于事后查暴力尝试 */
+function recentFails(key) {
+  const since = new Date(Date.now() - 60000).toISOString();
+  return DB.prepare('SELECT COUNT(*) n FROM login_attempts WHERE key=? AND at>?').get(key, since).n;
+}
+function recordFail(key) {
+  DB.prepare('INSERT INTO login_attempts (key,at) VALUES (?,?)').run(key, new Date().toISOString());
+  DB.prepare('DELETE FROM login_attempts WHERE at < ?')
+    .run(new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+}
+function clearFails(key) {
+  DB.prepare('DELETE FROM login_attempts WHERE key=?').run(key);
+}
+
+/* ---------- 会话令牌：登录换发、可撤销、带过期 ----------
+ * accounts.json 里的 token 不再用于鉴权（仅作历史兼容保留）。
+ * 每次登录/扫码换发一枚带过期时间的会话令牌，退出后立刻在服务端撤销。
+ */
+const SESSION_HOURS = Number(process.env.AJLY_SESSION_HOURS || 12);
+function issueSession(accountId) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const now = new Date();
+  const expires = new Date(now.getTime() + SESSION_HOURS * 3600 * 1000);
+  DB.prepare('INSERT INTO sessions (token,account,createdAt,expiresAt,revoked) VALUES (?,?,?,?,0)')
+    .run(token, accountId, now.toISOString(), expires.toISOString());
+  DB.prepare('DELETE FROM sessions WHERE account=? AND expiresAt <= ?').run(accountId, now.toISOString());
+  return token;
+}
+function resolveActor(authHeader) {
+  const m = String(authHeader || '').match(/^Bearer\s+(.+)$/);
+  if (!m) return null;
+  const row = DB.prepare('SELECT account, revoked, expiresAt FROM sessions WHERE token=?').get(m[1]);
+  if (!row || row.revoked || !row.expiresAt || Date.parse(row.expiresAt) <= Date.now()) return null;
+  return BY_ID.get(row.account) || null;
+}
+function revokeSession(authHeader) {
+  const m = String(authHeader || '').match(/^Bearer\s+(.+)$/);
+  if (!m) return false;
+  return DB.prepare('UPDATE sessions SET revoked=1 WHERE token=? AND revoked=0').run(m[1]).changes > 0;
+}
 
 function hashPassword(password, salt) {
   return crypto.scryptSync(String(password), salt, 32).toString('hex');
@@ -175,7 +248,16 @@ function replay(body, actor) {
     // 任何写动作失败都整体丢弃，不写库；返回未修改的权威 state 供前端回滚
     return { error: e.message || '动作被拒绝', state: snapshot };
   }
-  state.serverAudit = (state.serverAudit || []).concat(audits).slice(-600);
+  const auditStmt = DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)');
+  audits.forEach(function (a) {
+    auditStmt.run(
+      String((a && a.orderId) || ''),
+      String((a && a.kind) || ''),
+      String(actor.id || ''),
+      JSON.stringify(a),
+      String((a && a.at) || new Date().toISOString())
+    );
+  });
   state.revision = (state.revision || 0) + 1;
   state.updatedAt = new Date().toISOString();
   save(state);
@@ -247,11 +329,11 @@ async function handler(req, res) {
     if (u && u.active === false) {
       return fail(403, '账号已停用', '这个账号当前处于「' + String(u.status || '停用') + '」状态，请联系管理员。');
     }
-    const raw = IDX.TOKEN_BY_ID.get(id);
     const profile = IDX.BY_ID.get(id);
-    if (!raw || !profile) {
+    if (!profile) {
       return fail(403, '暂无有效权限', '该账号当前没有有效授权，请联系管理员。');
     }
+    const raw = issueSession(id);
     // 复用一次性链接机制：前端 ready() 读取 ?token= 并写入 localStorage
     const next = new URL('/', 'http://localhost');
     next.searchParams.set('token', raw);
@@ -270,11 +352,8 @@ async function handler(req, res) {
     catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
     const username = String(body.username || '').trim().toLowerCase();
     const password = String(body.password || '');
-    const now = Date.now();
     const key = (req.socket.remoteAddress || '') + ':' + username;
-    const fails = (loginFails.get(key) || []).filter(function (t) { return now - t < 60000; });
-    if (fails.length >= 5) {
-      loginFails.set(key, fails);
+    if (recentFails(key) >= 5) {
       return send(res, 429, { error: '尝试次数过多，请 1 分钟后再试' });
     }
     const u = USERS[username];
@@ -285,37 +364,43 @@ async function handler(req, res) {
       return a.length === b.length && crypto.timingSafeEqual(a, b);
     })();
     if (!ok) {
-      fails.push(now);
-      loginFails.set(key, fails);
+      recordFail(key);
       return send(res, 401, { error: '用户名或密码错误' });
     }
-    loginFails.delete(key);
+    clearFails(key);
     const profile = BY_ID.get(u.id);
-    const raw = TOKEN_BY_ID.get(u.id);
-    if (!raw || !profile) return send(res, 403, { error: '该账号当前无有效授权，请联系管理员' });
+    if (!profile) return send(res, 403, { error: '该账号当前无有效授权，请联系管理员' });
+    const raw = issueSession(u.id);
     return send(res, 200, { token: raw, profile: profile });
   }
   if (!pathname.startsWith('/api/')) return serveStatic(req, res, pathname);
 
-  const actor = ACTORS.get(req.headers.authorization || '');
+  const actor = resolveActor(req.headers.authorization);
   if (!actor) return send(res, 401, { error: '访问令牌无效，请重新登录' });
+  const stateNow = load();
+  const effectiveActor = scope.supplierFromState(stateNow, actor, CONTRACTS_DEFAULT);
+
+  if (pathname === '/api/logout' && req.method === 'POST') {
+    revokeSession(req.headers.authorization);
+    return send(res, 200, { ok: true });
+  }
 
   if (pathname === '/api/account' && req.method === 'GET') {
     return send(res, 200, { profile: actor, revision: load().revision });
   }
 
   if (pathname === '/api/state' && req.method === 'GET') {
-    const state = load();
+    const state = stateNow;
     const since = Number(url.searchParams.get('since') || 0);
     if (since && state.revision <= since) return send(res, 200, { unchanged: true, revision: state.revision });
-    return send(res, 200, { state: scope.visibleState(state, actor) });
+    return send(res, 200, { state: scope.visibleState(state, effectiveActor) });
   }
 
   if (pathname === '/api/action' && req.method === 'POST') {
     let body;
     try { body = await readBody(req, 2 * 1024 * 1024); }
     catch (e) { return send(res, 400, { error: e.message }); }
-    return send(res, 200, replay(body, actor));
+    return send(res, 200, replay(body, effectiveActor));
   }
 
   return send(res, 404, { error: 'Unknown endpoint' });

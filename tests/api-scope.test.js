@@ -63,10 +63,15 @@ function seedBusiness() {
     { id: 'DZ-001', supplier: '运营物资供应商（演示）', lines: [{ order: 'O1' }] },
     { id: 'DZ-002', supplier: '广告印刷供应商（待确认）', lines: [{ order: 'O2' }] }
   ];
-  s.serverAudit = [
+  const audits = [
     { orderId: 'O1', kind: 'approval' }, { orderId: 'O2', kind: 'approval' },
     { orderId: 'O3', kind: 'approval' }, { kind: 'budget', note: '调整总预算' }
   ];
+  const stmt = db.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)');
+  audits.forEach(function (a, i) {
+    stmt.run(String(a.orderId || ''), a.kind, '', JSON.stringify(a), '2026-01-01T00:00:0' + i + 'Z');
+  });
+  delete s.serverAudit;
   db.prepare('UPDATE shared_state SET body = ? WHERE id = 1').run(JSON.stringify(s));
   db.close();
   return s;
@@ -83,9 +88,23 @@ test.after(() => {
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* Windows 文件占用可忽略 */ }
 });
 
+const sessionTokens = {};
+async function login(id) {
+  if (sessionTokens[id]) return sessionTokens[id];
+  const r = await fetch(base + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: ACCOUNTS[id].username, password: 'Test1234' })
+  });
+  assert.equal(r.status, 200);
+  const data = await r.json();
+  assert.ok(data.token && data.token !== ACCOUNTS[id].token, '登录应换发新会话令牌');
+  sessionTokens[id] = data.token;
+  return data.token;
+}
 async function getState(id) {
   const r = await fetch(base + '/api/state', {
-    headers: { Authorization: 'Bearer ' + ACCOUNTS[id].token }
+    headers: { Authorization: 'Bearer ' + await login(id) }
   });
   assert.equal(r.status, 200);
   return (await r.json()).state;
@@ -125,14 +144,14 @@ test('对账单和审计按身份下发', async () => {
   assert.equal((await getState('SA')).recons.length, 0);
   assert.deepEqual((await getState('SA')).serverAudit.map((a) => a.orderId), ['O1']);
   assert.deepEqual((await getState('SUP1')).recons.map((r) => r.id), ['DZ-001']);
-  assert.deepEqual((await getState('SUP1')).serverAudit.map((a) => a.orderId), ['O1', 'O3']);
+  assert.deepEqual((await getState('SUP1')).serverAudit.map((a) => a.orderId).sort(), ['O1', 'O3']);
   assert.deepEqual((await getState('SUP2')).recons.map((r) => r.id), ['DZ-002']);
 });
 
 test('/api/action 返回的业务状态同样经过裁剪', async () => {
   const r = await fetch(base + '/api/action', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + ACCOUNTS['SA'].token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + await login('SA'), 'Content-Type': 'application/json' },
     body: JSON.stringify({ revision: SEEDED.revision, calls: [] })
   });
   assert.equal(r.status, 200);

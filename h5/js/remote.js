@@ -275,8 +275,17 @@
     pull: pull,
     token: function () { return token; },
     logout: function () {
+      const old = token;
       setToken('');
       try { sessionStorage.setItem(PREFIX + 'wecom_auto_skip', '1'); } catch (e) {}
+      // 通知服务端撤销这枚令牌，避免退出后旧令牌仍能调用接口
+      if (ENABLED && old) {
+        fetch(API + '/api/logout', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + old },
+          keepalive: true
+        }).catch(function () {});
+      }
       location.reload();
     }
   };

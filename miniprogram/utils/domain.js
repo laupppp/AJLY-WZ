@@ -909,7 +909,7 @@ function computeQuote(state, input) {
     totalCents += unitCents * line.qty;
     confirmed.push({ id: item.id, name: item.name, qty: line.qty, unitPrice: unitCents / 100, amount: unitCents * line.qty / 100 });
   });
-  if (totalCents <= 0 || totalCents > 1000000000) throw new Error('试算金额超出演示范围');
+  if (totalCents <= 0 || totalCents > 1000000000) throw new Error('试算金额超出允许范围');
 
   // 按费用科目拆分这笔单：每个科目各自比对可用额度（额度 = 房间数 × 系数）
   const cfg = budgetCfg(state);
@@ -1228,7 +1228,7 @@ function createDepartmentOrders(state, session, input) {
     grandCents += sum;
     validated.push({ type: dest.type, name: name, address: address, receiver: receiver, items: lines, total: sum / 100 });
   });
-  if (grandCents <= 0 || grandCents > 1000000000) throw new Error('金额超出演示范围');
+  if (grandCents <= 0 || grandCents > 1000000000) throw new Error('金额超出允许范围');
 
   // 职能部门不设预算，但总费用不得超过所涉供应商合同总额
   checkContractCap(state, bySupplierCents);
@@ -1312,7 +1312,7 @@ function approveDepartmentGroup(state, session, groupId, pass, noteText) {
     }
     audits.push({
       orderId: o.id, kind: 'approval', stage: 'dept-approval', decision: pass ? '确认采购' : '驳回',
-      role: '运营管理部（' + session.id + '，模拟）', from: 'dept-approval', to: o.status,
+      role: '运营管理部（' + session.id + '）', from: 'dept-approval', to: o.status,
       note: '部门采购批次 ' + groupId + (remark ? '；说明：' + remark : ''), at: now
     });
   });
@@ -1395,7 +1395,7 @@ function approveOrder(state, session, payload) {
     'budget-region': '战区负责人',
     'budget-central': '运营预算管理员'
   })[stage] || (order.tier === 'region' ? '战区审批人' : '中台审批人');
-  who = who + '（' + session.id + '，模拟）';
+  who = who + '（' + session.id + '）';
   let note = '';
 
   const qtyChanges = payload.pass ? applyApprovalQtyAdjust(state, order, payload.adjustQuantities) : [];
@@ -1408,7 +1408,7 @@ function approveOrder(state, session, payload) {
     order.overPending = false;
     if (remark) order.rejectReason = remark;
     note = (remark ? '驳回原因：' + remark + '；' : '审批驳回；') +
-      '演示环境不会发送供应商' + (reverted ? '；退回追加预算 ' + reverted.toFixed(2) + ' 元' : '');
+      '已转入供应商待接单' + (reverted ? '；退回追加预算 ' + reverted.toFixed(2) + ' 元' : '');
   } else if (stage === 'order-review') {
     order.regionApproved = true;
     if (order.overPending) {
@@ -1454,7 +1454,7 @@ function approveOrder(state, session, payload) {
     })();
     // 优化：运营管理部既是预算核定人也是最高金额审批人，一步完成核定并直发供应商
     order.status = 'supplier';
-    note = (added > 0 ? '追加预算（模拟）：' + fmt.money(added) + '元；' : '额度内核定；') +
+    note = (added > 0 ? '追加预算：' + fmt.money(added) + '元；' : '额度内核定；') +
       '中台一步完成预算核定与金额审批，待供应商接单';
   } else if (stage === 'amount-approval') {
     order.centralApproved = order.tier === 'central' || order.centralApproved;
@@ -1553,7 +1553,7 @@ function cancelOrder(state, session, orderId) {
     order: order,
     audit: {
       orderId: order.id, kind: 'cancel', stage: 'cancel', decision: '撤销',
-      role: session.name + '（' + session.id + '，模拟）', from: from, to: 'cancelled',
+      role: session.name + '（' + session.id + '）', from: from, to: 'cancelled',
       note: '释放占用金额 ' + (released / 100).toFixed(2) + ' 元' +
         (reverted ? '；退回追加预算 ' + reverted.toFixed(2) + ' 元' : ''),
       at: new Date().toISOString()
@@ -1593,7 +1593,7 @@ function closeOrder(state, session, payload) {
     released: released / 100,
     audit: {
       orderId: order.id, kind: 'cancel', stage: 'cancel', decision: '关闭订单',
-      role: '运营管理部（' + session.id + '，模拟）', from: from, to: 'cancelled',
+      role: '运营管理部（' + session.id + '）', from: from, to: 'cancelled',
       note: order.closeReason + '；释放占用金额 ' + (released / 100).toFixed(2) + ' 元' +
         (reverted ? '；退回追加预算 ' + reverted.toFixed(2) + ' 元' : ''),
       at: order.cancelledAt
@@ -1645,7 +1645,7 @@ function supplierAck(state, session, payload) {
     audit: {
       orderId: order.id, kind: 'supplier-ack', stage: 'supplier', decision: payload.action === 'confirm' ? '确认接单' : '无法接单',
       role: session.supplier, from: from, to: sub.status,
-      note: payload.action === 'issue' ? reason : '供应商确认接单（模拟）', at: now
+      note: payload.action === 'issue' ? reason : '供应商确认接单', at: now
     }
   };
 }
@@ -1695,7 +1695,7 @@ function supplierDeliver(state, session, payload) {
   }
   const supplier = session.supplier;
   const sub = (order.supplierRecords || {})[supplier];
-  if (!sub) throw new Error('该订单不属于当前模拟供应商');
+  if (!sub) throw new Error('该订单不属于当前供应商');
   if (['confirmed', 'shipping'].indexOf(sub.status) < 0) throw new Error('请先确认接单，再登记配送');
   if (!Array.isArray(payload.lines) || !payload.lines.length) throw new Error('请选择本次交付的商品');
 
@@ -2733,7 +2733,7 @@ function budgetSummary(state, session) {
       if (o.purchaseType !== 'department' && zoneOf(o.store) === session.zone) push(o.store);
     });
   }
-  // 中台口径：补全演示门店，避免"全公司"只剩几家建档店
+  // 中台口径：补全建档门店，避免"全公司"只剩几家有预算配置的店
   if (session && session.role === 'central') {
     STAFF.forEach(function (x) {
       if (x.role !== 'store') return;

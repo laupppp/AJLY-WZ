@@ -89,9 +89,26 @@ function visibleState(state, profile) {
   return out;
 }
 
+/* 中台改合同后，供应商身份要跟着当前合同走，不能停留在启动时的静态映射。
+ * 授权里的合同 id 不变，只重新解析它对应的供应商名。 */
+function supplierFromState(state, profile, defaults) {
+  if (!profile || profile.role !== 'supplier') return profile;
+  const fallback = Array.isArray(defaults) ? defaults : [];
+  const contracts = (state && Array.isArray(state.contracts) && state.contracts.length)
+    ? state.contracts : fallback;
+  const map = {};
+  contracts.forEach(function (c) { if (c && c.id && c.supplier) map[c.id] = c.supplier; });
+  const names = (profile.contracts || []).map(function (id) { return map[id]; }).filter(Boolean);
+  if (!names.length) return profile;
+  const out = Object.assign({}, profile);
+  out.supplier = names[0];
+  return out;
+}
+
 module.exports = {
   visibleOrderIds: visibleOrderIds,
   visibleRecons: visibleRecons,
   visibleAudit: visibleAudit,
-  visibleState: visibleState
+  visibleState: visibleState,
+  supplierFromState: supplierFromState
 };

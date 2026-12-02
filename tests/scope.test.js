@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const scope = require('../server/scope');
+const supplierFromState = scope.supplierFromState;
 
 const CENTRAL = { id: 'C', role: 'central', stores: [], zone: null, department: '运营管理部' };
 // 注意：店长 profile 里也带 zone（来自花名册），绝不能因此放行整个战区
@@ -93,6 +94,14 @@ test('无身份或未知角色看不到任何业务明细', () => {
     assert.equal(out.recons.length, 0);
     assert.equal(out.serverAudit.length, 0);
   }
+});
+
+test('中台改合同后供应商身份随当前合同变化，不依赖启动时的静态映射', () => {
+  const profile = { id: 'SUPA', role: 'supplier', supplier: '旧供应商', contracts: ['HT-X'] };
+  const changed = supplierFromState({ contracts: [{ id: 'HT-X', supplier: '新供应商' }] }, profile);
+  assert.equal(changed.supplier, '新供应商');
+  assert.equal(profile.supplier, '旧供应商', '不应修改原始 profile');
+  assert.equal(supplierFromState({ contracts: [] }, CENTRAL), CENTRAL);
 });
 
 test('配置字段保留，且裁剪不修改原始 state', () => {
