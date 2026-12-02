@@ -73,11 +73,15 @@
   function commit(calls, beforeSnapshot) {
     if (!ENABLED || !calls || !calls.length) return;
     busy = true;
-    const rev = (global.Store && Store.loadState().revision) || 0;
+    const st = (global.Store && Store.loadState()) || {};
+    const orderRevs = {};
+    (st.orders || []).forEach(function (o) {
+      if (o && o.id && o._rev) orderRevs[o.id] = o._rev;
+    });
     return fetch(API + '/api/action', {
       method: 'POST',
       headers: Object.assign(auth(), { 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ revision: rev - 1, calls: calls })
+      body: JSON.stringify({ orderRevs: orderRevs, calls: calls })
     }).then(function (r) {
       if (r.status === 401) throw new Error('访问令牌已失效，请重新登录');
       return r.json();

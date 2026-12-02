@@ -48,7 +48,7 @@ const app = require('../server/app'); // require 时按上面的 AJLY_DATA 建�
 function seedBusiness() {
   const db = new DatabaseSync(path.join(tmp, 'shared.sqlite'));
   const s = JSON.parse(db.prepare('SELECT body FROM shared_state WHERE id = 1').get().body);
-  s.orders = [
+  const orders = [
     { id: 'O1', store: '门店A', zone: '战区一', purchaseType: 'store',
       supplierRecords: { '运营物资供应商（演示）': { status: 'done' } },
       items: [{ id: 'I1', contractRef: 'HT-2026-001', supplier: '运营物资供应商（演示）' }] },
@@ -59,10 +59,15 @@ function seedBusiness() {
       supplierRecords: { '运营物资供应商（演示）': { status: 'done' } },
       items: [{ id: 'I3', contractRef: 'HT-2026-001', supplier: '运营物资供应商（演示）' }] }
   ];
-  s.recons = [
+  const recons = [
     { id: 'DZ-001', supplier: '运营物资供应商（演示）', lines: [{ order: 'O1' }] },
     { id: 'DZ-002', supplier: '广告印刷供应商（待确认）', lines: [{ order: 'O2' }] }
   ];
+  const insO = db.prepare('INSERT OR REPLACE INTO orders (id,rev,body) VALUES (?,1,?)');
+  orders.forEach(function (o) { insO.run(o.id, JSON.stringify(o)); });
+  const insR = db.prepare('INSERT OR REPLACE INTO recons (id,body) VALUES (?,?)');
+  recons.forEach(function (r) { insR.run(r.id, JSON.stringify(r)); });
+  delete s.orders; delete s.recons;
   const audits = [
     { orderId: 'O1', kind: 'approval' }, { orderId: 'O2', kind: 'approval' },
     { orderId: 'O3', kind: 'approval' }, { kind: 'budget', note: '调整总预算' }
@@ -146,6 +151,19 @@ test('对账单和审计按身份下发', async () => {
   assert.deepEqual((await getState('SUP1')).recons.map((r) => r.id), ['DZ-001']);
   assert.deepEqual((await getState('SUP1')).serverAudit.map((a) => a.orderId).sort(), ['O1', 'O3']);
   assert.deepEqual((await getState('SUP2')).recons.map((r) => r.id), ['DZ-002']);
+});
+
+test('订单带独立版本号，且全局 revision 落后不再直接拒绝', async () => {
+  const st = await getState('C');
+  assert.equal(st.orders[0]._rev, 1);
+  const r = await fetch(base + '/api/action', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + await login('C'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision: 99999, orderRevs: {}, calls: [] })
+  });
+  assert.equal(r.status, 200);
+  const payload = await r.json();
+  assert.equal(payload.error, undefined, '不应再因全局 revision 不一致而拒绝');
 });
 
 test('/api/action 返回的业务状态同样经过裁剪', async () => {

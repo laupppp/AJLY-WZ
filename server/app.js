@@ -61,6 +61,15 @@ DB.exec(`
     at TEXT NOT NULL
   ) STRICT;
   CREATE INDEX IF NOT EXISTS login_attempts_key ON login_attempts(key);
+  CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    rev INTEGER NOT NULL DEFAULT 1,
+    body TEXT NOT NULL CHECK(json_valid(body))
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS recons (
+    id TEXT PRIMARY KEY,
+    body TEXT NOT NULL CHECK(json_valid(body))
+  ) STRICT;
 `);
 
 const KEEP_DEMO = process.env.AJLY_KEEP_DEMO === '1';
@@ -75,17 +84,74 @@ const initial = Object.assign({}, SEED_STATE, {
 });
 DB.prepare('INSERT OR IGNORE INTO shared_state VALUES (1, ?)').run(JSON.stringify(initial));
 
-/* 审计独立成表：读取时装配进 state（前端接口不变），写入时不落回 shared_state */
+/* 分表存储：orders/recons/审计各自独立，shared_state 只放全局配置。
+ * 首次启动自动把老 blob 里的订单/对账搬进分表，保证升级不丢数据。 */
+(function migrateFromBlob() {
+  const row = DB.prepare('SELECT body FROM shared_state WHERE id = 1').get();
+  const blob = JSON.parse(row.body);
+  const nOrders = DB.prepare('SELECT COUNT(*) n FROM orders').get().n;
+  const nAudit = DB.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
+  let moved = false;
+  if (nOrders === 0 && (blob.orders || []).length) {
+    const ins = DB.prepare('INSERT OR REPLACE INTO orders (id,rev,body) VALUES (?,1,?)');
+    blob.orders.forEach(function (o) { if (o && o.id) ins.run(o.id, JSON.stringify(o)); });
+    moved = true;
+  }
+  if ((blob.recons || []).length) {
+    const ins = DB.prepare('INSERT OR REPLACE INTO recons (id,body) VALUES (?,?)');
+    blob.recons.forEach(function (r) { if (r && r.id) ins.run(r.id, JSON.stringify(r)); });
+    moved = true;
+  }
+  if (nAudit === 0 && (blob.serverAudit || []).length) {
+    const ins = DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)');
+    blob.serverAudit.forEach(function (a) {
+      ins.run(String(a.orderId || ''), String(a.kind || ''), '', JSON.stringify(a),
+        String(a.at || new Date().toISOString()));
+    });
+    moved = true;
+  }
+  if (moved || 'orders' in blob || 'recons' in blob || 'serverAudit' in blob) {
+    delete blob.orders; delete blob.recons; delete blob.serverAudit;
+    DB.prepare('UPDATE shared_state SET body = ? WHERE id = 1').run(JSON.stringify(blob));
+  }
+})();
+
+/* 读回时把分表装配成旧版 state，前端和 domain.js 都无需改动 */
 const load = () => {
   const s = JSON.parse(DB.prepare('SELECT body FROM shared_state WHERE id = 1').get().body);
+  s.orders = DB.prepare('SELECT id,rev,body FROM orders ORDER BY rowid').all().map(function (r) {
+    const o = JSON.parse(r.body);
+    o._rev = r.rev;
+    return o;
+  });
+  s.recons = DB.prepare('SELECT body FROM recons ORDER BY rowid').all().map(function (r) { return JSON.parse(r.body); });
   s.serverAudit = DB.prepare('SELECT body FROM audit_log ORDER BY id DESC LIMIT 600').all()
     .map(function (r) { return JSON.parse(r.body); });
   return s;
 };
 const save = (s) => {
   const copy = Object.assign({}, s);
-  delete copy.serverAudit;
-  DB.prepare('UPDATE shared_state SET body = ? WHERE id = 1').run(JSON.stringify(copy));
+  delete copy.orders; delete copy.recons; delete copy.serverAudit;
+  DB.exec('BEGIN');
+  try {
+    DB.prepare('UPDATE shared_state SET body = ? WHERE id = 1').run(JSON.stringify(copy));
+    const keep = new Set((s.orders || []).map(function (o) { return o.id; }));
+    const old = DB.prepare('SELECT id FROM orders').all().map(function (r) { return r.id; });
+    const del = DB.prepare('DELETE FROM orders WHERE id=?');
+    old.forEach(function (id) { if (!keep.has(id)) del.run(id); });
+    const upOrder = DB.prepare('INSERT INTO orders (id,rev,body) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET rev=excluded.rev, body=excluded.body');
+    (s.orders || []).forEach(function (o) { upOrder.run(o.id, Number(o._rev || 1), JSON.stringify(o)); });
+    const keepR = new Set((s.recons || []).map(function (r) { return r.id; }));
+    const oldR = DB.prepare('SELECT id FROM recons').all().map(function (r) { return r.id; });
+    const delR = DB.prepare('DELETE FROM recons WHERE id=?');
+    oldR.forEach(function (id) { if (!keepR.has(id)) delR.run(id); });
+    const upRecon = DB.prepare('INSERT INTO recons (id,body) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body');
+    (s.recons || []).forEach(function (r) { upRecon.run(r.id, JSON.stringify(r)); });
+    DB.exec('COMMIT');
+  } catch (e) {
+    DB.exec('ROLLBACK');
+    throw e;
+  }
 };
 
 /* ---------- 身份 / 授权分离（账号与权限各自独立维护） ---------- */
@@ -218,14 +284,12 @@ function serveStatic(req, res, pathname) {
 
 function replay(body, actor) {
   const state = load();
-  if (body.revision !== state.revision) {
-    return { error: '数据已被其他人更新，已同步到最新，请重新操作', state: scope.visibleState(state, actor) };
-  }
   if (!Array.isArray(body.calls) || body.calls.length > 30) {
     return { error: '动作列表不合法' };
   }
   const audits = [];
   const snapshot = state;
+  const beforeOrders = new Map(state.orders.map(function (o) { return [o.id, JSON.stringify(o)]; }));
   try {
     body.calls.forEach(function (call) {
       const name = String((call && call.name) || '');
@@ -247,6 +311,21 @@ function replay(body, actor) {
   } catch (e) {
     // 任何写动作失败都整体丢弃，不写库；返回未修改的权威 state 供前端回滚
     return { error: e.message || '动作被拒绝', state: snapshot };
+  }
+  // 订单级并发校验：只有"本次实际改动且前端基于旧版本"的订单才冲突，
+  // 别人改了别的订单不再要求你重做。新订单（前端没有 _rev）不检查。
+  const submitted = (body.orderRevs && typeof body.orderRevs === 'object') ? body.orderRevs : {};
+  for (const o of state.orders) {
+    if (!beforeOrders.has(o.id)) continue;
+    if (beforeOrders.get(o.id) === JSON.stringify(o)) continue;
+    const seen = submitted[o.id];
+    if (seen !== undefined && Number(seen) !== Number(o._rev || 1)) {
+      return {
+        error: '订单 ' + o.id + ' 已被其他人更新，请刷新后重试',
+        state: scope.visibleState(load(), actor)
+      };
+    }
+    o._rev = Number(o._rev || 1) + 1;
   }
   const auditStmt = DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)');
   audits.forEach(function (a) {
