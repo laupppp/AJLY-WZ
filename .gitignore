@@ -31,3 +31,8 @@ node_modules/
 /ajly-dev-data/
 credentials.json
 accounts.txt
+
+# 临时表格素材与 Python 缓存
+/.sheet-materials/
+__pycache__/
+*.pyc
