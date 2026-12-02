@@ -14,7 +14,8 @@
     "shared:start": "node server/app.js",
     "shared:backup": "node server/app.js backup",
     "test:unit": "node --test tests/domain.test.js",
-    "test": "node h5/build-biz.js --check && node h5/build-standalone.js --check && node h5/check-syntax.js && node --test tests/domain.test.js"
+    "test:scope": "node --test tests/scope.test.js tests/api-scope.test.js",
+    "test": "node h5/build-biz.js --check && node h5/build-standalone.js --check && node h5/check-syntax.js && node --test tests/domain.test.js tests/scope.test.js tests/api-scope.test.js"
   },
   "keywords": [],
   "author": "",

@@ -23,6 +23,7 @@ const { SEED_STATE } = require('../miniprogram/data/seed');
 const { CONTRACTS_DEFAULT } = require('../miniprogram/data/rules');
 const identity = require('./identity');
 const wecom = require('./wecom');
+const scope = require('./scope');
 
 const ROOT = path.resolve(__dirname, '..');
 const H5 = path.join(ROOT, 'h5');
@@ -145,7 +146,7 @@ function serveStatic(req, res, pathname) {
 function replay(body, actor) {
   const state = load();
   if (body.revision !== state.revision) {
-    return { error: '数据已被其他人更新，已同步到最新，请重新操作', state: state };
+    return { error: '数据已被其他人更新，已同步到最新，请重新操作', state: scope.visibleState(state, actor) };
   }
   if (!Array.isArray(body.calls) || body.calls.length > 30) {
     return { error: '动作列表不合法' };
@@ -178,7 +179,7 @@ function replay(body, actor) {
   state.revision = (state.revision || 0) + 1;
   state.updatedAt = new Date().toISOString();
   save(state);
-  return { state: state };
+  return { state: scope.visibleState(state, actor) };
 }
 
 async function handler(req, res) {
@@ -307,7 +308,7 @@ async function handler(req, res) {
     const state = load();
     const since = Number(url.searchParams.get('since') || 0);
     if (since && state.revision <= since) return send(res, 200, { unchanged: true, revision: state.revision });
-    return send(res, 200, { state: state });
+    return send(res, 200, { state: scope.visibleState(state, actor) });
   }
 
   if (pathname === '/api/action' && req.method === 'POST') {
@@ -340,13 +341,16 @@ async function main() {
       else res.destroy();
     });
   });
-  server.listen(port, host, function () {
-    console.log('安居乐寓采购 · 共享试用服务端');
-    console.log('  访问地址: http://' + host + ':' + port + '/');
-    console.log('  数据目录: ' + DATA);
-    console.log('  令牌清单: ' + path.join(DATA, 'accounts.txt') + '（请单独分发，勿公开）');
-    console.log('  当前身份数: ' + ACTORS.size + '，订单数: ' + load().orders.length);
+  await new Promise(function (resolve, reject) {
+    server.once('error', reject);
+    server.listen(port, host, resolve);
   });
+  console.log('安居乐寓采购 · 共享试用服务端');
+  console.log('  访问地址: http://' + host + ':' + port + '/');
+  console.log('  数据目录: ' + DATA);
+  console.log('  令牌清单: ' + path.join(DATA, 'accounts.txt') + '（请单独分发，勿公开）');
+  console.log('  当前身份数: ' + ACTORS.size + '，订单数: ' + load().orders.length);
+  return server;
 }
 
 if (require.main === module) main().catch(function (e) { console.error(e); process.exitCode = 1; });
