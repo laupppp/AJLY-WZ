@@ -22,6 +22,10 @@ function loadMembers(flat) {
   return wecom.departments(flat).then(function (d) {
     const list = Array.isArray(d) ? d : (d.departments || d.data || []);
     console.log('部门数：' + list.length);
+    if (!list.length) {
+      console.log('提示：部门列表为空（可见范围按「成员」而非「部门」开放时会这样）。');
+      console.log('      这种配置下请改用：node server/check-wecom-members.js');
+    }
     const deptMap = {};
     list.forEach(function (x) { deptMap[String(x.id)] = x.name || ''; });
 
@@ -54,7 +58,8 @@ async function main() {
   const members = loaded.members;
   console.log('成员数：' + members.length);
   if (!members.length) {
-    console.log('未拉到任何成员，多为接口权限未开通或可见范围为空；本地快照保持不变，不做任何写入。');
+    console.log('部门下未拉到任何成员，本地快照保持不变，不做任何写入。');
+    console.log('若可见范围是按成员开放的，请改用：node server/check-wecom-members.js');
     return;
   }
 
