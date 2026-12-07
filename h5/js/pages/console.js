@@ -14,10 +14,16 @@
     let state = ctx.state;
     const sync = function () { state = Store.loadState(); };
 
-    let tab = ['catalog', 'contracts', 'rules'].indexOf(r.query.tab) >= 0 ? r.query.tab : 'catalog';
+    // 账号权限维护仅系统管理员（刘鹏）可见；服务端另有强校验，前端仅做入口隐藏
+    const isAdmin = me && me.id === 'LiuPeng';
+    const TABS_ALL = ['catalog', 'contracts', 'rules', 'addresses'].concat(isAdmin ? ['accounts'] : []);
+    let tab = TABS_ALL.indexOf(r.query.tab) >= 0 ? r.query.tab : 'catalog';
     let filter = 'all';
     let keyword = '';
     let shown = 30;
+    let adminList = null;
+    let adminLoading = false;
+    let adminFilter = 'all';
 
     function render() {
       sync();
@@ -26,14 +32,49 @@
           '<button data-tab="catalog"' + (tab === 'catalog' ? ' class="on"' : '') + '>物资目录管理</button>' +
           '<button data-tab="contracts"' + (tab === 'contracts' ? ' class="on"' : '') + '>供应商合同上限</button>' +
           '<button data-tab="rules"' + (tab === 'rules' ? ' class="on"' : '') + '>审批规则配置</button>' +
+          '<button data-tab="addresses"' + (tab === 'addresses' ? ' class="on"' : '') + '>收货地址维护</button>' +
+          (isAdmin ? '<button data-tab="accounts"' + (tab === 'accounts' ? ' class="on"' : '') + '>账号权限维护</button>' : '') +
         '</div>';
 
       let bodyHtml = '';
       if (tab === 'catalog') bodyHtml = renderCatalog();
       else if (tab === 'contracts') bodyHtml = renderContracts();
+      else if (tab === 'addresses') bodyHtml = renderAddresses();
+      else if (tab === 'accounts') bodyHtml = renderAccounts();
       else bodyHtml = renderRules();
 
       root.innerHTML = tabsHtml + bodyHtml;
+
+      if (tab === 'addresses') {
+        const tplBtn = root.querySelector('#addr-tpl');
+        const csvEl = root.querySelector('#addr-csv');
+        const msgEl = root.querySelector('#addr-msg');
+        const impBtn = root.querySelector('#addr-import');
+        if (tplBtn && csvEl) tplBtn.onclick = function () {
+          csvEl.value = '收货人,联系电话,收货地址,归属门店,标签\n张店长,13800138000,XX店收货区,安居瑞龙苑店,门店\n李店长,13900139000,YY店前台,萃云阁店,门店';
+        };
+        if (impBtn && csvEl) impBtn.onclick = function () {
+          const rows = parseCsv(csvEl.value);
+          if (!rows.length) { if (msgEl) msgEl.textContent = '请先粘贴数据'; return; }
+          // 去掉表头（含"收货人/姓名/name"字样）
+          if (/收货人|姓名|name/i.test(rows[0][0] || '')) rows.shift();
+          const records = rows.map(function (c) {
+            return { name: (c[0] || '').trim(), phone: (c[1] || '').trim(), address: (c[2] || '').trim(), store: (c[3] || '').trim(), label: (c[4] || '').trim() };
+          });
+          if (!window.Remote || !Remote.importAddresses) {
+            if (msgEl) msgEl.textContent = '演示模式不支持批量导入';
+            return;
+          }
+          impBtn.disabled = true;
+          if (msgEl) msgEl.textContent = '导入中...';
+          Remote.importAddresses(records).then(function (res) {
+            if (msgEl) msgEl.textContent = '完成：新增 ' + res.imported + ' 条，跳过重复 ' + res.skipped + ' 条';
+            csvEl.value = '';
+          }).catch(function (e) {
+            if (msgEl) msgEl.textContent = '导入失败：' + e.message;
+          }).then(function () { impBtn.disabled = false; });
+        };
+      }
 
       if (tab === 'catalog') {
         const qEl = root.querySelector('#con-q');
@@ -438,6 +479,185 @@
       });
     }
 
+    /* ---------------- 账号权限维护（仅系统管理员） ---------------- */
+    function loadAdminList() {
+      if (adminLoading || !global.Remote || !Remote.adminRequest) return;
+      adminLoading = true;
+      Remote.adminRequest('/api/admin/accounts').then(function (d) {
+        adminList = d.accounts || [];
+        adminLoading = false;
+        render();
+      }).catch(function (err) {
+        adminLoading = false;
+        UI.toast(err.message || '加载账号失败', 'error', 3200);
+      });
+    }
+
+    function adminCall(body, okMsg) {
+      if (!global.Remote || !Remote.adminRequest) return UI.toast('当前模式不支持账号维护', 'error');
+      Remote.adminRequest('/api/admin/account', body).then(function (d) {
+        UI.toast(d.message || okMsg || '已保存并即时生效', 'good');
+        adminList = null;
+        loadAdminList();
+      }).catch(function (err) {
+        UI.toast(err.message || '操作失败', 'error', 3200);
+      });
+    }
+
+    function roleLabel(role) {
+      return ({ central: '运营管理部', department: '职能部门', region: '战区负责人', store: '门店店长/运营官', supplier: '供应商' })[role] || role || '无授权';
+    }
+
+    function storeNamesAll() {
+      // 门店全集：优先用状态里的预算配置门店，再并上各账号已有门店
+      const set = {};
+      const bc = state && state.budgetConfig && state.budgetConfig.rooms || {};
+      Object.keys(bc).forEach(function (k) { set[k] = 1; });
+      (adminList || []).forEach(function (a) { (a.stores || []).forEach(function (s) { set[s] = 1; }); });
+      return Object.keys(set).sort(function (a, b) { return String(a).localeCompare(String(b), 'zh-CN'); });
+    }
+
+    function openStoresModal(a) {
+      const all = storeNamesAll();
+      const cur = a.stores || [];
+      const body =
+        '<div class="small muted mb8">勾选「' + UI.esc(a.name) + '」可以下单的门店。保存后立即生效，对方重新进入系统即可看到新范围。</div>' +
+        '<div class="field"><div class="label">快速筛选</div>' +
+          '<input class="input" id="a-filter" placeholder="输入门店名筛选"></div>' +
+        '<label class="check mb8"><input type="checkbox" id="a-all"' + (cur.length === all.length && all.length ? ' checked' : '') + '><span>全选（本系统全部门店）</span></label>' +
+        '<div id="a-store-list" style="max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px">' +
+          all.map(function (s) {
+            return '<label class="check a-row" data-name="' + UI.esc(s) + '"><input type="checkbox" value="' + UI.esc(s) + '"' + (cur.indexOf(s) >= 0 ? ' checked' : '') + '><span>' + UI.esc(s) + '</span></label>';
+          }).join('') +
+        '</div>';
+      UI.sheet({
+        title: '设置可下单门店 · ' + a.name,
+        sub: '只改门店范围，不动角色、密码和代管授权。',
+        body: body,
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '保存', cls: 'primary', onClick: function (_close, bodyEl) {
+              const picked = Array.prototype.slice.call(bodyEl.querySelectorAll('#a-store-list input:checked')).map(function (x) { return x.value; });
+              adminCall({ op: 'stores', id: a.id, value: picked }, '已更新「' + a.name + '」的可下单门店');
+            } }
+        ],
+        mount: function (bodyEl) {
+          const allBox = bodyEl.querySelector('#a-all');
+          const filterEl = bodyEl.querySelector('#a-filter');
+          const rows = Array.prototype.slice.call(bodyEl.querySelectorAll('.a-row'));
+          if (allBox) allBox.addEventListener('change', function () {
+            rows.forEach(function (row) { const cb = row.querySelector('input'); if (cb) cb.checked = allBox.checked; });
+          });
+          if (filterEl) filterEl.addEventListener('input', function () {
+            const kw = filterEl.value.trim();
+            rows.forEach(function (row) { row.style.display = (!kw || row.dataset.name.indexOf(kw) >= 0) ? '' : 'none'; });
+          });
+        }
+      });
+    }
+
+    function openWecomModal(a) {
+      const body =
+        '<div class="small muted mb8">绑定后该账号可用企微扫码登录。userid 可在企微管理后台「通讯录 → 成员 → 账号」查看。</div>' +
+        '<div class="field"><div class="label">企微 userid</div>' +
+          '<input class="input" id="a-uid" maxlength="64" value="' + UI.esc(a.wecom_userid || '') + '" placeholder="例如 LiHua"></div>' +
+        '<div class="small muted">留空并保存可清空绑定（该账号将无法扫码登录，仍可用账号密码）。</div>';
+      UI.sheet({
+        title: '绑定企微 userid · ' + a.name,
+        sub: '仅存 userid，不读取企微其他信息。',
+        body: body,
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '保存', cls: 'primary', onClick: function (_close, bodyEl) {
+              adminCall({ op: 'wecom', id: a.id, value: bodyEl.querySelector('#a-uid').value.trim() }, '已更新企微绑定');
+            } }
+        ]
+      });
+    }
+
+    // CSV 解析：支持引号包裹、逗号转义、CRLF；首行表头自动跳过
+    function parseCsv(text) {
+      const rows = [];
+      let row = [], cur = '', quoted = false;
+      const s = String(text || '').replace(/^\uFEFF/, '');
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (quoted) {
+          if (ch === '"') { if (s[i + 1] === '"') { cur += '"'; i++; } else quoted = false; }
+          else cur += ch;
+        } else if (ch === '"') quoted = true;
+        else if (ch === ',') { row.push(cur); cur = ''; }
+        else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+        else if (ch !== '\r') cur += ch;
+      }
+      if (cur || row.length) { row.push(cur); rows.push(row); }
+      return rows.filter(function (r) { return r.some(function (c) { return String(c).trim(); }); });
+    }
+
+    function renderAddresses() {
+      const storeOpts = (BIZ.catalog.STORE_ZONES && Object.keys(BIZ.catalog.STORE_ZONES)) || [];
+      const template = '收货人,联系电话,收货地址,归属门店,标签\n张店长,13800138000,XX店收货区,安居瑞龙苑店,门店';
+      return '<div class="card card-pad">' +
+        '<div class="section-title mb8">共享收货点批量导入</div>' +
+        '<div class="tiny muted" style="line-height:1.7">从 Excel 复制整块单元格粘贴到下框（或按 CSV 格式填写），一次最多 500 条。' +
+          '列顺序：<b>收货人、联系电话、收货地址、归属门店、标签</b>；后两列可留空。' +
+          '归属门店填了之后，门店下单选这家店时会自动带出该地址。重复的记录会自动跳过。</div>' +
+        '<textarea class="textarea mt8" id="addr-csv" rows="7" placeholder="' + UI.esc(template) + '"></textarea>' +
+        '<div class="row mt8" style="gap:8px;flex-wrap:wrap">' +
+          '<button class="btn primary" type="button" id="addr-import">导入共享收货点</button>' +
+          '<button class="btn ghost" type="button" id="addr-tpl">填入示例格式</button>' +
+          '<span class="tiny muted" id="addr-msg"></span>' +
+        '</div>' +
+        '<div class="note-box mt12">只有运营管理部（中台）能导入共享收货点；导入后所有角色下单都可选。个人常用地址仍在结算页通讯录里自行维护。</div>' +
+      '</div>';
+    }
+
+    function renderAccounts() {
+      if (!adminList) {
+        if (!adminLoading) setTimeout(loadAdminList, 0);
+        return '<div class="card card-pad"><div class="small muted">正在加载账号清单…</div></div>';
+      }
+      const filters = [
+        { k: 'all', t: '全部' }, { k: 'store', t: '店长/运营官' },
+        { k: 'central', t: '运营管理部' }, { k: 'region', t: '战区' },
+        { k: 'department', t: '职能部门' }, { k: 'off', t: '已停用' }
+      ];
+      const list = adminList.filter(function (a) {
+        if (adminFilter === 'all') return true;
+        if (adminFilter === 'off') return !a.active;
+        return a.role === adminFilter;
+      });
+      return '<div class="card card-pad">' +
+          '<div class="section-title mb8">账号权限维护</div>' +
+          '<div class="small muted mb12">共 ' + adminList.length + ' 个账号。这里只能改门店范围、启停和企微绑定；建账号、改角色、重置密码请联系系统管理员。所有改动都会留痕。</div>' +
+          '<div class="chips mb12">' + filters.map(function (f) {
+            const n = f.k === 'all' ? adminList.length : (f.k === 'off' ? adminList.filter(function (a) { return !a.active; }).length : adminList.filter(function (a) { return a.role === f.k; }).length);
+            return '<button class="chip' + (adminFilter === f.k ? ' on' : '') + '" data-af="' + f.k + '">' + f.t + ' ' + n + '</button>';
+          }).join('') + '</div>' +
+          '<div class="table-scroll"><table class="tbl"><thead><tr>' +
+            '<th>姓名</th><th>角色</th><th>战区/部门</th><th>可下单门店</th><th>企微</th><th>状态</th><th>操作</th>' +
+          '</tr></thead><tbody>' +
+          (list.length ? list.map(function (a) {
+            const canStores = a.role === 'store';
+            return '<tr>' +
+              '<td><b>' + UI.esc(a.name) + '</b><div class="tiny muted">' + UI.esc(a.username) + '</div></td>' +
+              '<td>' + UI.esc(roleLabel(a.role)) + '</td>' +
+              '<td>' + UI.esc(a.zone || a.department || (a.dept || '').split('/').pop() || '-') + '</td>' +
+              '<td>' + (canStores ? (a.stores.length + ' 家') : '<span class="muted">—</span>') + '</td>' +
+              '<td>' + (a.wecom_userid ? (a.userid_verified ? '已绑定' : '待核对') : '<span class="muted">未绑定</span>') + '</td>' +
+              '<td>' + (a.active ? '<span class="pill good">启用</span>' : '<span class="pill gray">' + UI.esc(a.status || '停用') + '</span>') + '</td>' +
+              '<td><div style="display:flex;gap:4px;flex-wrap:wrap">' +
+                (canStores ? '<button class="btn xs" data-act="stores" data-id="' + UI.esc(a.id) + '">门店</button>' : '') +
+                '<button class="btn xs" data-act="wecom" data-id="' + UI.esc(a.id) + '">企微</button>' +
+                (a.id === 'LiuPeng' ? '<span class="tiny muted">管理员</span>' :
+                  '<button class="btn xs ' + (a.active ? 'danger' : '') + '" data-act="active" data-id="' + UI.esc(a.id) + '" data-val="' + (a.active ? '0' : '1') + '">' + (a.active ? '停用' : '启用') + '</button>') +
+              '</div></td>' +
+            '</tr>';
+          }).join('') : '<tr><td colspan="7"><div class="small muted" style="padding:20px;text-align:center">没有符合条件的账号</div></td></tr>') +
+          '</tbody></table></div>' +
+        '</div>';
+    }
+
     function renderRules() {
       const ac = domain.approvalConfigOf(state);
       return '<div class="card card-pad">' +
@@ -480,6 +700,33 @@
         shown = 30;
         render();
         return;
+      }
+
+      const afBtn = e.target.closest('[data-af]');
+      if (afBtn) {
+        adminFilter = afBtn.dataset.af;
+        render();
+        return;
+      }
+
+      const actBtn = e.target.closest('[data-act]');
+      if (actBtn) {
+        const acc = (adminList || []).filter(function (x) { return x.id === actBtn.dataset.id; })[0];
+        if (!acc) return;
+        if (actBtn.dataset.act === 'stores') { openStoresModal(acc); return; }
+        if (actBtn.dataset.act === 'wecom') { openWecomModal(acc); return; }
+        if (actBtn.dataset.act === 'active') {
+          const on = actBtn.dataset.val === '1';
+          UI.confirm({
+            title: (on ? '启用' : '停用') + '账号「' + acc.name + '」？',
+            sub: on ? '启用后该账号重新可以登录。' : '停用后该账号立即无法登录，历史订单不受影响。',
+            okText: on ? '确认启用' : '确认停用',
+            danger: !on
+          }).then(function (yes) {
+            if (yes) adminCall({ op: 'active', id: acc.id, value: on }, (on ? '已启用' : '已停用') + acc.name);
+          });
+          return;
+        }
       }
 
       if (e.target.closest('#con-q-clear')) {

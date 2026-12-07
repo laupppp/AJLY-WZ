@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>采购系统 · 环境诊断</title>
+<style>
+  body{margin:0;padding:18px;font:15px/1.7 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#17253a;background:#f3f6fa}
+  h1{font-size:19px;font-weight:600;margin:0 0 4px}
+  .sub{color:#66788f;font-size:13px;margin-bottom:16px}
+  .card{background:#fff;border:1px solid #dce4ee;border-radius:10px;padding:12px 14px;margin-bottom:10px}
+  .k{color:#66788f;font-size:12px}
+  .v{font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all;margin-top:2px}
+  .ok{color:#137a3b;font-weight:600}
+  .bad{color:#b3261e;font-weight:600}
+  .warn{color:#a46100;font-weight:600}
+</style>
+<h1>采购系统 · 环境诊断</h1>
+<div class="sub">把这个页面显示的内容截图发给管理员</div>
+<div class="card"><div class="k">当前地址</div><div class="v" id="url">-</div></div>
+<div class="card"><div class="k">浏览器标识（判断是不是企微内置）</div><div class="v" id="ua">-</div></div>
+<div class="card"><div class="k">企微内置浏览器识别</div><div class="v" id="wxwork">-</div></div>
+<div class="card"><div class="k">接口连通测试 /api/health</div><div class="v" id="api">检测中…</div></div>
+<div class="card"><div class="k">本地存储可用</div><div class="v" id="store">-</div></div>
+<div class="card"><div class="k">Cookie 可用</div><div class="v" id="cookie">-</div></div>
+<div class="card"><div class="k">页面能正常渲染（脚本已执行）</div><div class="v ok" id="js">正常</div></div>
+<div class="card"><div class="k">JS 报错捕获</div><div class="v" id="err">无</div></div>
+<script>
+window.onerror = function (msg, src, line, col) {
+  var el = document.getElementById('err');
+  if (el) { el.textContent = String(msg) + ' @行' + line; el.className = 'v bad'; }
+};
+function put(id, text, cls){
+  var el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'v ' + (cls || '');
+}
+try {
+  put('url', location.href);
+  var ua = navigator.userAgent || '';
+  put('ua', ua);
+  var isWx = /wxwork/i.test(ua);
+  put('wxwork', isWx ? '是（wxwork 已识别）' : '否（未识别到 wxwork，自动登录不会触发）', isWx ? 'ok' : 'bad');
+
+  var ls = '否';
+  try { localStorage.setItem('__diag', '1'); localStorage.removeItem('__diag'); ls = '是'; } catch(e) { ls = '否：' + e.message; }
+  put('store', ls, ls === '是' ? 'ok' : 'bad');
+
+  var ck = '否';
+  try { document.cookie = '__diag=1;path=/'; ck = document.cookie.indexOf('__diag') >= 0 ? '是' : '否（被浏览器拦截）'; document.cookie = '__diag=;path=/;max-age=0'; } catch(e) { ck = '否：' + e.message; }
+  put('cookie', ck, ck === '是' ? 'ok' : 'warn');
+
+  fetch('/api/health', { cache: 'no-store' })
+    .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+    .then(function(res){ put('api', 'HTTP 200 · ' + JSON.stringify(res.d), 'ok'); })
+    .catch(function(e){ put('api', '失败：' + e.message + '（页面能开但接口不通）', 'bad'); });
+} catch(e) {
+  put('js', '脚本报错：' + e.message, 'bad');
+}
+</script>

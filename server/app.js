@@ -24,6 +24,9 @@ const { CONTRACTS_DEFAULT } = require('../miniprogram/data/rules');
 const identity = require('./identity');
 const wecom = require('./wecom');
 const scope = require('./scope');
+const admin = require('./admin');
+const uploads = require('./uploads');
+const addresses = require('./addresses');
 
 const ROOT = path.resolve(__dirname, '..');
 const H5 = path.join(ROOT, 'h5');
@@ -71,6 +74,7 @@ DB.exec(`
     body TEXT NOT NULL CHECK(json_valid(body))
   ) STRICT;
 `);
+addresses.ensure(DB);
 
 const KEEP_DEMO = process.env.AJLY_KEEP_DEMO === '1';
 const initial = Object.assign({}, SEED_STATE, {
@@ -160,11 +164,20 @@ const CONTRACT_SUPPLIER = {};
   if (c && c.id && c.supplier) CONTRACT_SUPPLIER[c.id] = c.supplier;
 });
 
-const IDX = identity.buildIndex(DATA, { contractSupplier: CONTRACT_SUPPLIER });
-const BY_ID = IDX.BY_ID;
-const ACTORS = IDX.ACTORS;
-const TOKEN_BY_ID = IDX.TOKEN_BY_ID;
-const USERS = IDX.USERS;
+let IDX = identity.buildIndex(DATA, { contractSupplier: CONTRACT_SUPPLIER });
+let BY_ID = IDX.BY_ID;
+let ACTORS = IDX.ACTORS;
+let TOKEN_BY_ID = IDX.TOKEN_BY_ID;
+let USERS = IDX.USERS;
+/* 管理员在界面改完账号/授权后重建索引，无需重启服务 */
+function reloadIdentity() {
+  IDX = identity.buildIndex(DATA, { contractSupplier: CONTRACT_SUPPLIER });
+  BY_ID = IDX.BY_ID;
+  ACTORS = IDX.ACTORS;
+  TOKEN_BY_ID = IDX.TOKEN_BY_ID;
+  USERS = IDX.USERS;
+  identity.writeAccountSheet(DATA, IDX);
+}
 /* 登录限流落库：重启不清零，也便于事后查暴力尝试 */
 function recentFails(key) {
   const since = new Date(Date.now() - 60000).toISOString();
@@ -256,6 +269,19 @@ function readBody(req, limit) {
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
       catch (e) { reject(new Error('请求不是合法 JSON')); }
     });
+    req.on('error', reject);
+  });
+}
+
+function readBinary(req, limit) {
+  return new Promise(function (resolve, reject) {
+    let size = 0; const chunks = [];
+    req.on('data', function (c) {
+      size += c.length;
+      if (size > limit) { reject(new Error('文件超过 200MB 上限')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', function () { resolve(chunks); });
     req.on('error', reject);
   });
 }
@@ -454,7 +480,10 @@ async function handler(req, res) {
   }
   if (!pathname.startsWith('/api/')) return serveStatic(req, res, pathname);
 
-  const actor = resolveActor(req.headers.authorization);
+  // 文件下载允许 URL 带令牌（<img>/<a> 无法设置 Authorization 头）
+  const authLike = req.headers.authorization ||
+    (pathname === '/api/file' && url.searchParams.get('t') ? 'Bearer ' + url.searchParams.get('t') : '');
+  const actor = resolveActor(authLike);
   if (!actor) return send(res, 401, { error: '访问令牌无效，请重新登录' });
   const stateNow = load();
   const effectiveActor = scope.supplierFromState(stateNow, actor, CONTRACTS_DEFAULT);
@@ -462,6 +491,144 @@ async function handler(req, res) {
   if (pathname === '/api/logout' && req.method === 'POST') {
     revokeSession(req.headers.authorization);
     return send(res, 200, { ok: true });
+  }
+
+  /* ---------- 账号日常维护（仅系统管理员，界面操作） ---------- */
+  if (pathname === '/api/admin/accounts' && req.method === 'GET') {
+    try {
+      admin.assertAdmin(actor);
+      return send(res, 200, { accounts: admin.list(DATA, BY_ID), admin: admin.ADMIN_ID });
+    } catch (e) { return send(res, e.code === 'FORBIDDEN' ? 403 : 400, { error: e.message }); }
+  }
+  if (pathname === '/api/admin/account' && req.method === 'POST') {
+    let body;
+    try {
+      admin.assertAdmin(actor);
+      body = await readBody(req, 64 * 1024);
+      const result = admin.apply(DATA, body);
+      reloadIdentity();
+      DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)')
+        .run(String(result.id || ''), 'admin.account', String(actor.id || ''), JSON.stringify(result), new Date().toISOString());
+      return send(res, 200, result);
+    } catch (e) {
+      return send(res, e.code === 'FORBIDDEN' ? 403 : 400, { error: e.message });
+    }
+  }
+
+  /* ---------- 画面文件（印刷品定制信息）---------- */
+  if (pathname === '/api/upload' && req.method === 'POST') {
+    try {
+      const name = url.searchParams.get('name') || '';
+      const kind = url.searchParams.get('kind') === 'source' ? 'source' : 'preview';
+      const chunks = await readBinary(req, uploads.MAX_SIZE);
+      const rec = uploads.save(DATA, actor, { name: name, kind: kind }, chunks);
+      DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)')
+        .run('', 'file.upload', String(actor.id || ''), JSON.stringify(rec), new Date().toISOString());
+      return send(res, 200, { file: rec });
+    } catch (e) {
+      return send(res, e.code === 'TOO_BIG' ? 413 : 400, { error: e.message });
+    }
+  }
+  if (pathname === '/api/file' && req.method === 'GET') {
+    const id = url.searchParams.get('id') || '';
+    const rec = uploads.readIndex(DATA)[id];
+    if (!rec) return send(res, 404, { error: '文件不存在或已被清理' });
+    const visible = scope.visibleState(stateNow, effectiveActor).orders || [];
+    if (!uploads.canRead(rec, actor, visible)) return send(res, 403, { error: '无权访问该文件' });
+    const file = uploads.filePathFor(DATA, rec);
+    if (!fs.existsSync(file)) return send(res, 404, { error: '文件已丢失，请重新上传' });
+    let st;
+    try { st = fs.statSync(file); } catch (e) { return send(res, 404, { error: '文件无法读取' }); }
+    const disposition = uploads.isPreview(rec) ? 'inline' : 'attachment';
+    const safeName = encodeURIComponent(rec.name);
+    res.writeHead(200, {
+      'Content-Type': uploads.contentTypeOf(rec),
+      'Content-Length': st.size,
+      'Content-Disposition': disposition + "; filename*=UTF-8''" + safeName,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return fs.createReadStream(file).pipe(res);
+  }
+  if (pathname === '/api/upload' && req.method === 'DELETE') {
+    try {
+      let body;
+      try { body = await readBody(req, 64 * 1024); }
+      catch (e) { body = {}; }
+      const id = String(body.id || url.searchParams.get('id') || '');
+      if (!id) return send(res, 400, { error: '缺少文件编号' });
+      const rec = uploads.readIndex(DATA)[id];
+      if (!rec) return send(res, 404, { error: '文件不存在' });
+      // 已被订单引用或不是本人上传的，不允许删除
+      if (rec.owner !== String(actor.id) && actor.role !== 'central') {
+        return send(res, 403, { error: '只能删除自己上传的文件' });
+      }
+      if (uploads.usedInVisibleOrders(id, stateNow.orders || [])) {
+        return send(res, 400, { error: '该文件已被订单引用，无法删除' });
+      }
+      uploads.remove(DATA, id, actor);
+      return send(res, 200, { ok: true });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  /* ---------- 收货地址通讯录（电商式常用地址） ---------- */
+  function addressAudit(kind, result) {
+    DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)')
+      .run('', kind, String(actor.id || ''), JSON.stringify(result), new Date().toISOString());
+  }
+  if (pathname === '/api/addresses' && req.method === 'GET') {
+    return send(res, 200, { addresses: addresses.list(DB, actor) });
+  }
+  if (pathname === '/api/addresses' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const rec = addresses.create(DB, actor, body);
+      addressAudit('address.create', rec);
+      return send(res, 200, { address: rec });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/addresses/update' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const rec = addresses.update(DB, actor, body);
+      addressAudit('address.update', rec);
+      return send(res, 200, { address: rec });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/addresses/delete' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const rec = addresses.remove(DB, actor, String(body.id || ''));
+      addressAudit('address.delete', rec);
+      return send(res, 200, { ok: true });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/addresses/default' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const rec = addresses.setDefault(DB, actor, String(body.id || ''));
+      addressAudit('address.default', rec);
+      return send(res, 200, { address: rec });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  if (pathname === '/api/addresses/import' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 1024 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const result = addresses.importShared(DB, actor, body.rows);
+      addressAudit('address.import', { total: result.total, imported: result.imported, skipped: result.skipped });
+      return send(res, 200, result);
+    } catch (e) { return send(res, 400, { error: e.message }); }
   }
 
   if (pathname === '/api/account' && req.method === 'GET') {
@@ -493,6 +660,23 @@ async function main() {
     try {
       if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw new Error('备份校验失败');
     } finally { copy.close(); DB.close(); }
+
+    // 画面文件增量备份：有文件才复制，保留最近 7 份，避免磁盘无限增长
+    try {
+      const src = uploads.dirOf(DATA);
+      const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+      if (fs.existsSync(src) && fs.readdirSync(src).some(function (n) { return n !== 'index.json'; })) {
+        const batch = path.join(DATA, 'uploads-backup-' + stamp);
+        if (!fs.existsSync(batch)) fs.cpSync(src, batch, { recursive: true });
+        const backups = fs.readdirSync(DATA).filter(function (n) { return /^uploads-backup-\d{14}$/.test(n); }).sort();
+        while (backups.length > 7) {
+          const old = backups.shift();
+          try { fs.rmSync(path.join(DATA, old), { recursive: true, force: true }); } catch (e) { /* ignore */ }
+        }
+        console.log('画面文件备份: ' + batch);
+      }
+    } catch (e) { console.error('画面文件备份失败（不影响数据库备份）: ' + e.message); }
+
     console.log(dest);
     return;
   }

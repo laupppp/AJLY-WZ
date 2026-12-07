@@ -41,7 +41,10 @@
 
     const form = {
       receiver: me.name,
+      phone: '',
       address: isDept ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）',
+      addressId: '',
+      touched: false,
       purpose: isActivityService ? '社区活动执行服务' : (isDept ? '部门日常采购' : '门店日常运营'),
       due: dftDate,
       note: '',
@@ -49,12 +52,128 @@
       splitByContract: true
     };
 
+    /* 收货地址通讯录：共享模式走服务端，演示模式落本机 localStorage */
+    const ADDR_KEY = ((window.APP_CONFIG && APP_CONFIG.prefix) || 'anju_h5_') + 'addresses';
+    function localAddresses() {
+      try { const a = JSON.parse(localStorage.getItem(ADDR_KEY) || '[]'); return Array.isArray(a) ? a : []; }
+      catch (e) { return []; }
+    }
+    function writeLocalAddresses(list) {
+      try { localStorage.setItem(ADDR_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+    }
+    function localDecorate(r) {
+      return Object.assign({}, r, { editable: true, owner: r.owner || me.id, isDefault: !!r.isDefault });
+    }
+    function addressCall(path, body) {
+      if (window.Remote && Remote.enabled && Remote.addressRequest) return Remote.addressRequest(path || '', body);
+      const list = localAddresses();
+      const now = new Date().toISOString();
+      if (!path) return Promise.resolve({ addresses: list.map(localDecorate) });
+      if (path === '/delete') {
+        writeLocalAddresses(list.filter(function (a) { return a.id !== String(body.id || ''); }));
+        return Promise.resolve({ ok: true });
+      }
+      if (path === '/default') {
+        list.forEach(function (a) { a.isDefault = a.id === String(body.id || ''); });
+        writeLocalAddresses(list);
+        return Promise.resolve({ address: localDecorate(list.find(function (a) { return a.isDefault; }) || {}) });
+      }
+      const shared = me.role === 'central' && body.scope === 'shared' ? 'shared' : 'mine';
+      if (path === '/update') {
+        let hit = null;
+        list.forEach(function (a) {
+          if (a.id !== body.id) return;
+          a.name = body.name; a.phone = body.phone; a.address = body.address;
+          a.label = body.label || ''; a.store = body.store || ''; a.scope = shared; a.isDefault = shared === 'mine' && !!body.isDefault;
+          a.updatedAt = now; hit = a;
+        });
+        if (hit && hit.isDefault) list.forEach(function (a) { if (a.id !== hit.id && a.scope === 'mine') a.isDefault = false; });
+        writeLocalAddresses(list);
+        return Promise.resolve({ address: localDecorate(hit || {}) });
+      }
+      const rec = {
+        id: 'A-local-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+        owner: me.id, name: body.name, phone: body.phone, address: body.address,
+        label: body.label || '', store: body.store || '', scope: shared, isDefault: shared === 'mine' && !!body.isDefault,
+        createdAt: now, updatedAt: now
+      };
+      if (rec.isDefault) list.forEach(function (a) { if (a.scope === 'mine') a.isDefault = false; });
+      list.push(rec);
+      writeLocalAddresses(list);
+      return Promise.resolve({ address: localDecorate(rec) });
+    }
+    function validPhone(s) { return /^\+?[0-9\s()-]{6,25}$/.test(String(s || '').trim()); }
+    function applyAddress(rec) {
+      if (!rec) return;
+      form.receiver = rec.name || '';
+      form.phone = rec.phone || '';
+      form.address = rec.address || '';
+      form.addressId = rec.id || '';
+      const r = root.querySelector('#f-receiver'); if (r) r.value = form.receiver;
+      const p = root.querySelector('#f-phone'); if (p) p.value = form.phone;
+      const a = root.querySelector('#f-address'); if (a) a.value = form.address;
+      form.touched = true;
+      if (refreshAddressCurrent) refreshAddressCurrent();
+    }
+
+    // 印刷品定制信息：按物料 id 存尺寸/工艺/画面文件引用
+    const CUSTOM_CATEGORY = '印刷品物料';
+    const customItems = items.filter(function (x) {
+      const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
+      return p && p.category === CUSTOM_CATEGORY;
+    });
+    const customs = {};
+    customItems.forEach(function (x) { customs[x.id] = { size: '', craft: '', uploads: [] }; });
+
+    function customHtml() {
+      if (!customItems.length) return '';
+      return '<div class="card card-pad mt12">' +
+        '<div class="section-title mb12">画面定制信息<span class="tiny muted" style="font-weight:400;margin-left:6px">印刷品必填，缺一项无法提交</span></div>' +
+        customItems.map(function (x) {
+          const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
+          const c = customs[x.id];
+          return '<div class="custom-item" data-cid="' + UI.esc(x.id) + '" style="border:1px solid var(--line-2);border-radius:10px;padding:11px;margin-bottom:10px">' +
+            '<div class="between"><span style="font-weight:500">' + UI.esc(p.name) + ' ×' + x.qty + '</span>' +
+              '<span class="pill">印刷品</span></div>' +
+            '<div class="field" style="margin-top:9px"><div class="label">画面尺寸<span class="req">*</span></div>' +
+              '<input class="input" data-csize="' + UI.esc(x.id) + '" maxlength="80" placeholder="例如 60cm×40cm 或 A3 横版" value="' + UI.esc(c.size) + '"></div>' +
+            '<div class="field"><div class="label">工艺备注（选填）</div>' +
+              '<input class="input" data-ccraft="' + UI.esc(x.id) + '" maxlength="200" placeholder="例如 覆哑膜、出血3mm、CMYK、文字转曲" value="' + UI.esc(c.craft) + '"></div>' +
+            '<div class="field"><div class="label">画面预览图<span class="req">*</span><span class="tiny muted" style="font-weight:400">JPG / PNG / PDF，可在线预览</span></div>' +
+              '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择预览图' +
+                '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="preview" accept=".jpg,.jpeg,.png,.pdf" multiple style="display:none"></label>' +
+              '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
+            '<div class="field"><div class="label">制作源文件<span class="req">*</span><span class="tiny muted" style="font-weight:400">AI / PSD / PDF / TIFF，供供应商制作</span></div>' +
+              '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择源文件' +
+                '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="source" accept=".ai,.psd,.pdf,.tif,.tiff" multiple style="display:none"></label>' +
+              '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
+          '</div>';
+        }).join('') +
+        '<div class="tiny muted">单个文件上限 200MB。AI 文件请转曲文字并嵌入图片，或另附 PDF 备份，避免字体缺失。</div>' +
+      '</div>';
+    }
+
+    function renderCustomFiles(cid) {
+      const host = root.querySelector('[data-clist="' + cid + '"]');
+      if (!host) return;
+      const c = customs[cid];
+      host.innerHTML = c.uploads.map(function (u, i) {
+        const url = (window.Remote && Remote.enabled && Remote.fileUrl) ? Remote.fileUrl(u.uploadId) : '#';
+        return '<div class="between" style="padding:5px 0;border-bottom:1px dashed var(--line-2)">' +
+          '<span class="tiny"><a href="' + url + '" target="_blank" rel="noopener">' + UI.esc(u.name) + '</a>' +
+            ' <span class="muted">' + (u.kind === 'source' ? '源文件' : '预览图') + ' · ' + Math.ceil(u.size / 1024) + 'KB</span></span>' +
+          '<button type="button" data-cdel="' + i + '" data-cid="' + UI.esc(cid) + '" style="border:0;background:none;color:var(--bad);font-size:12px;padding:2px 4px;cursor:pointer">移除</button></div>';
+      }).join('');
+    }
+
     const distinctSuppliers = [];
     items.forEach(function (x) {
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
       if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
     });
     const hasMultiContracts = !isDept && distinctSuppliers.length > 1;
+    // 信息分层：门店只看本店预算，机动池/审批阈值/合同口径只给中台看
+    const showInternal = !isDept && me.role === 'central';
 
     function quoteOf() {
       if (isDept) {
@@ -140,26 +259,30 @@
         '<div class="kv"><span class="k">订单金额</span><span class="v num money" style="font-size:18px">¥' + UI.money(q.total) + '</span></div>' +
         (!isDept
           ? '<div class="kv"><span class="k">科目可用额度</span><span class="v num">¥' + UI.money(q.available) + '<span class="tiny muted">（房间数 × 科目系数）</span></span></div>' +
-            '<div class="kv"><span class="k">可核定上限</span><span class="v num">¥' + UI.money(q.maxSupport) + '<span class="tiny muted">（门店额度 + 机动池）</span></span></div>' +
+            (showInternal
+              ? '<div class="kv"><span class="k">可核定上限</span><span class="v num">¥' + UI.money(q.maxSupport) + '<span class="tiny muted">（门店额度 + 机动池）</span></span></div>'
+              : '') +
             (q.overBudget
               ? '<div class="kv"><span class="k" style="color:var(--bad)">超出可用</span><span class="v num money red">¥' + UI.money(q.overAmount) + '</span></div>'
               : '') +
-            (q.splitUpgraded
+            (showInternal && q.splitUpgraded
               ? '<div class="kv"><span class="k">近' + q.splitDays + '天本店累计</span><span class="v num">¥' + UI.money(q.cumulativeTotal) + '<span class="tiny muted">（防拆单合并定档）</span></span></div>'
               : '')
           : '') +
         '<div class="kv"><span class="k">审批路径</span><span class="v">' +
-          '<span class="pill ' + (q.hardOver ? 'bad' : q.overBudget ? 'warn' : 'info') + '">' + UI.esc(q.tierLabel) + '</span>' +
-          '<div class="tiny muted mt4">' + UI.esc(q.pathText) + '</div></span></div>' +
+          '<span class="pill ' + (q.hardOver ? 'bad' : q.overBudget ? 'warn' : 'info') + '">' + UI.esc(showInternal ? q.tierLabel : (q.storeView ? q.storeView.tierLabel : q.tierLabel)) + '</span>' +
+          '<div class="tiny muted mt4">' + UI.esc(showInternal ? q.pathText : (q.storeView ? q.storeView.pathText : q.pathText)) + '</div></span></div>' +
         (q.hardOver
           ? '<div class="alert mt8">' + UI.icon('alert', 'sm') +
-            '<span>' + (isDept ? '已超过供应商合同总额上限，无法直接提交，请缩减数量或由中台调整合同额度' : '超过「科目额度 + 机动池」可核定上限，无法提交，请拆分下单或转专项采购') + '</span></div>'
+            '<span>' + (isDept ? '已超过供应商合同总额上限，无法直接提交，请缩减数量或由中台调整合同额度' : (showInternal ? '超过「科目额度 + 机动池」可核定上限，无法提交，请拆分下单或转专项采购' : (q.storeView ? q.storeView.hardHint : '本单超出门店可下单范围，请缩减数量或拆分下单'))) + '</span></div>'
           : '') +
         (hasMultiContracts
           ? '<label class="check" style="margin-top:8px;padding-top:10px;border-top:1px dashed var(--line-2)">' +
               '<input type="checkbox" id="chk-split-contract"' + (form.splitByContract ? ' checked' : '') + '>' +
-              '<span><b>按框架合同自动拆分为 ' + distinctSuppliers.length + ' 笔订单</b>' +
-                '<span class="tiny muted" style="display:block;margin-top:2px">本单含 ' + UI.esc(distinctSuppliers.map(function (s) { return s.replace(/[（(].*[)）]/g, ''); }).join('、')) + '；拆单后各自审批、验货、结算与对账，互不串账</span></span>' +
+              '<span><b>本单将拆分为 ' + distinctSuppliers.length + ' 笔订单</b>' +
+                '<span class="tiny muted" style="display:block;margin-top:2px">' + (showInternal
+                  ? '本单含 ' + UI.esc(distinctSuppliers.map(function (s) { return s.replace(/[（(].*[)）]/g, ''); }).join('、')) + '；按框架合同各自审批、验货、结算与对账，互不串账'
+                  : '不同物料分别供货，拆单后各自审批、配送与验收，互不串账') + '</span></span>' +
             '</label>'
           : '');
       const chk = host.querySelector('#chk-split-contract');
@@ -171,6 +294,7 @@
       : (me.stores || []);
 
     root.innerHTML =
+      customHtml() +
       '<div class="card card-pad">' +
         '<div class="section-title mb12">收货信息</div>' +
         (isDept
@@ -186,14 +310,22 @@
               '<select class="select" id="f-store">' + (me.stores || []).map(function (s) {
                 return '<option' + (s === destStore ? ' selected' : '') + '>' + UI.esc(s) + '</option>';
               }).join('') + '</select></div>') +
+        '<div class="field" style="border:1px solid var(--line-2);border-radius:10px;padding:9px 10px;background:var(--bg-2)">' +
+          '<div class="between"><span class="label" style="margin:0">常用收货地址</span>' +
+            '<button class="btn ghost sm" type="button" id="btn-address-book">从通讯录选择</button></div>' +
+          '<div class="tiny muted mt4" id="addr-current">可复用已保存的联系人、电话和地址，也可以直接手动填写</div></div>' +
         '<div class="field-row">' +
           '<div class="field"><div class="label">收货人<span class="req">*</span></div>' +
             '<input class="input" id="f-receiver" value="' + UI.esc(form.receiver) + '" maxlength="20"></div>' +
-          '<div class="field"><div class="label">' + (isActivityService ? '期望活动日期' : '期望到货') + '</div>' +
-            '<input class="input" id="f-due" type="date" min="' + UI.todayStr() + '" value="' + form.due + '"></div>' +
+          '<div class="field"><div class="label">联系电话<span class="req">*</span></div>' +
+            '<input class="input" id="f-phone" value="' + UI.esc(form.phone) + '" maxlength="25" placeholder="手机或办公电话"></div>' +
         '</div>' +
+        '<div class="field"><div class="label">' + (isActivityService ? '期望活动日期' : '期望到货') + '</div>' +
+          '<input class="input" id="f-due" type="date" min="' + UI.todayStr() + '" value="' + form.due + '"></div>' +
         '<div class="field"><div class="label">' + (isActivityService ? '活动地点' : '收货地址') + '<span class="req">*</span></div>' +
-          '<input class="input" id="f-address" value="' + UI.esc(form.address) + '" maxlength="80" placeholder="楼栋 / 门牌 / 收货点"></div>' +
+          '<input class="input" id="f-address" value="' + UI.esc(form.address) + '" maxlength="180" placeholder="楼栋 / 门牌 / 收货点"></div>' +
+        '<label class="check" style="margin-top:-4px"><input type="checkbox" id="chk-save-address">' +
+          '<span>把这次填写的联系人、电话和地址保存到常用通讯录</span></label>' +
         '<div class="field"><div class="label">采购用途</div>' +
           '<input class="input" id="f-purpose" value="' + UI.esc(form.purpose) + '" maxlength="40"></div>' +
         '<div class="field"><div class="label">备注</div>' +
@@ -224,8 +356,13 @@
           }).join('') + '</select>';
         field.querySelector('#f-dest').onchange = function (e) {
           destStore = e.target.value;
-          form.address = destType === 'office' ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）';
-          root.querySelector('#f-address').value = form.address;
+          form.touched = false;
+          form.addressId = '';
+          prefillForStore();
+          if (!form.addressId) {
+            form.address = destType === 'office' ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）';
+            root.querySelector('#f-address').value = form.address;
+          }
           renderQuote();
         };
       }
@@ -245,8 +382,13 @@
       const sel = root.querySelector('#f-store');
       sel.onchange = function () {
         destStore = sel.value;
-        form.address = destStore + ' 收货区（演示地址）';
-        root.querySelector('#f-address').value = form.address;
+        form.touched = false;
+        form.addressId = '';
+        prefillForStore();
+        if (!form.addressId) {
+          form.address = destStore + ' 收货区（演示地址）';
+          root.querySelector('#f-address').value = form.address;
+        }
         renderQuote();
       };
     }
@@ -254,11 +396,232 @@
     root.querySelector('#f-due').min = UI.todayStr();
     renderQuote();
 
+    // ---- 常用收货地址通讯录 ----
+    function refreshAddressCurrent() {
+      const host = root.querySelector('#addr-current');
+      if (!host) return;
+      host.textContent = form.addressId
+        ? '已选用通讯录：' + form.receiver + ' · ' + form.phone + ' · ' + form.address
+        : '可复用已保存的联系人、电话和地址，也可以直接手动填写';
+    }
+    refreshAddressCurrent();
+
+    ['#f-receiver', '#f-phone', '#f-address'].forEach(function (sel) {
+      const el = root.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        form.touched = true;
+        form.addressId = '';
+        refreshAddressCurrent();
+      });
+    });
+
+    function openAddressBook() {
+      const mask = document.createElement('div');
+      mask.className = 'mask';
+      let list = [];
+      let editingId = '';
+      document.body.appendChild(mask);
+      function close() { if (mask.parentNode) mask.parentNode.removeChild(mask); }
+      function addressOf(id) { return (list || []).find(function (a) { return a.id === id; }); }
+      function render() {
+        const body = mask.querySelector('#ab-body');
+        const formHtml =
+          '<div class="card card-pad" style="margin-bottom:12px">' +
+            '<div class="section-title mb12" id="ab-form-title">新增收货地址</div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">收货人<span class="req">*</span></div><input class="input" id="ab-name" maxlength="20" placeholder="联系人姓名"></div>' +
+              '<div class="field"><div class="label">联系电话<span class="req">*</span></div><input class="input" id="ab-phone" maxlength="25" placeholder="手机或办公电话"></div>' +
+            '</div>' +
+            '<div class="field"><div class="label">收货地址<span class="req">*</span></div><textarea class="textarea" id="ab-address" maxlength="180" rows="2" placeholder="楼栋 / 门牌 / 收货点"></textarea></div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">归属门店（选填）</div><select class="select" id="ab-store"><option value="">不指定</option>' +
+                (me.stores || []).map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
+              '</select></div>' +
+              '<div class="field"><div class="label">标签（选填）</div><input class="input" id="ab-label" maxlength="12" placeholder="如 门店 / 总部 / 仓库"></div>' +
+              (me.role === 'central'
+                ? '<div class="field"><div class="label">可见范围</div><select class="select" id="ab-scope"><option value="mine">仅自己使用</option><option value="shared">全员共享收货点</option></select></div>'
+                : '') +
+            '</div>' +
+            '<label class="check"><input type="checkbox" id="ab-default"><span>设为我的默认地址</span></label>' +
+            '<button class="btn primary sm" type="button" id="ab-save" style="width:100%;margin-top:8px">保存地址</button>' +
+          '</div>';
+        function group(title, scope) {
+          const rows = list.filter(function (a) { return a.scope === scope; });
+          if (!rows.length) return '<div class="tiny muted mb12">' + title + '：暂无</div>';
+          return '<div class="section-title mb8">' + title + '</div>' + rows.map(function (a) {
+            const btn = function (attr, text, cls) {
+              return '<button class="btn ' + cls + ' sm" type="button" ' + attr + '="' + UI.esc(a.id) + '">' + text + '</button>';
+            };
+            return '<div class="id-card" style="align-items:flex-start;margin-bottom:8px">' +
+              '<div class="grow"><div class="nm">' + UI.esc(a.name) +
+                (a.isDefault ? ' <span class="pill info" style="font-size:10px">默认</span>' : '') + '</div>' +
+                '<div class="ds">' + UI.esc(a.phone) + ' · ' + UI.esc(a.label || (a.scope === 'shared' ? '共享收货点' : '常用地址')) +
+                  (a.store ? ' · ' + UI.esc(a.store) : '') + '</div>' +
+                '<div class="ds">' + UI.esc(a.address) + '</div></div>' +
+              '<div style="display:flex;flex-direction:column;gap:4px;flex:0 0 auto">' +
+                btn('data-ab-use', '选用', 'primary') +
+                (a.editable ? btn('data-ab-edit', '编辑', 'ghost') : '') +
+                (a.editable && a.scope === 'mine' && !a.isDefault ? btn('data-ab-default', '设默认', 'ghost') : '') +
+                (a.editable ? btn('data-ab-del', '删除', 'ghost') : '') +
+              '</div></div>';
+          }).join('') + '<div class="divider"></div>';
+        }
+        body.innerHTML = formHtml +
+          group('我的常用地址', 'mine') +
+          (list.some(function (a) { return a.scope === 'shared'; }) ? group('全员共享收货点', 'shared') : '');
+
+        body.querySelectorAll('[data-ab-use]').forEach(function (b) {
+          b.onclick = function () { applyAddress(addressOf(b.dataset.abUse)); close(); UI.toast('已填入通讯录地址', 'good'); };
+        });
+        body.querySelectorAll('[data-ab-edit]').forEach(function (b) {
+          b.onclick = function () {
+            const a = addressOf(b.dataset.abEdit);
+            if (!a) return;
+            editingId = a.id;
+            body.querySelector('#ab-name').value = a.name || '';
+            body.querySelector('#ab-phone').value = a.phone || '';
+            body.querySelector('#ab-address').value = a.address || '';
+            body.querySelector('#ab-label').value = a.label || '';
+            const storeSel = body.querySelector('#ab-store');
+            if (storeSel) storeSel.value = a.store || '';
+            body.querySelector('#ab-default').checked = !!a.isDefault;
+            const scope = body.querySelector('#ab-scope');
+            if (scope) scope.value = a.scope || 'mine';
+            body.querySelector('#ab-form-title').textContent = '编辑收货地址';
+            body.scrollTop = 0;
+          };
+        });
+        body.querySelectorAll('[data-ab-default]').forEach(function (b) {
+          b.onclick = function () {
+            addressCall('/default', { id: b.dataset.abDefault }).then(reload).catch(function (e) { UI.toast(e.message, 'error'); });
+          };
+        });
+        body.querySelectorAll('[data-ab-del]').forEach(function (b) {
+          b.onclick = function () {
+            if (!window.confirm('确定删除这条收货地址吗？')) return;
+            addressCall('/delete', { id: b.dataset.abDel }).then(reload).catch(function (e) { UI.toast(e.message, 'error'); });
+          };
+        });
+        body.querySelector('#ab-save').onclick = function () {
+          const scopeEl = body.querySelector('#ab-scope');
+          const payload = {
+            name: body.querySelector('#ab-name').value.trim(),
+            phone: body.querySelector('#ab-phone').value.trim(),
+            address: body.querySelector('#ab-address').value.trim(),
+            label: body.querySelector('#ab-label').value.trim(),
+            store: body.querySelector('#ab-store') ? body.querySelector('#ab-store').value : '',
+            scope: scopeEl ? scopeEl.value : 'mine',
+            isDefault: !!body.querySelector('#ab-default').checked
+          };
+          if (!payload.name || !payload.address) { UI.toast('请填写收货人和收货地址', 'error'); return; }
+          if (!validPhone(payload.phone)) { UI.toast('联系电话格式不正确', 'error'); return; }
+          const call = editingId
+            ? addressCall('/update', Object.assign({ id: editingId }, payload))
+            : addressCall('', payload);
+          const btn = body.querySelector('#ab-save');
+          btn.disabled = true;
+          call.then(function () { editingId = ''; return reload(); })
+            .then(function () { UI.toast('地址已保存，可随时选用', 'good'); })
+            .catch(function (e) { btn.disabled = false; UI.toast(e.message, 'error'); });
+        };
+      }
+      function reload() {
+        return addressCall('').then(function (d) {
+          list = d.addresses || [];
+          render();
+        });
+      }
+      mask.innerHTML =
+        '<div class="sheet"><div class="sheet-head">' +
+          '<div class="sheet-title">收货地址通讯录</div>' +
+          '<div class="sheet-sub">选择已保存的联系人、电话和地址；也可在这里新增常用地址</div>' +
+          '<button class="btn ghost sm sheet-close" type="button" id="ab-close">关闭</button>' +
+        '</div><div class="sheet-body" id="ab-body"><div class="tiny muted">读取中...</div></div>' +
+        '<div class="sheet-foot"><button class="btn ghost" type="button" id="ab-cancel">关闭</button></div></div>';
+      mask.addEventListener('click', function (e) { if (e.target === mask) close(); });
+      mask.querySelector('#ab-close').onclick = close;
+      mask.querySelector('#ab-cancel').onclick = close;
+      reload().catch(function (e) { UI.toast('读取地址失败：' + e.message, 'error'); close(); });
+    }
+
+    const btnBook = root.querySelector('#btn-address-book');
+    if (btnBook) btnBook.onclick = openAddressBook;
+
+    let savedAddresses = [];
+    // 门店预置：优先用"归属门店 = 当前收货门店"的地址（我的优先，其次共享），
+    // 没有再用个人默认地址。用户手动改过收货信息后不再自动覆盖。
+    function prefillForStore() {
+      if (form.touched) return;
+      const pool = savedAddresses || [];
+      const byStore = pool.filter(function (a) { return a.store && a.store === destStore; });
+      const pick = byStore.filter(function (a) { return a.scope === 'mine'; })[0] || byStore[0]
+        || pool.find(function (a) { return a.isDefault && a.scope === 'mine'; });
+      if (pick) applyAddress(pick);
+    }
+    addressCall('').then(function (d) {
+      savedAddresses = d.addresses || [];
+      prefillForStore();
+    }).catch(function () { /* 演示模式或网络异常时保持手填 */ });
+
+    // ---- 印刷品定制信息交互 ----
+    let uploading = 0;
+    root.querySelectorAll('[data-csize]').forEach(function (el) {
+      el.oninput = function () { customs[el.dataset.csize].size = el.value; };
+    });
+    root.querySelectorAll('[data-ccraft]').forEach(function (el) {
+      el.oninput = function () { customs[el.dataset.ccraft].craft = el.value; };
+    });
+    customItems.forEach(function (x) { renderCustomFiles(x.id); });
+    root.querySelectorAll('[data-cfile]').forEach(function (el) {
+      el.onchange = function () {
+        const cid = el.dataset.cfile;
+        const kind = el.dataset.kind;
+        const files = Array.prototype.slice.call(el.files || []);
+        if (!files.length) return;
+        if (!window.Remote || !Remote.enabled) { UI.toast('演示模式不支持上传画面文件，请在共享模式（服务端）下下单', 'error'); el.value = ''; return; }
+        uploading++;
+        const btn = root.querySelector('#btn-submit');
+        if (btn) { btn.disabled = true; btn.textContent = '上传中…'; }
+        Promise.all(files.map(function (f) {
+          return Remote.uploadFile(f, kind).then(function (rec) {
+            customs[cid].uploads.push({
+              uploadId: rec.id, name: rec.name, ext: rec.ext,
+              kind: rec.kind, size: rec.size
+            });
+          });
+        })).then(function () {
+          renderCustomFiles(cid);
+          uploading--;
+          if (!uploading && btn) { btn.disabled = false; btn.textContent = '提交订单'; renderQuote(); }
+        }).catch(function (e) {
+          uploading--;
+          UI.toast('上传失败：' + e.message, 'error');
+          if (!uploading && btn) { btn.disabled = false; btn.textContent = '提交订单'; renderQuote(); }
+        });
+        el.value = '';
+      };
+    });
+    root.addEventListener('click', function (e) {
+      const del = e.target.closest('[data-cdel]');
+      if (!del) return;
+      const cid = del.dataset.cid;
+      const idx = Number(del.dataset.cdel);
+      const u = customs[cid].uploads[idx];
+      if (u && window.Remote && Remote.enabled && Remote.deleteFile) Remote.deleteFile(u.uploadId);
+      customs[cid].uploads.splice(idx, 1);
+      renderCustomFiles(cid);
+    });
+
     function readForm() {
       const overEl = root.querySelector('#f-over-reason');
+      const saveEl = root.querySelector('#chk-save-address');
       return {
         receiver: root.querySelector('#f-receiver').value.trim(),
+        phone: root.querySelector('#f-phone').value.trim(),
         address: root.querySelector('#f-address').value.trim(),
+        addressId: form.addressId,
+        saveAddress: !!(saveEl && saveEl.checked),
         purpose: root.querySelector('#f-purpose').value.trim() || '门店日常运营',
         due: root.querySelector('#f-due').value || '',
         note: root.querySelector('#f-note').value.trim(),
@@ -269,15 +632,26 @@
     function validate(f) {
       if (!f.receiver) return '请填写收货人';
       if (f.receiver.length > 20) return '收货人姓名过长';
+      if (!f.phone) return '请填写联系电话，便于供应商联系收货';
+      if (!validPhone(f.phone)) return '联系电话格式不正确';
       if (!f.address) return '请填写收货地址';
-      if (f.address.length > 80) return '地址过长，请精简';
+      if (f.address.length > 180) return '地址过长，请精简';
       if (f.due && f.due < UI.todayStr()) return '期望到货日期不能早于今天';
       const q = quoteOf();
       if (q && q.hardOver) {
-        return isDept ? '已超出供应商合同总额上限，无法提交' : '已超出门店科目可用额度与机动池可核定上限，请拆分下单';
+        return isDept ? '已超出供应商合同总额上限，无法提交' : '本单超出门店可下单范围，请缩减数量或拆分下单';
       }
       if (!isDept && q && q.overBudget && (!f.overReason || f.overReason.length < 4)) {
         return '本单超出科目可用额度，请填写至少 4 个字的超预算说明';
+      }
+      if (uploading) return '画面文件仍在上传中，请稍候';
+      for (let i = 0; i < customItems.length; i++) {
+        const cid = customItems[i].id;
+        const c = customs[cid];
+        const p = catMap[cid] || BIZ.domain.CATALOG_BY_ID[cid];
+        if (!c.size.trim()) return '请填写「' + p.name + '」的画面尺寸';
+        if (!c.uploads.some(function (u) { return u.kind === 'preview'; })) return '请为「' + p.name + '」上传画面预览图';
+        if (!c.uploads.some(function (u) { return u.kind === 'source'; })) return '请为「' + p.name + '」上传制作源文件';
       }
       return '';
     }
@@ -289,56 +663,73 @@
 
       const btn = root.querySelector('#btn-submit');
       btn.disabled = true;
-
-      try {
-        if (isDept) {
-          const res = App.mutate(function (st, ses) {
-            return BIZ.domain.createDepartmentOrders(st, ses, {
-              purpose: f.purpose,
-              note: f.note,
-              destinations: [{
-                type: destType,
-                name: destType === 'office' ? '公司总部' : destStore,
-                address: f.address,
-                receiver: f.receiver,
-                items: items
-              }]
+      function submitNow() {
+        try {
+          if (isDept) {
+            const res = App.mutate(function (st, ses) {
+              return BIZ.domain.createDepartmentOrders(st, ses, {
+                purpose: f.purpose,
+                note: f.note,
+                destinations: [{
+                  type: destType,
+                  name: destType === 'office' ? '公司总部' : destStore,
+                  address: f.address,
+                  receiver: f.receiver,
+                  phone: f.phone,
+                  items: items,
+                  customs: customs
+                }]
+              });
             });
-          });
-          Store.clearCart(me.id);
-          UI.toast('已提交 ' + res.orders.length + ' 个配送点，共 ¥' + UI.money(res.total), 'good');
-          App.go('/order/' + res.orders[0].id);
-        } else {
-          const res = App.mutate(function (st, ses) {
-            return BIZ.domain.createStoreOrder(st, ses, {
-              store: destStore,
-              details: f,
-              items: items,
-              splitByContract: form.splitByContract
-            });
-          });
-          Store.clearCart(me.id);
-          const createdOrders = (res && res.orders && res.orders.length) ? res.orders : [res.order];
-          const nowIso = new Date().toISOString();
-          Store.appendAudit(createdOrders.map(function (o) {
-            return {
-              orderId: o.id, kind: 'submit', stage: 'submit', decision: '提交订单',
-              role: me.name, from: '', to: o.status,
-              note: '门店采购 ' + (o.items || []).length + ' 项，金额 ¥' + UI.money(o.total) + (res.splitByContract ? '（按合同拆单）' : ''),
-              at: nowIso
-            };
-          }));
-          if (createdOrders.length > 1) {
-            UI.toast('已按合同拆分为 ' + createdOrders.length + ' 笔订单提交', 'good', 2400);
-            App.go('/orders');
+            Store.clearCart(me.id);
+            UI.toast('已提交 ' + res.orders.length + ' 个配送点，共 ¥' + UI.money(res.total), 'good');
+            App.go('/order/' + res.orders[0].id);
           } else {
-            UI.toast('已提交，金额 ¥' + UI.money(createdOrders[0].total), 'good');
-            App.go('/order/' + createdOrders[0].id);
+            const res = App.mutate(function (st, ses) {
+              return BIZ.domain.createStoreOrder(st, ses, {
+                store: destStore,
+                details: f,
+                items: items,
+                customs: customs,
+                splitByContract: form.splitByContract
+              });
+            });
+            Store.clearCart(me.id);
+            const createdOrders = (res && res.orders && res.orders.length) ? res.orders : [res.order];
+            const nowIso = new Date().toISOString();
+            Store.appendAudit(createdOrders.map(function (o) {
+              return {
+                orderId: o.id, kind: 'submit', stage: 'submit', decision: '提交订单',
+                role: me.name, from: '', to: o.status,
+                note: '门店采购 ' + (o.items || []).length + ' 项，金额 ¥' + UI.money(o.total) + (res.splitByContract ? '（按合同拆单）' : ''),
+                at: nowIso
+              };
+            }));
+            if (createdOrders.length > 1) {
+              UI.toast('已按合同拆分为 ' + createdOrders.length + ' 笔订单提交', 'good', 2400);
+              App.go('/orders');
+            } else {
+              UI.toast('已提交，金额 ¥' + UI.money(createdOrders[0].total), 'good');
+              App.go('/order/' + createdOrders[0].id);
+            }
           }
+        } catch (e) {
+          btn.disabled = false;
+          btn.textContent = '提交订单';
+          UI.toast(e.message, 'error', 2800);
         }
-      } catch (e) {
-        btn.disabled = false;
-        UI.toast(e.message, 'error', 2800);
+      }
+      if (f.saveAddress && !f.addressId) {
+        btn.textContent = '保存地址…';
+        addressCall('', { name: f.receiver, phone: f.phone, address: f.address, label: '常用', isDefault: false })
+          .then(function (d) { form.addressId = d.address && d.address.id; submitNow(); })
+          .catch(function (e) {
+            btn.disabled = false;
+            btn.textContent = '提交订单';
+            UI.toast('保存地址失败：' + e.message, 'error');
+          });
+      } else {
+        submitNow();
       }
     };
 

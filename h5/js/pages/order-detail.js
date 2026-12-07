@@ -130,7 +130,7 @@
       '<div class="card card-pad mt12">' +
         '<div class="section-title mb8">单据信息</div>' +
         '<div class="kv"><span class="k">收货地点</span><span class="v">' + UI.esc(order.store || '') + '</span></div>' +
-        '<div class="kv"><span class="k">收货人</span><span class="v">' + UI.esc(order.receiver || '') + '</span></div>' +
+        '<div class="kv"><span class="k">收货人</span><span class="v">' + UI.esc(order.receiver || '') + (order.phone ? ' · ' + UI.esc(order.phone) : '') + '</span></div>' +
         '<div class="kv"><span class="k">地址</span><span class="v">' + UI.esc(order.address || '') + '</span></div>' +
         '<div class="kv"><span class="k">用途</span><span class="v">' + UI.esc(order.purpose || '') + '</span></div>' +
         '<div class="kv"><span class="k">期望到货</span><span class="v">' + UI.esc(order.due || '待供应商确认') + '</span></div>' +

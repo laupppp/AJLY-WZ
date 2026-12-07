@@ -377,6 +377,22 @@
         const k = BIZ.budget.itemOf(x.product);
         cartByKey[k] = Math.round(((cartByKey[k] || 0) + x.qty * x.product.price) * 100) / 100;
       });
+      const overRows = rows.filter(function (row) { return (cartByKey[row.key] || 0) - row.available > 0; });
+      let warnHtml = '';
+      if (overRows.length) {
+        const names = overRows.map(function (r) { return r.short || r.name; }).join('、');
+        warnHtml = '<div class="tiny" style="color:var(--bad);margin-top:8px;line-height:1.6">' +
+          '⚠ 当前清单已超出本店「' + UI.esc(names) + '」预算，结算时需拆分下单或填写超预算说明</div>';
+      } else if (ls.length) {
+        const tight = rows.filter(function (row) {
+          const add = cartByKey[row.key] || 0;
+          return row.budget > 0 && (row.used + add) / row.budget >= 0.9;
+        });
+        if (tight.length) {
+          warnHtml = '<div class="tiny muted" style="margin-top:8px">当前清单接近本店「' +
+            UI.esc(tight.map(function (r) { return r.short || r.name; }).join('、')) + '」预算上限，请留意</div>';
+        }
+      }
       host.innerHTML = '<div class="cb-grid">' + rows.map(function (row) {
         const add = cartByKey[row.key] || 0;
         const afterUsed = row.used + add;
@@ -391,7 +407,7 @@
           '<div class="bar" style="height:4px;margin-top:4px"><i class="' + (tone || ('tone-' + row.key)) + '" style="width:' + pct + '%"></i></div>' +
           '<div class="cb-sub">' + (isOver ? ('超 ¥' + UI.money(over)) : ('余 ¥' + UI.money(Math.max(0, left)))) + '</div>' +
         '</div>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + warnHtml;
     }
 
     function renderCart() {

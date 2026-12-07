@@ -271,12 +271,91 @@
     });
   }
 
+  /* 管理员接口：账号日常维护（GET/POST /api/admin/*） */
+  function adminRequest(path, body) {
+    if (!ENABLED) return Promise.reject(new Error('演示模式不支持账号维护'));
+    const opt = { method: body == null ? 'GET' : 'POST', headers: auth() };
+    if (body != null) {
+      opt.headers['Content-Type'] = 'application/json';
+      opt.body = JSON.stringify(body);
+    }
+    return fetch(API + path, opt).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok || d.error) throw new Error(d.error || ('请求失败 ' + r.status));
+        return d;
+      });
+    });
+  }
+
+  /* 收货地址通讯录：GET 列表 / POST 新增 / update / delete / default */
+  function addressRequest(path, body) {
+    if (!ENABLED) return Promise.reject(new Error('演示模式不支持地址通讯录'));
+    const opt = { method: body == null ? 'GET' : 'POST', headers: auth() };
+    if (body != null) {
+      opt.headers['Content-Type'] = 'application/json';
+      opt.body = JSON.stringify(body);
+    }
+    return fetch(API + '/api/addresses' + (path || ''), opt).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok || d.error) throw new Error(d.error || ('请求失败 ' + r.status));
+        return d;
+      });
+    });
+  }
+  /* 中台批量导入共享收货点 */
+  function importAddresses(rows) {
+    if (!ENABLED) return Promise.reject(new Error('演示模式不支持批量导入'));
+    return fetch(API + '/api/addresses/import', {
+      method: 'POST',
+      headers: Object.assign(auth(), { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ rows: rows })
+    }).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok || d.error) throw new Error(d.error || ('导入失败 ' + r.status));
+        return d;
+      });
+    });
+  }
+
+  /* 画面文件：二进制上传 / 下载（不走 state 整包提交） */
+  function uploadFile(file, kind) {
+    if (!ENABLED) return Promise.reject(new Error('演示模式不支持文件上传'));
+    const q = new URLSearchParams({ name: file.name || 'file', kind: kind === 'source' ? 'source' : 'preview' });
+    return fetch(API + '/api/upload?' + q.toString(), {
+      method: 'POST',
+      headers: Object.assign(auth(), { 'Content-Type': 'application/octet-stream' }),
+      body: file
+    }).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok || d.error) throw new Error(d.error || ('上传失败 ' + r.status));
+        return d.file;
+      });
+    });
+  }
+  function deleteFile(id) {
+    if (!ENABLED) return Promise.resolve(false);
+    return fetch(API + '/api/upload', {
+      method: 'DELETE',
+      headers: Object.assign(auth(), { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ id: id })
+    }).then(function (r) { return r.ok; }).catch(function () { return false; });
+  }
+  function fileUrl(id) {
+    return API + '/api/file?id=' + encodeURIComponent(id) + '&t=' + token;
+  }
+
   global.Remote = {
     enabled: ENABLED,
     ready: ready,
     record: record,
     commit: commit,
     pull: pull,
+    adminRequest: adminRequest,
+    addressRequest: addressRequest,
+    importAddresses: importAddresses,
+    uploadFile: uploadFile,
+    deleteFile: deleteFile,
+    fileUrl: fileUrl,
     token: function () { return token; },
     logout: function () {
       const old = token;

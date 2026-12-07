@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-02T09:39:50.829Z
+ * 生成时间：2026-12-07T09:38:24.046Z
  * 模块：data/activity-services, data/budget, data/catalog, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：5d7c2d6bb716bd8c
+ * 源文件指纹：f1d7edc990434a41
  */
 (function (global) {
   var defs = {};
@@ -416,6 +416,39 @@ const SHIPPING_METHODS = {
 function cents(n) { return Math.round(Number(n) * 100); }
 function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+// 印刷品定制信息：尺寸、工艺备注、画面文件引用。挂在订单顶层按物料 id 索引，
+// 文件本体存在服务端 uploads/，这里只存引用（uploadId / 名称 / 格式 / 大小）。
+const CUSTOM_CATEGORY = '印刷品物料';
+function needsCustom(p) { return !!p && p.category === CUSTOM_CATEGORY; }
+
+function normalizeCustoms(input, items) {
+  const raw = (input && input.customs) || {};
+  const need = (items || []).filter(function (x) { return needsCustom(x); });
+  if (!need.length) return {};
+  const out = {};
+  need.forEach(function (it) {
+    const c = raw[it.id] || {};
+    const size = String(c.size || '').trim().slice(0, 80);
+    const craft = String(c.craft || '').trim().slice(0, 200);
+    const uploads = Array.isArray(c.uploads) ? c.uploads.slice(0, 8).map(function (u) {
+      return {
+        uploadId: String(u.uploadId || '').slice(0, 40),
+        name: String(u.name || '').slice(0, 120),
+        ext: String(u.ext || '').slice(0, 10).toLowerCase(),
+        kind: u.kind === 'source' ? 'source' : 'preview',
+        size: Number(u.size) || 0
+      };
+    }).filter(function (u) { return /^F-[0-9a-f]+$/.test(u.uploadId); }) : [];
+    const hasPreview = uploads.some(function (u) { return u.kind === 'preview'; });
+    const hasSource = uploads.some(function (u) { return u.kind === 'source'; });
+    if (!size) throw new Error('「' + it.name + '」未填写画面尺寸');
+    if (!hasPreview) throw new Error('「' + it.name + '」未上传画面预览图（JPG/PNG/PDF）');
+    if (!hasSource) throw new Error('「' + it.name + '」未上传制作源文件（AI/PSD/PDF）');
+    out[it.id] = { size: size, craft: craft, uploads: uploads };
+  });
+  return out;
 }
 
 /* ------------------- 动态物资目录 / 供应商 / 合同 / 审批规则（中台操作台） -------------------
@@ -1366,6 +1399,30 @@ function computeQuote(state, input) {
       (splitUpgraded ? '（近' + ac.splitDays + '天累计 ¥' + fmt.money(basisCents / 100) + ' 触发防拆单升级）' : '');
   }
 
+  // 门店视角话术：只讲本店预算与流程，不带机动池金额、审批阈值、防拆单累计、合同额度。
+  // 中台/审批端继续用上面的 pathText，门店下单端用这份，避免把内部口径暴露给门店。
+  let storePathText = '';
+  if (hardOver) {
+    storePathText = '本单超出门店可下单范围，请缩减数量或拆分下单；如需协助请联系运营管理部';
+  } else if (overAmountCents > 0) {
+    storePathText = '本单超出门店预算，提交后需填写超预算理由，由战区与运营管理部审核';
+  } else if (autoSkip) {
+    storePathText = '本单在门店预算内，提交后直接发送供应商';
+  } else if (tier === 'auto') {
+    storePathText = '本单在门店预算内，提交后由战区审核，通过即发送供应商';
+  } else if (tier === 'region') {
+    storePathText = '本单提交后由战区审核，通过后发送供应商';
+  } else {
+    storePathText = '本单提交后由战区与运营管理部审核，通过后发送供应商';
+  }
+  const STORE_TIER_LABEL = { auto: '门店日常采购', region: '门店采购 · 需战区审核', central: '门店采购 · 需上级审核' };
+  const storeView = {
+    tierLabel: STORE_TIER_LABEL[tier],
+    pathText: storePathText,
+    overHint: '本单超出门店预算，请说明原因，供战区与运营管理部审核',
+    hardHint: '本单超出门店可下单范围，请缩减数量或拆分下单；如需协助请联系运营管理部'
+  };
+
   return {
     total: totalCents / 100,
     available: availableCents / 100,
@@ -1387,7 +1444,8 @@ function computeQuote(state, input) {
     tierLabel: fmt.TIER_LABEL[tier],
     nextStep: nextStep,
     items: confirmed,
-    pathText: pathText
+    pathText: pathText,
+    storeView: storeView
   };
 }
 
@@ -1396,6 +1454,7 @@ function createSingleStoreOrder(state, session, input, groupId) {
   const details = input.details || {};
   const address = String(details.address || '').trim();
   const receiver = String(details.receiver || '').trim();
+  const phone = String(details.phone || '').trim().slice(0, 30);
   const purpose = String(details.purpose || '门店日常运营').slice(0, 80);
   const note = String(details.note || '').slice(0, 500);
   const overReason = String(details.overReason || input.overReason || '').trim().slice(0, 200);
@@ -1424,6 +1483,7 @@ function createSingleStoreOrder(state, session, input, groupId) {
       qty: line.qty, accepted: 0, reconciled: 0
     };
   });
+  const customs = normalizeCustoms(input, items);
   const now = new Date().toISOString();
   const initStatus = quote.nextStep || 'order-review';
   const supplierRecords = {};
@@ -1444,6 +1504,7 @@ function createSingleStoreOrder(state, session, input, groupId) {
     manager: session.name,
     submittedBy: session.id,
     items: items,
+    customs: customs,
     total: quote.total,
     tier: quote.tier,
     splitUpgraded: quote.splitUpgraded,
@@ -1457,6 +1518,7 @@ function createSingleStoreOrder(state, session, input, groupId) {
     purpose: purpose,
     address: address,
     receiver: receiver,
+    phone: phone,
     due: due,
     note: note,
     created: fmt.nowText(),
@@ -1478,7 +1540,9 @@ function createStoreOrder(state, session, input) {
   const details = input.details || {};
   const address = String(details.address || '').trim();
   const receiver = String(details.receiver || '').trim();
+  const phone = String(details.phone || '').trim();
   if (!address || !receiver || address.length > 180 || receiver.length > 80) throw new Error('请检查收货地址和联系人');
+  if (phone.length > 30) throw new Error('联系电话过长');
 
   const wholeQuote = computeQuote(state, input);
   if (wholeQuote.hardOver) {
@@ -1588,6 +1652,7 @@ function createDepartmentOrders(state, session, input) {
     const name = String(dest.name || '').trim();
     const address = String(dest.address || '').trim();
     const receiver = String(dest.receiver || '').trim();
+    const phone = String(dest.phone || '').trim().slice(0, 30);
     if (dest.type === 'store' && STORES.indexOf(name) < 0) throw new Error('请从门店清单选择配送门店');
     if (dest.type === 'office' && name !== '公司总部') throw new Error('办公收货地请选择公司总部');
     if (!address || address.length > 180 || !receiver || receiver.length > 80) throw new Error('请填写收货地址和收货人');
@@ -1620,7 +1685,8 @@ function createDepartmentOrders(state, session, input) {
       });
     });
     grandCents += sum;
-    validated.push({ type: dest.type, name: name, address: address, receiver: receiver, items: lines, total: sum / 100 });
+    const customs = normalizeCustoms(dest, lines);
+    validated.push({ type: dest.type, name: name, address: address, receiver: receiver, phone: phone, items: lines, customs: customs, total: sum / 100 });
   });
   if (grandCents <= 0 || grandCents > 1000000000) throw new Error('金额超出允许范围');
 
@@ -1654,6 +1720,7 @@ function createDepartmentOrders(state, session, input) {
       manager: session.name,
       submittedBy: session.id,
       items: dst.items,
+      customs: dst.customs || {},
       total: dst.total,
       tier: 'department',
       overPending: false,
@@ -1665,6 +1732,7 @@ function createDepartmentOrders(state, session, input) {
       purpose: purpose,
       address: dst.address,
       receiver: dst.receiver,
+      phone: dst.phone,
       due: '待供应商确认',
       note: note,
       created: fmt.nowText(),
@@ -3294,6 +3362,7 @@ function actionCount(state, session) {
 
 module.exports = {
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
+  CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
   catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,

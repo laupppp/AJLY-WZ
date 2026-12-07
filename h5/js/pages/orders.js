@@ -18,6 +18,19 @@
 
     let filter = r.query.tab && GROUPS.some(function (g) { return g.key === r.query.tab; }) ? r.query.tab : 'all';
     let keyword = '';
+    let amountRange = '';
+    let storeFilter = '';
+    const AMOUNTS = [
+      { key: '', label: '金额不限', test: function () { return true; } },
+      { key: 'lt500', label: '500元以下', test: function (n) { return n < 500; } },
+      { key: '500to2000', label: '500-2000元', test: function (n) { return n >= 500 && n <= 2000; } },
+      { key: 'gt2000', label: '2000元以上', test: function (n) { return n > 2000; } }
+    ];
+    const storeOptions = (function () {
+      const set = {};
+      orders.forEach(function (o) { if (o.store) set[o.store] = 1; });
+      return Object.keys(set).sort();
+    })();
 
     const slaRows = domain.slaEntries(state);
     const slaByOrder = {};
@@ -29,6 +42,11 @@
 
     function matches(o, g) {
       if (!GROUPS.filter(function (x) { return x.key === g; })[0].test(o.status)) return false;
+      if (amountRange) {
+        const band = AMOUNTS.filter(function (a) { return a.key === amountRange; })[0];
+        if (band && !band.test(Number(o.total || 0))) return false;
+      }
+      if (storeFilter && String(o.store || '') !== storeFilter) return false;
       if (!keyword) return true;
       const kw = keyword.toLowerCase();
       const hay = [o.id, o.store, o.manager, o.department, o.supplier, (o.items || []).map(function (x) { return x.name; }).join(' ')]
@@ -101,8 +119,33 @@
         '</div>' +
         '<span class="tiny muted nowrap" id="list-count"></span>' +
       '</div>' +
+      (storeOptions.length || true
+        ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+            '<select class="select" id="f-amount" style="width:auto;min-width:130px">' +
+              AMOUNTS.map(function (a) { return '<option value="' + a.key + '">' + a.label + '</option>'; }).join('') +
+            '</select>' +
+            '<select class="select" id="f-store" style="width:auto;min-width:150px">' +
+              '<option value="">全部门店</option>' +
+              storeOptions.map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
+            '</select>' +
+            '<button class="btn ghost sm" type="button" id="f-reset">清除筛选</button>' +
+          '</div>'
+        : '') +
       '<div class="chips" id="chips"></div>' +
       '<div id="order-list"></div>';
+
+    const amountEl = root.querySelector('#f-amount');
+    const storeEl = root.querySelector('#f-store');
+    if (amountEl) amountEl.onchange = function () { amountRange = amountEl.value; renderList(); };
+    if (storeEl) storeEl.onchange = function () { storeFilter = storeEl.value; renderList(); };
+    const resetEl = root.querySelector('#f-reset');
+    if (resetEl) resetEl.onclick = function () {
+      amountRange = ''; storeFilter = ''; keyword = '';
+      if (amountEl) amountEl.value = '';
+      if (storeEl) storeEl.value = '';
+      const q = root.querySelector('#q'); if (q) q.value = '';
+      renderList();
+    };
 
     root.querySelector('#chips').addEventListener('click', function (e) {
       const chip = e.target.closest('[data-f]');

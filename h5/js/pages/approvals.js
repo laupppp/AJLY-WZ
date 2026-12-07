@@ -50,7 +50,7 @@
             '<span class="amt">¥' + UI.money(lineAmt) + '</span></div>';
         }).join('') +
         '<div class="divider"></div>' +
-        '<div class="tiny muted">收货人：' + UI.esc(o.receiver || '-') + ' · 期望到货：' + UI.esc(o.due || '待确认') + '</div>' +
+        '<div class="tiny muted">收货人：' + UI.esc(o.receiver || '-') + (o.phone ? ' · ' + UI.esc(o.phone) : '') + ' · 期望到货：' + UI.esc(o.due || '待确认') + '</div>' +
         '<div class="tiny muted mt4">收货地址：' + UI.esc(o.address || '-') + '</div>' +
         '<div class="tiny muted mt4">采购用途：' + UI.esc(o.purpose || '-') + (o.note ? ' · 备注：' + UI.esc(o.note) : '') + '</div>' +
         '<div class="mt8"><a class="tbl-link tiny" href="#/order/' + UI.esc(o.id) + '">打开完整订单详情页 ›</a></div>' +
@@ -103,7 +103,7 @@
           return '<div class="rec-block" style="margin-bottom:6px">' +
             '<div class="between"><a class="strong tbl-link" href="#/order/' + UI.esc(o.id) + '">' + UI.esc(o.id) + ' · ' + UI.esc(o.store) + ' ›</a>' +
               '<span class="money">¥' + UI.money(o.total) + '</span></div>' +
-            '<div class="tiny muted mt4">收货人：' + UI.esc(o.receiver || '-') + ' · 地址：' + UI.esc(o.address || '-') + '</div>' +
+            '<div class="tiny muted mt4">收货人：' + UI.esc(o.receiver || '-') + (o.phone ? ' · ' + UI.esc(o.phone) : '') + ' · 地址：' + UI.esc(o.address || '-') + '</div>' +
             (o.items || []).map(function (x) {
               return '<div class="item-line"><span class="nm">' + UI.esc(x.name) +
                 '<small>' + UI.esc(x.spec || '') + ' · ' + UI.esc(x.supplier || '') + '</small></span>' +

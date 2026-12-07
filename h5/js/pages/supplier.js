@@ -58,6 +58,25 @@
     function myItems(o) {
       return (o.items || []).filter(function (x) { return x.supplier === supplier; });
     }
+    // 印刷品定制信息：尺寸 / 工艺 / 画面文件预览与下载
+    function customHtml(o, item) {
+      const c = (o.customs || {})[item.id];
+      if (!c) return '';
+      const uploads = c.uploads || [];
+      if (!c.size && !uploads.length) return '';
+      const canFile = !!(window.Remote && Remote.enabled && Remote.fileUrl);
+      return '<div style="margin:5px 0 7px;padding:7px 9px;background:var(--muted);border-radius:8px">' +
+        (c.size ? '<div class="tiny"><span class="muted">画面尺寸：</span>' + UI.esc(c.size) + '</div>' : '') +
+        (c.craft ? '<div class="tiny"><span class="muted">工艺要求：</span>' + UI.esc(c.craft) + '</div>' : '') +
+        uploads.map(function (u) {
+          const url = canFile ? Remote.fileUrl(u.uploadId) : '#';
+          return '<div class="tiny" style="padding-top:3px">' +
+            '<a href="' + url + '" target="_blank" rel="noopener">' + UI.esc(u.name) + '</a>' +
+            '<span class="muted"> · ' + (u.kind === 'source' ? '源文件' : '预览图') + ' · ' + Math.ceil((u.size || 0) / 1024) + 'KB</span></div>';
+        }).join('') +
+        (!canFile && uploads.length ? '<div class="tiny muted">共享模式下可点击下载画面文件</div>' : '') +
+      '</div>';
+    }
 
     function remaining(x) {
       return Math.max(0, Number(x.qty || 0) - Number(x.deliveredQty || 0));
@@ -82,10 +101,11 @@
         : (inSettle ? UI.statusPill(o.status) : UI.supplierPill(rec.status));
       return '<div class="card card-pad" style="margin-bottom:9px">' +
         '<div class="between"><span class="order-id">' + UI.esc(o.id) + '</span>' + pill + '</div>' +
-        '<div class="order-meta">' + UI.esc(o.store || '') + ' · ' + UI.esc(o.receiver || '') + ' · ' + UI.esc(o.address || '') + '</div>' +
+        '<div class="order-meta">' + UI.esc(o.store || '') + ' · ' + UI.esc(o.receiver || '') + (o.phone ? ' · ' + UI.esc(o.phone) : '') + ' · ' + UI.esc(o.address || '') + '</div>' +
         items.slice(0, 4).map(function (x) {
           return '<div class="sup-item"><span>' + UI.esc(x.name) + '</span>' +
-            '<span class="q">×' + x.qty + (remaining(x) > 0 && remaining(x) < x.qty ? '（待发 ' + remaining(x) + '）' : '') + '</span></div>';
+            '<span class="q">×' + x.qty + (remaining(x) > 0 && remaining(x) < x.qty ? '（待发 ' + remaining(x) + '）' : '') + '</span></div>' +
+            customHtml(o, x);
         }).join('') +
         ((items.length > 4) ? '<div class="tiny muted">等 ' + items.length + ' 项</div>' : '') +
         (rec.issue ? '<div class="alert mt8">' + UI.icon('alert', 'sm') + '<span>拒单原因：' + UI.esc(rec.issue) + '</span></div>' : '') +
@@ -123,6 +143,24 @@
       '</div>';
     }
 
+    function myContractRemain() {
+      try {
+        const rows = domain.contractSummary(state).filter(function (c) {
+          return String(c.supplier) === String(supplier);
+        });
+        if (!rows.length) return '';
+        const c = rows[0];
+        const pct = c.total > 0 ? Math.min(100, Math.round(Number(c.used || 0) / Number(c.total) * 100)) : 0;
+        const tone = pct >= 90 ? 'bad' : (pct >= 75 ? 'warn' : '');
+        return '<div class="card card-pad mb12" style="padding:11px 13px">' +
+          '<div class="between"><span class="tiny muted">我的框架合同剩余额度</span>' +
+            '<span class="num" style="font-size:15px;font-weight:500">¥' + UI.money(c.remaining) + '</span></div>' +
+          '<div class="bar" style="height:4px;margin-top:6px"><i class="' + (tone || 'good') + '" style="width:' + pct + '%"></i></div>' +
+          '<div class="tiny muted mt4">合同总额 ¥' + UI.money(c.total) + ' · 已占用 ¥' + UI.money(c.used) + ' · ' + pct + '%</div>' +
+        '</div>';
+      } catch (e) { return ''; }
+    }
+
     function render() {
       const counts = {};
       TABS.forEach(function (t) { counts[t.key] = bucket(t.key).length; });
@@ -133,6 +171,7 @@
           '<div class="tiny muted mt4">外部供应商账号 · 仅可接单、发货与对账确认</div></div>' +
           '<span class="pill amber">' + counts.pending + ' 单待接</span>' +
         '</div>' +
+        myContractRemain() +
         '<div class="tab-seg" id="sup-tabs">' + TABS.map(function (t) {
           return '<button data-t="' + t.key + '" class="' + (tab === t.key ? 'on' : '') + '">' +
             t.label + (counts[t.key] ? ' ' + counts[t.key] : '') + '</button>';
@@ -227,7 +266,7 @@
       }
 
       const body =
-        '<div class="note-box mb12">' + UI.esc(order.store) + ' · ' + UI.esc(order.receiver) + ' · ' + UI.esc(order.address) + '</div>' +
+        '<div class="note-box mb12">' + UI.esc(order.store) + ' · ' + UI.esc(order.receiver) + (order.phone ? ' · ' + UI.esc(order.phone) : '') + ' · ' + UI.esc(order.address) + '</div>' +
         '<div class="field"><div class="label">配送方式<span class="req">*</span></div>' +
           '<div class="radio-cards" id="s-methods">' + Object.keys(SHIP).map(function (k) {
             return '<label class="radio-card' + (k === method ? ' on' : '') + '" data-m="' + k + '">' +

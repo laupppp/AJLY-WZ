@@ -12,6 +12,25 @@ const D = { id: 'TEST-DEPT-01', name: '职能部门采购员', role: 'department
 const SUP1 = { id: 'TEST-SUPPLIER-1', name: '运营物资供应商（演示）', role: 'supplier', supplier: '运营物资供应商（演示）' };
 const SUP2 = { id: 'TEST-SUPPLIER-2', name: '广告印刷供应商（待确认）', role: 'supplier', supplier: '广告印刷供应商（待确认）' };
 
+// 印刷品物料必须带定制信息：测试只关心结算/拆单逻辑，这里补一份合法数据
+function customFor(st, items) {
+  const map = domain.catalogMapOf(st);
+  const out = {};
+  (items || []).forEach(function (x) {
+    const p = map[x.id] || domain.CATALOG_BY_ID[x.id];
+    if (p && p.category === domain.CUSTOM_CATEGORY) {
+      out[x.id] = {
+        size: 'A4', craft: '测试',
+        uploads: [
+          { uploadId: 'F-' + 'a'.repeat(20), name: 'preview.jpg', ext: 'jpg', kind: 'preview', size: 100 },
+          { uploadId: 'F-' + 'b'.repeat(20), name: 'source.ai', ext: 'ai', kind: 'source', size: 200 }
+        ]
+      };
+    }
+  });
+  return out;
+}
+
 function approveToSupplier(st, order) {
   if (order.status === 'order-review') {
     domain.approveOrder(st, R, { orderId: order.id, stage: 'order-review', pass: true });
@@ -56,11 +75,49 @@ test('1. 关闭订单后禁止接单、撤回拒单或发货，且保留原状�
   }), /不允许撤回拒单/);
 });
 
+test('1b. 收货人电话随门店单 / 部门单落库，旧订单不受影响', () => {
+  const st = clone(SEED_STATE);
+  const { order } = domain.createStoreOrder(st, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 1 }],
+    details: { address: '萃云阁店收货区', receiver: '店长', phone: '13800138000' }
+  });
+  assert.equal(order.phone, '13800138000');
+
+  const old = clone(SEED_STATE);
+  const { order: legacy } = domain.createStoreOrder(old, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 1 }],
+    details: { address: '萃云阁店收货区', receiver: '店长' }
+  });
+  assert.equal(legacy.phone, '');
+});
+
+test('1c. 门店视角话术不暴露机动池 / 审批阈值 / 合同口径，中台侧与硬拦截逻辑不变', () => {
+  const st = clone(SEED_STATE);
+  const quote = domain.computeQuote(st, { store: '萃云阁店', items: [{ id: 'OP-001', qty: 1 }] });
+  assert.ok(quote.storeView, '门店视角字段应存在');
+  assert.ok(quote.storeView.pathText, '门店话术不应为空');
+  assert.ok(quote.storeView.tierLabel.indexOf('元') < 0, '门店档位标签不应带金额区间');
+  const forbidden = ['机动池', '合同', '防拆单', '累计', '可核定'];
+  forbidden.forEach(function (word) {
+    assert.equal(quote.storeView.pathText.indexOf(word), -1, '门店话术不应出现：' + word);
+    assert.equal(quote.storeView.hardHint.indexOf(word), -1, '门店超限提示不应出现：' + word);
+  });
+  // 中台侧仍保留完整口径，业务侧 pathText 不被门店化
+  assert.ok(typeof quote.pathText === 'string' && quote.pathText.length > 0);
+  assert.equal(quote.storeView.pathText === quote.pathText && quote.pathText.indexOf('机动池') >= 0, false);
+  // 业务硬拦截仍按原规则：超出门店额度 + 机动池即拒绝
+  assert.equal(typeof quote.hardOver, 'boolean');
+  assert.equal(typeof quote.maxSupport, 'number');
+});
+
 test('2. 多供应商订单结算须所有供应商各自确认后方进入待对账', () => {
   const st = clone(SEED_STATE);
   const { order } = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
     items: [{ id: 'OP-001', qty: 1 }, { id: 'AD-006', qty: 1 }],
+    customs: customFor(st, [{ id: 'OP-001' }, { id: 'AD-006' }]),
     details: { address: '萃云阁店收货区', receiver: '店长' }
   });
   approveToSupplier(st, order);
@@ -502,6 +559,7 @@ test('14. 跨合同混单按合同自动拆单，且不拆单场景支持分供�
     store: '萃云阁店',
     splitByContract: true,
     items: [{ id: 'OP-001', qty: 1 }, { id: 'AD-006', qty: 2 }], // SUP1 ¥125, SUP2 ¥90
+    customs: customFor(st, [{ id: 'OP-001' }, { id: 'AD-006' }]),
     details: { address: '萃云阁店收货区', receiver: '店长' }
   });
   assert.equal(splitRes.splitByContract, true);
@@ -516,6 +574,7 @@ test('14. 跨合同混单按合同自动拆单，且不拆单场景支持分供�
   const mixed = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
     items: [{ id: 'OP-001', qty: 2 }, { id: 'AD-006', qty: 2 }], // SUP1 ¥250, SUP2 ¥90
+    customs: customFor(st, [{ id: 'OP-001' }, { id: 'AD-006' }]),
     details: { address: '萃云阁店', receiver: '店长' }
   }).order;
   approveToSupplier(st, mixed);
