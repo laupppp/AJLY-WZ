@@ -90,6 +90,73 @@ function save(DATA, actor, meta, chunks) {
   return index[id];
 }
 
+// 流式上传落盘：边收边写磁盘，避免 200MB 大文件全量驻留内存
+function saveStream(DATA, actor, meta, readable) {
+  return new Promise(function (resolve, reject) {
+    const ext = safeExt(meta && meta.name);
+    if (!ext) return reject(Object.assign(new Error('不支持的文件格式，仅支持 AI / PSD / PDF / JPG / PNG / TIFF'), { code: 'BAD_EXT' }));
+    const id = 'F-' + crypto.randomBytes(10).toString('hex');
+    const folder = path.join(dirOf(DATA), id);
+    fs.mkdirSync(folder, { recursive: true });
+    const fileName = 'file.' + ext;
+    const ws = fs.createWriteStream(path.join(folder, fileName), { mode: 0o600 });
+    let size = 0;
+    let settled = false;
+
+    function cleanup() {
+      try { fs.rmSync(folder, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    }
+    function abort(err) {
+      if (settled) return;
+      settled = true;
+      try { ws.destroy(); } catch (e) { /* ignore */ }
+      try { if (readable && typeof readable.destroy === 'function') readable.destroy(); } catch (e) { /* ignore */ }
+      cleanup();
+      reject(err);
+    }
+
+    readable.on('data', function (chunk) {
+      if (settled) return;
+      size += chunk.length;
+      if (size > MAX_SIZE) {
+        return abort(Object.assign(new Error('文件超过 200MB 上限'), { code: 'TOO_BIG' }));
+      }
+      if (!ws.write(chunk) && typeof readable.pause === 'function') {
+        readable.pause();
+        ws.once('drain', function () {
+          if (!settled && typeof readable.resume === 'function') readable.resume();
+        });
+      }
+    });
+    readable.on('end', function () {
+      if (!settled) ws.end();
+    });
+    readable.on('error', abort);
+    ws.on('error', abort);
+    ws.on('finish', function () {
+      if (settled) return;
+      settled = true;
+      if (size <= 0) {
+        cleanup();
+        return reject(Object.assign(new Error('文件为空'), { code: 'EMPTY' }));
+      }
+      const index = readIndex(DATA);
+      index[id] = {
+        id: id,
+        name: cleanName(meta && meta.name),
+        ext: ext,
+        size: size,
+        kind: meta && meta.kind === 'source' ? 'source' : 'preview',
+        owner: String(actor && actor.id || ''),
+        ownerName: String(actor && actor.name || ''),
+        at: new Date().toISOString()
+      };
+      writeIndex(DATA, index);
+      resolve(index[id]);
+    });
+  });
+}
+
 // 删除上传（下单失败或撤销草稿时清理）
 function remove(DATA, id, actor) {
   const index = readIndex(DATA);
@@ -139,6 +206,7 @@ module.exports = {
   writeIndex: writeIndex,
   safeExt: safeExt,
   save: save,
+  saveStream: saveStream,
   remove: remove,
   canRead: canRead,
   usedInVisibleOrders: usedInVisibleOrders,

@@ -206,6 +206,25 @@ function clearFails(key) {
  * 每次登录/扫码换发一枚带过期时间的会话令牌，退出后立刻在服务端撤销。
  */
 const SESSION_HOURS = Number(process.env.AJLY_SESSION_HOURS || 12);
+const SESSION_COOKIE = 'ajly_sid';
+function readSessionCookie(req) {
+  const raw = String((req && req.headers && req.headers.cookie) || '');
+  const parts = raw.split(';');
+  for (let i = 0; i < parts.length; i++) {
+    const kv = parts[i].trim();
+    const eq = kv.indexOf('=');
+    if (eq > 0 && kv.slice(0, eq).trim() === SESSION_COOKIE) {
+      return decodeURIComponent(kv.slice(eq + 1).trim());
+    }
+  }
+  return '';
+}
+function sessionCookie(token) {
+  return SESSION_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + (SESSION_HOURS * 3600);
+}
+function clearSessionCookie() {
+  return SESSION_COOKIE + '=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0';
+}
 function issueSession(accountId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = new Date();
@@ -215,17 +234,19 @@ function issueSession(accountId) {
   DB.prepare('DELETE FROM sessions WHERE account=? AND expiresAt <= ?').run(accountId, now.toISOString());
   return token;
 }
-function resolveActor(authHeader) {
+function resolveActor(authHeader, req) {
   const m = String(authHeader || '').match(/^Bearer\s+(.+)$/);
-  if (!m) return null;
-  const row = DB.prepare('SELECT account, revoked, expiresAt FROM sessions WHERE token=?').get(m[1]);
+  const token = m ? m[1] : readSessionCookie(req);
+  if (!token) return null;
+  const row = DB.prepare('SELECT account, revoked, expiresAt FROM sessions WHERE token=?').get(token);
   if (!row || row.revoked || !row.expiresAt || Date.parse(row.expiresAt) <= Date.now()) return null;
   return BY_ID.get(row.account) || null;
 }
-function revokeSession(authHeader) {
+function revokeSession(authHeader, req) {
   const m = String(authHeader || '').match(/^Bearer\s+(.+)$/);
-  if (!m) return false;
-  return DB.prepare('UPDATE sessions SET revoked=1 WHERE token=? AND revoked=0').run(m[1]).changes > 0;
+  const token = m ? m[1] : readSessionCookie(req);
+  if (!token) return false;
+  return DB.prepare('UPDATE sessions SET revoked=1 WHERE token=? AND revoked=0').run(token).changes > 0;
 }
 
 function hashPassword(password, salt) {
@@ -256,13 +277,14 @@ const MIME = {
   '.ico': 'image/x-icon', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
 
-function send(res, status, value, type) {
+function send(res, status, value, type, extraHeaders) {
   const body = typeof value === 'string' ? value : JSON.stringify(value);
-  res.writeHead(status, {
+  const headers = Object.assign({
     'Content-Type': type || 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Content-Length': Buffer.byteLength(body)
-  });
+  }, extraHeaders || {});
+  res.writeHead(status, headers);
   res.end(body);
 }
 
@@ -382,8 +404,9 @@ function replay(body, actor) {
   const APPROVAL_STATES = domain.APPROVAL_STATUS;
   const justReady = state.orders.filter(function (o) {
     const prev = beforeStatus.get(o.id);
-    return prev !== undefined && APPROVAL_STATES.indexOf(prev) >= 0 &&
-      (o.status === 'supplier' || o.status === 'preparing');
+    if (prev === o.status) return false;
+    const fromStartOrApproval = prev === undefined || APPROVAL_STATES.indexOf(prev) >= 0;
+    return fromStartOrApproval && (o.status === 'supplier' || o.status === 'preparing');
   }).map(function (o) { return o.id; });
   if (justReady.length) {
     setImmediate(function () {
@@ -472,7 +495,7 @@ async function handler(req, res) {
     next.hash = '#/home';
     res.writeHead(302, {
       'Location': next.pathname + next.search + next.hash,
-      'Set-Cookie': wecom.clearStateCookie(),
+      'Set-Cookie': [wecom.clearStateCookie(), sessionCookie(raw)],
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer'
     });
@@ -503,21 +526,21 @@ async function handler(req, res) {
     const profile = BY_ID.get(u.id);
     if (!profile) return send(res, 403, { error: '该账号当前无有效授权，请联系管理员' });
     const raw = issueSession(u.id);
-    return send(res, 200, { token: raw, profile: profile });
+    return send(res, 200, { token: raw, profile: profile }, null, { 'Set-Cookie': sessionCookie(raw) });
   }
   if (!pathname.startsWith('/api/')) return serveStatic(req, res, pathname);
 
   // 文件下载允许 URL 带令牌（<img>/<a> 无法设置 Authorization 头）
   const authLike = req.headers.authorization ||
     (pathname === '/api/file' && url.searchParams.get('t') ? 'Bearer ' + url.searchParams.get('t') : '');
-  const actor = resolveActor(authLike);
+  const actor = resolveActor(authLike, req);
   if (!actor) return send(res, 401, { error: '访问令牌无效，请重新登录' });
   const stateNow = load();
   const effectiveActor = scope.supplierFromState(stateNow, actor, CONTRACTS_DEFAULT);
 
   if (pathname === '/api/logout' && req.method === 'POST') {
-    revokeSession(req.headers.authorization);
-    return send(res, 200, { ok: true });
+    revokeSession(req.headers.authorization, req);
+    return send(res, 200, { ok: true }, null, { 'Set-Cookie': clearSessionCookie() });
   }
 
   /* ---------- 账号日常维护（仅系统管理员，界面操作） ---------- */
@@ -547,8 +570,7 @@ async function handler(req, res) {
     try {
       const name = url.searchParams.get('name') || '';
       const kind = url.searchParams.get('kind') === 'source' ? 'source' : 'preview';
-      const chunks = await readBinary(req, uploads.MAX_SIZE);
-      const rec = uploads.save(DATA, actor, { name: name, kind: kind }, chunks);
+      const rec = await uploads.saveStream(DATA, actor, { name: name, kind: kind }, req);
       DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)')
         .run('', 'file.upload', String(actor.id || ''), JSON.stringify(rec), new Date().toISOString());
       return send(res, 200, { file: rec });
@@ -694,6 +716,7 @@ async function handler(req, res) {
     });
   }
   if (pathname === '/api/mail/config' && req.method === 'POST') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可修改邮件配置' });
     let body;
     try { body = await readBody(req, 64 * 1024); }
     catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
@@ -762,12 +785,25 @@ async function handler(req, res) {
 
 async function main() {
   if (process.argv[2] === 'backup') {
-    const dest = path.join(DATA, 'shared-backup-' + crypto.randomBytes(6).toString('hex') + '.sqlite');
+    const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+    const dest = path.join(DATA, 'shared-backup-' + stamp + '-' + crypto.randomBytes(4).toString('hex') + '.sqlite');
     await backup(DB, dest);
     const copy = new DatabaseSync(dest, { readOnly: true });
     try {
       if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw new Error('备份校验失败');
     } finally { copy.close(); DB.close(); }
+
+    // 数据库备份滚动清理：保留最近 14 份
+    try {
+      const dbBackups = fs.readdirSync(DATA)
+        .filter(function (n) { return /^shared-backup-.*\.sqlite$/.test(n); })
+        .map(function (n) { return { name: n, mtime: fs.statSync(path.join(DATA, n)).mtimeMs }; })
+        .sort(function (a, b) { return a.mtime - b.mtime; });
+      while (dbBackups.length > 14) {
+        const oldDb = dbBackups.shift();
+        try { fs.rmSync(path.join(DATA, oldDb.name), { force: true }); } catch (e) { /* ignore */ }
+      }
+    } catch (e) { /* ignore */ }
 
     // 画面文件增量备份：有文件才复制，保留最近 7 份，避免磁盘无限增长
     try {

@@ -114,3 +114,21 @@ test('配置字段保留，且裁剪不修改原始 state', () => {
   assert.equal(JSON.stringify(raw), before);
   assert.notEqual(out.orders, raw.orders);
 });
+
+test('供应商视角隐藏全公司预算与竞品合同，仅保留自身合同', () => {
+  const raw = Object.assign(makeState(), {
+    budgetConfig: { rooms: { '太古里店': 100 } },
+    flex: 20000,
+    approvalConfig: { autoMax: 500 },
+    contracts: [
+      { id: 'HT-1', supplier: '深礼堂（演示）', total: 300000 },
+      { id: 'HT-2', supplier: '智合印刷', total: 150000 }
+    ]
+  });
+  const out = scope.visibleState(raw, { id: 'SUP-1', role: 'supplier', supplier: '深礼堂（演示）' });
+  assert.equal(out.budgetConfig, undefined);
+  assert.equal(out.flex, undefined);
+  assert.equal(out.approvalConfig, undefined);
+  assert.equal(out.contracts.length, 1);
+  assert.equal(out.contracts[0].supplier, '深礼堂（演示）');
+});

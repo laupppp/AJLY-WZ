@@ -111,3 +111,24 @@ test('normalizeCustoms：印刷品缺尺寸/缺预览/缺源文件都被拒绝',
   // 普通物料不需要定制信息
   assert.deepEqual(domain.normalizeCustoms({}, [{ id: 'WZ-001', category: '客诉维护物资' }]), {});
 });
+
+test('saveStream：流式落盘正常写入并拦截非法扩展名与空流', async () => {
+  const { Readable } = require('node:stream');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ajly-up-'));
+  const okStream = Readable.from([Buffer.from('stream-part-1-'), Buffer.from('stream-part-2')]);
+  const rec = await uploads.saveStream(dir, { id: 'U1', name: '张三' }, { name: '海报.pdf', kind: 'preview' }, okStream);
+  assert.ok(rec.id.startsWith('F-'));
+  assert.equal(rec.size, Buffer.from('stream-part-1-stream-part-2').length);
+  assert.equal(fs.readFileSync(uploads.filePathFor(dir, rec), 'utf8'), 'stream-part-1-stream-part-2');
+
+  await assert.rejects(
+    () => uploads.saveStream(dir, { id: 'U1' }, { name: 'bad.exe' }, Readable.from([Buffer.from('x')])),
+    (e) => e && e.code === 'BAD_EXT'
+  );
+  await assert.rejects(
+    () => uploads.saveStream(dir, { id: 'U1' }, { name: 'empty.png' }, Readable.from([])),
+    (e) => e && e.code === 'EMPTY'
+  );
+});

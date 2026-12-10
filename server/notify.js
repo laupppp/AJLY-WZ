@@ -49,6 +49,8 @@ function linesOf(order, supplier) {
   });
 }
 
+const MAX_TOTAL_ATTACH_BYTES = 30 * 1024 * 1024; // 单封邮件附件总上限 30MB（避免 Base64 膨胀后被企业邮拒收）
+
 /* 收集该供应商相关画面的源文件作为附件（只取 kind=source，避免重复发预览图） */
 function attachmentsFor(DB, DATA, order, supplier) {
   const customs = order.customs || {};
@@ -56,6 +58,8 @@ function attachmentsFor(DB, DATA, order, supplier) {
     return String(it.supplier || '').trim() === supplier;
   });
   const out = [];
+  let totalBytes = 0;
+  let skipped = 0;
   const index = uploads.readIndex(DATA);
   items.forEach(function (it) {
     const c = customs[it.id];
@@ -68,7 +72,11 @@ function attachmentsFor(DB, DATA, order, supplier) {
       try {
         if (!fs.existsSync(fp)) return;
         const stat = fs.statSync(fp);
-        if (stat.size > 50 * 1024 * 1024) return; // 单附件 50MB 上限，超大文件改由系统下载
+        if (stat.size > 50 * 1024 * 1024 || totalBytes + stat.size > MAX_TOTAL_ATTACH_BYTES) {
+          skipped += 1;
+          return;
+        }
+        totalBytes += stat.size;
         out.push({
           filename: (it.name + '-' + (u.name || '源文件')).replace(/[\\/:*?"<>|\r\n]/g, '_').slice(0, 80),
           content: fs.readFileSync(fp),
@@ -77,10 +85,11 @@ function attachmentsFor(DB, DATA, order, supplier) {
       } catch (e) { /* 读不到就跳过该附件，不影响发信 */ }
     });
   });
+  out.skipped = skipped;
   return out;
 }
 
-function buildBody(order, supplier, lines, attachCount, contact) {
+function buildBody(order, supplier, lines, attachCount, contact, skippedCount) {
   const text = [];
   text.push((contact ? contact + '，您好：' : '您好：'));
   text.push('');
@@ -101,6 +110,7 @@ function buildBody(order, supplier, lines, attachCount, contact) {
   });
   text.push('');
   if (attachCount > 0) text.push('印刷品画面源文件已随邮件附上，共 ' + attachCount + ' 个，请注意查收。');
+  if (skippedCount > 0) text.push('另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，请登录采购系统订单详情页下载。');
   if (order.note) text.push('备注：' + order.note);
   text.push('');
   text.push('请在采购系统中完成接单与发货登记。如有疑问请联系运营管理部。');
@@ -134,7 +144,7 @@ async function notifySupplierOrder(DB, DATA, orderId, event, force) {
     const lines = linesOf(order, supplier);
     const attachments = attachmentsFor(DB, DATA, order, supplier);
     const subject = '【采购下单通知】' + order.id + ' · ' + supplier;
-    const body = buildBody(order, supplier, lines, attachments.length, recipient.contact);
+    const body = buildBody(order, supplier, lines, attachments.length, recipient.contact, attachments.skipped || 0);
     try {
       await mailer.send(DATA, {
         to: recipient.to,

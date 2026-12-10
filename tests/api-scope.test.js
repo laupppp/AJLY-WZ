@@ -178,3 +178,12 @@ test('/api/action 返回的业务状态同样经过裁剪', async () => {
   assert.deepEqual(orderIds(payload.state), ['O1']);
   assert.equal(payload.state.recons.length, 0);
 });
+
+test('非中台角色调用 POST /api/mail/config 返回 403', async () => {
+  const r = await fetch(base + '/api/mail/config', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + await login('SA'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user: 'evil@example.com' })
+  });
+  assert.equal(r.status, 403);
+});

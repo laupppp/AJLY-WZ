@@ -86,6 +86,19 @@ function visibleState(state, profile) {
   });
   out.recons = visibleRecons(state, profile);
   out.serverAudit = visibleAudit(state, profile, ids);
+  if (profile && profile.role === 'supplier') {
+    delete out.budgetConfig;
+    delete out.flex;
+    delete out.storeBudgets;
+    delete out.approvalConfig;
+    const contracts = asSet(profile.contracts);
+    const sup = String(profile.supplier || '');
+    if (Array.isArray(out.contracts)) {
+      out.contracts = out.contracts.filter(function (c) {
+        return c && ((sup && String(c.supplier) === sup) || (contracts.size && contracts.has(String(c.id))));
+      });
+    }
+  }
   return out;
 }
 
