@@ -408,7 +408,7 @@ function replay(body, actor) {
     const fromStartOrApproval = prev === undefined || APPROVAL_STATES.indexOf(prev) >= 0;
     return fromStartOrApproval && (o.status === 'supplier' || o.status === 'preparing');
   }).map(function (o) { return o.id; });
-  if (justReady.length) {
+  if (justReady.length && !domain.approvalConfigOf(state).supplierMailDigest) {
     setImmediate(function () {
       justReady.forEach(function (id) {
         notify.notifySupplierOrder(DB, DATA, id, 'supplier', false).catch(function () { /* 通知失败不影响订单 */ });
@@ -789,6 +789,19 @@ async function handler(req, res) {
       return send(res, 200, r);
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
+  if (pathname === '/api/mail/digest' && req.method === 'POST') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可触发汇总发信' });
+    let body = {};
+    try { body = await readBody(req, 64 * 1024); } catch (e) { /* 空体按默认处理 */ }
+    try {
+      const r = await notify.notifySupplierDailyDigest(DB, DATA, {
+        windowHours: Number(body.windowHours) || 24,
+        force: !!body.force
+      });
+      addressAudit('mail.digest', { by: actor.id, orderCount: r.orderCount || 0 });
+      return send(res, 200, r);
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
 
   if (pathname === '/api/account' && req.method === 'GET') {
     return send(res, 200, { profile: actor, revision: load().revision });
@@ -873,5 +886,20 @@ async function main() {
   return server;
 }
 
-if (require.main === module) main().catch(function (e) { console.error(e); process.exitCode = 1; });
+if (require.main === module) {
+  main().catch(function (e) { console.error(e); process.exitCode = 1; });
+  let lastDigestDate = '';
+  setInterval(function () {
+    try {
+      const cfg = domain.approvalConfigOf(load());
+      if (!cfg.supplierMailDigest) return;
+      const now = new Date();
+      const today = now.toISOString().slice(0, 10);
+      if (now.getHours() === Number(cfg.supplierMailDigestHour) && lastDigestDate !== today) {
+        lastDigestDate = today;
+        notify.notifySupplierDailyDigest(DB, DATA, { windowHours: 24 }).catch(function () { /* 定时汇总失败不影响服务 */ });
+      }
+    } catch (e) { /* ignore */ }
+  }, 60 * 1000).unref();
+}
 module.exports = { main: main, replay: replay, load: load };

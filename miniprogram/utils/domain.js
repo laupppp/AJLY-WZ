@@ -539,6 +539,10 @@ function approvalConfigOf(state) {
     splitDays: Math.max(1, Math.min(31, splitDays)),
     autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview,
     supplierEmailMode: raw.supplierEmailMode === undefined ? APPROVAL_DEFAULT.supplierEmailMode : !!raw.supplierEmailMode,
+    supplierMailDigest: raw.supplierMailDigest === undefined ? APPROVAL_DEFAULT.supplierMailDigest : !!raw.supplierMailDigest,
+    supplierMailDigestHour: isFinite(Number(raw.supplierMailDigestHour))
+      ? Math.max(0, Math.min(23, Math.round(Number(raw.supplierMailDigestHour))))
+      : APPROVAL_DEFAULT.supplierMailDigestHour,
     revenueApprover: revenueApproverOf(state)
   };
 }
@@ -566,6 +570,10 @@ function saveApprovalConfig(state, session, payload) {
     splitDays: splitDays,
     autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview,
     supplierEmailMode: p.supplierEmailMode === undefined ? cur.supplierEmailMode : !!p.supplierEmailMode,
+    supplierMailDigest: p.supplierMailDigest === undefined ? cur.supplierMailDigest : !!p.supplierMailDigest,
+    supplierMailDigestHour: p.supplierMailDigestHour === undefined
+      ? cur.supplierMailDigestHour
+      : Math.max(0, Math.min(23, Math.round(Number(p.supplierMailDigestHour) || 0))),
     revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover
   };
   const now = new Date().toISOString();

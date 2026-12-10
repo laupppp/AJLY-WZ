@@ -285,6 +285,143 @@ async function notifySupplierRecon(DB, DATA, recon) {
   return { ok: true, to: recipient.to, reconId: recon.id };
 }
 
+function buildDigestCsv(supplier, orders) {
+  const rows = [['订单号', '下单时间', '门店/部门', '收货人', '联系电话', '收货地址', '期望到货', '物资名称', '规格/选项', '数量', '单位', '单价', '小计', '备注']];
+  (orders || []).forEach(function (o) {
+    const ls = linesOf(o, supplier);
+    ls.forEach(function (l) {
+      rows.push([
+        o.id || '',
+        (o.createdAt || o.stageStartedAt || '').slice(0, 19).replace('T', ' '),
+        o.store || o.department || '',
+        o.receiver || '',
+        o.phone || '',
+        o.address || '',
+        o.due || '',
+        l.name || '',
+        [l.spec, l.custom].filter(Boolean).join('；'),
+        l.qty,
+        l.unit || '',
+        money(l.price),
+        money(Number(l.qty || 0) * Number(l.price || 0)),
+        o.note || ''
+      ]);
+    });
+  });
+  const csv = rows.map(function (r) {
+    return r.map(function (cell) {
+      const s = String(cell === undefined || cell === null ? '' : cell);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',');
+  }).join('\r\n');
+  return Buffer.from('\uFEFF' + csv, 'utf8');
+}
+
+function buildDigestBody(supplier, orders, attachCount, contact, skippedCount, dateLabel) {
+  const text = [];
+  text.push((contact ? contact + '，您好：' : '您好：'));
+  text.push('');
+  text.push('以下为 ' + (dateLabel || '今日') + ' 汇总的采购下单明细（共 ' + orders.length + ' 笔订单），请查收并安排备货发货：');
+  text.push('');
+  let totalAmt = 0;
+  orders.forEach(function (o, idx) {
+    const ls = linesOf(o, supplier);
+    const subAmt = ls.reduce(function (s, l) { return s + Number(l.qty || 0) * Number(l.price || 0); }, 0);
+    totalAmt += subAmt;
+    text.push((idx + 1) + '. 订单号：' + o.id + ' | 收货方：' + (o.store || o.department || '-') + ' | 金额：¥' + money(subAmt));
+    text.push('   收货人：' + (o.receiver || '-') + ' ' + (o.phone || '') + ' | 地址：' + (o.address || '-'));
+    ls.forEach(function (l) {
+      text.push('   - ' + l.name + (l.spec ? '（' + l.spec + '）' : '') + ' × ' + l.qty + l.unit + (l.custom ? '；' + l.custom : ''));
+    });
+  });
+  text.push('');
+  text.push('本批汇总金额：¥' + money(totalAmt));
+  text.push('详细下单明细见附件 CSV 表格。');
+  if (attachCount > 0) text.push('随邮件附上印刷品画面源文件共 ' + attachCount + ' 个，请注意查收。');
+  if (skippedCount > 0) text.push('另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，请联系运营管理部获取。');
+  text.push('');
+  text.push('如有疑问请直接回复邮件或联系运营管理部。');
+  return text.join('\n');
+}
+
+async function notifySupplierDailyDigest(DB, DATA, opts) {
+  const o = opts || {};
+  const windowHours = Number(o.windowHours) > 0 ? Number(o.windowHours) : 24;
+  const force = !!o.force;
+  const cutoff = Date.now() - windowHours * 3600 * 1000;
+  const activeStatuses = ['supplier', 'preparing', 'delivering', 'delivered', 'partial'];
+  const orders = loadOrders(DB).filter(function (ord) {
+    if (activeStatuses.indexOf(ord.status) < 0) return false;
+    const t = Date.parse(ord.stageStartedAt || ord.createdAt || '');
+    if (isFinite(t) && t < cutoff) return false;
+    if (!force && suppliers.alreadySent(DB, ord.id, 'supplier')) return false;
+    return true;
+  });
+  const dateLabel = new Date().toISOString().slice(0, 10);
+  if (!orders.length) return { ok: true, date: dateLabel, orderCount: 0, results: [] };
+
+  const bySupplier = {};
+  orders.forEach(function (ord) {
+    suppliersOf(ord).forEach(function (sup) {
+      if (!bySupplier[sup]) bySupplier[sup] = [];
+      bySupplier[sup].push(ord);
+    });
+  });
+
+  const results = [];
+  for (const supplier of Object.keys(bySupplier)) {
+    const supOrders = bySupplier[supplier];
+    const recipient = suppliers.recipientFor(DB, supplier);
+    if (!recipient || !recipient.to.length) {
+      results.push({ supplier: supplier, ok: false, error: '未配置收件邮箱', count: supOrders.length });
+      continue;
+    }
+    const csvBuf = buildDigestCsv(supplier, supOrders);
+    const attachments = [{
+      filename: '采购下单汇总-' + dateLabel + '-' + supplier.replace(/[\\/:*?"<>|\r\n]/g, '_') + '.csv',
+      content: csvBuf,
+      contentType: 'text/csv; charset=utf-8'
+    }];
+    let totalBytes = csvBuf.length;
+    let attachCount = 0;
+    let skippedCount = 0;
+    supOrders.forEach(function (ord) {
+      const list = attachmentsFor(DB, DATA, ord, supplier);
+      skippedCount += (list.skipped || 0);
+      list.forEach(function (att) {
+        if (totalBytes + att.content.length > MAX_TOTAL_ATTACH_BYTES) {
+          skippedCount += 1;
+          return;
+        }
+        totalBytes += att.content.length;
+        attachments.push(att);
+        attachCount += 1;
+      });
+    });
+    const subject = '【每日采购下单汇总】' + dateLabel + ' · ' + supplier + '（共 ' + supOrders.length + ' 单）';
+    const body = buildDigestBody(supplier, supOrders, attachCount, recipient.contact, skippedCount, dateLabel);
+    try {
+      await mailer.send(DATA, {
+        to: recipient.to,
+        cc: recipient.cc,
+        subject: subject,
+        text: body,
+        attachments: attachments
+      });
+      supOrders.forEach(function (ord) {
+        suppliers.logSend(DB, { orderId: ord.id, event: 'supplier', supplier: supplier, to: recipient.to, subject: subject, status: 'ok' });
+      });
+      results.push({ supplier: supplier, ok: true, to: recipient.to, count: supOrders.length });
+    } catch (e) {
+      supOrders.forEach(function (ord) {
+        suppliers.logSend(DB, { orderId: ord.id, event: 'supplier', supplier: supplier, to: recipient.to, subject: subject, status: 'error', error: e.message });
+      });
+      results.push({ supplier: supplier, ok: false, error: e.message, count: supOrders.length });
+    }
+  }
+  return { ok: true, date: dateLabel, orderCount: orders.length, results: results };
+}
+
 module.exports = {
   esc: esc,
   suppliersOf: suppliersOf,
@@ -293,8 +430,11 @@ module.exports = {
   buildBody: buildBody,
   buildCancelBody: buildCancelBody,
   buildReconCsv: buildReconCsv,
+  buildDigestCsv: buildDigestCsv,
+  buildDigestBody: buildDigestBody,
   notifySupplierOrder: notifySupplierOrder,
   notifySupplierCancel: notifySupplierCancel,
   notifySupplierRecon: notifySupplierRecon,
+  notifySupplierDailyDigest: notifySupplierDailyDigest,
   setOrdersLoader: setOrdersLoader
 };

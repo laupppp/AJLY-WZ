@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-10T16:31:59.955Z
+ * 生成时间：2026-12-10T16:46:58.869Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：852ee9745393f9b7
+ * 源文件指纹：597f9d8b8acd28fd
  */
 (function (global) {
   var defs = {};
@@ -306,7 +306,9 @@ const APPROVAL_DEFAULT = {
   splitGuard: true,      // 防拆单：按「近 N 天同门店同科目累计金额」定档
   splitDays: 3,          // 防拆单统计窗口（天）
   autoSkipReview: false, // 小额且预算内的单是否免战区审核直接发送供应商（默认关闭）
-  supplierEmailMode: false // 邮件协同模式（免供应商登录）：门店可直接验收已发单订单，对账单可邮件确认后直接锁定
+  supplierEmailMode: false, // 邮件协同模式（免供应商登录）：门店可直接验收已发单订单，对账单可邮件确认后直接锁定
+  supplierMailDigest: false, // 每日定时汇总发单邮件（替代逐单发信）
+  supplierMailDigestHour: 16 // 每日汇总发送时间（0-23 点，默认 16 点）
 };
 
 const APPROVAL_LIMITS = {
@@ -1056,6 +1058,10 @@ function approvalConfigOf(state) {
     splitDays: Math.max(1, Math.min(31, splitDays)),
     autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview,
     supplierEmailMode: raw.supplierEmailMode === undefined ? APPROVAL_DEFAULT.supplierEmailMode : !!raw.supplierEmailMode,
+    supplierMailDigest: raw.supplierMailDigest === undefined ? APPROVAL_DEFAULT.supplierMailDigest : !!raw.supplierMailDigest,
+    supplierMailDigestHour: isFinite(Number(raw.supplierMailDigestHour))
+      ? Math.max(0, Math.min(23, Math.round(Number(raw.supplierMailDigestHour))))
+      : APPROVAL_DEFAULT.supplierMailDigestHour,
     revenueApprover: revenueApproverOf(state)
   };
 }
@@ -1083,6 +1089,10 @@ function saveApprovalConfig(state, session, payload) {
     splitDays: splitDays,
     autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview,
     supplierEmailMode: p.supplierEmailMode === undefined ? cur.supplierEmailMode : !!p.supplierEmailMode,
+    supplierMailDigest: p.supplierMailDigest === undefined ? cur.supplierMailDigest : !!p.supplierMailDigest,
+    supplierMailDigestHour: p.supplierMailDigestHour === undefined
+      ? cur.supplierMailDigestHour
+      : Math.max(0, Math.min(23, Math.round(Number(p.supplierMailDigestHour) || 0))),
     revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover
   };
   const now = new Date().toISOString();

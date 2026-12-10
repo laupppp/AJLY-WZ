@@ -113,6 +113,10 @@
           '<div class="bar" style="height:5px;margin-top:6px"><i class="' + pctTone + '" style="width:' + c.usedPct + '%"></i></div>' +
           '<div class="zb-sub mt4">门店 ¥' + UI.money(c.storeUsed) + ' · 部门 ¥' + UI.money(c.deptUsed) + ' · 余 ¥' + UI.money(c.remaining) + '</div>' +
           '<div class="zb-sub">已验收结算 ¥' + UI.money(c.accepted) + ' · 已锁定对账 ¥' + UI.money(c.reconciled) + '</div>' +
+          (me.role === 'central'
+            ? '<button class="btn ghost xs mt8" data-export-contract="' + UI.esc(c.id) + '" data-contract-supplier="' + UI.esc(c.supplier) + '">' +
+                UI.icon('download', 'xs') + ' 导出该合同下单明细</button>'
+            : '') +
         '</div>';
       }).join('');
 
@@ -384,6 +388,50 @@
             })
           );
         };
+        host.querySelectorAll('[data-export-contract]').forEach(function (btn) {
+          btn.onclick = function () {
+            const cid = btn.dataset.exportContract;
+            const csup = btn.dataset.contractSupplier;
+            const rows = [];
+            (state.orders || []).forEach(function (o) {
+              if (['cancelled', 'rejected'].indexOf(o.status) >= 0) return;
+              (o.items || []).forEach(function (it) {
+                if (it.supplier !== csup && o.contractRef !== cid) return;
+                const qty = Number(it.qty || 0);
+                const acc = Number(it.accepted || 0);
+                const price = Number(it.price || 0);
+                rows.push([
+                  o.id,
+                  (o.createdAt || '').slice(0, 19).replace('T', ' '),
+                  o.store || o.department || '',
+                  o.zone || '',
+                  o.status || '',
+                  o.budgetLabel || '',
+                  it.supplier || '',
+                  it.id || '',
+                  it.name || '',
+                  [it.spec, it.optionsText].filter(Boolean).join('；'),
+                  it.unit || '',
+                  qty,
+                  acc,
+                  price.toFixed(2),
+                  (qty * price).toFixed(2),
+                  (acc * price).toFixed(2),
+                  o.receiver || '',
+                  o.phone || '',
+                  o.address || '',
+                  o.note || ''
+                ]);
+              });
+            });
+            if (!rows.length) { UI.toast('该合同暂无有效下单明细', 'warn'); return; }
+            UI.exportCSV(
+              '合同下单明细_' + cid + '_' + new Date().toISOString().slice(0, 10) + '.csv',
+              ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '已验收数量', '单价(元)', '下单金额(元)', '实收金额(元)', '收货人', '联系电话', '收货地址', '备注'],
+              rows
+            );
+          };
+        });
       }
 
       if (tab === 'recon') {

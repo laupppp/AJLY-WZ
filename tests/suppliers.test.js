@@ -105,3 +105,27 @@ test('7. 取消通知正文与对账单 CSV 附件生成', () => {
   assert.ok(csvStr.startsWith('\uFEFF订单号,门店/部门'));
   assert.ok(csvStr.includes('SQ-9999,萃云阁店,抽纸,200抽,3,25.00,75.00'));
 });
+
+test('8. 每日汇总发单邮件正文与 CSV 明细生成', () => {
+  const orders = [
+    {
+      id: 'SQ-1001',
+      createdAt: '2026-12-10T09:00:00.000Z',
+      store: '萃云阁店',
+      receiver: '张店长',
+      phone: '13800138000',
+      address: '深圳市南山区',
+      due: '2026-12-12',
+      items: [{ id: 'OP-001', supplier: '运营物资供应商（演示）', name: '抽纸', spec: '200抽', unit: '箱', qty: 2, price: 125 }]
+    }
+  ];
+  const csv = notify.buildDigestCsv('运营物资供应商（演示）', orders).toString('utf8');
+  assert.ok(csv.startsWith('\uFEFF订单号,下单时间,门店/部门'));
+  assert.ok(csv.includes('SQ-1001'));
+  assert.ok(csv.includes('250.00'));
+
+  const body = notify.buildDigestBody('运营物资供应商（演示）', orders, 0, '李经理', 0, '2026-12-11');
+  assert.ok(body.includes('2026-12-11'));
+  assert.ok(body.includes('共 1 笔订单'));
+  assert.ok(body.includes('¥250.00'));
+});

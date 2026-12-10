@@ -943,6 +943,17 @@
               '<div class="tiny muted">开启后，门店可直接验收已发单订单并自动确认结算，中台可邮件发对账单后直接锁定</div></div>' +
             '<input type="checkbox" id="r-supplier-email-mode"' + (ac.supplierEmailMode ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
           '</div>' +
+          '<div class="switch-row">' +
+            '<div><div class="strong small">每日定时汇总发单邮件（替代逐单发信）</div>' +
+              '<div class="tiny muted">开启后，下单审批通过时不逐单发邮件，每天到点自动汇总前 24 小时订单按供应商统一发一封邮件</div></div>' +
+            '<input type="checkbox" id="r-mail-digest"' + (ac.supplierMailDigest ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
+          '</div>' +
+          '<div class="field"><div class="label">每日自动汇总发送时间（0–23 点，默认 16 点）</div>' +
+            '<input class="input" id="r-mail-digest-hour" type="number" min="0" max="23" step="1" value="' + (ac.supplierMailDigestHour !== undefined ? ac.supplierMailDigestHour : 16) + '">' +
+            (window.AJLY_REMOTE && window.AJLY_REMOTE.enabled
+              ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即发送前 24 小时汇总邮件</button>'
+              : '') +
+          '</div>' +
           '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
         '</div>' +
 
@@ -1098,12 +1109,31 @@
               splitGuard: root.querySelector('#r-split-guard').checked,
               splitDays: Number(root.querySelector('#r-split-days').value),
               autoSkipReview: root.querySelector('#r-auto-skip').checked,
-              supplierEmailMode: root.querySelector('#r-supplier-email-mode').checked
+              supplierEmailMode: root.querySelector('#r-supplier-email-mode').checked,
+              supplierMailDigest: root.querySelector('#r-mail-digest').checked,
+              supplierMailDigestHour: Number(root.querySelector('#r-mail-digest-hour').value)
             });
           });
           UI.toast('审批规则已保存并即时生效', 'good');
           render();
         } catch (err) { UI.toast(err.message, 'error', 2800); }
+      }
+
+      const digestBtn = e.target.closest('#btn-send-digest-now');
+      if (digestBtn) {
+        digestBtn.disabled = true;
+        fetch('/api/mail/digest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ windowHours: 24 })
+        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+          .then(function (res) {
+            if (!res.ok) throw new Error((res.d && res.d.error) || '发送失败');
+            const cnt = res.d && res.d.orderCount ? res.d.orderCount : 0;
+            UI.toast(cnt ? ('已汇总发送 ' + cnt + ' 笔订单邮件') : '前 24 小时暂无待发汇总订单', 'good', 2800);
+          })
+          .catch(function (err) { UI.toast(err.message, 'error', 2800); })
+          .finally(function () { digestBtn.disabled = false; });
       }
     });
 
