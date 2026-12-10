@@ -96,10 +96,10 @@
 
     function render() {
       const sp = delivery.shipping || {};
-      const lines = Object.keys(avail.remaining).filter(function (id) {
-        return avail.remaining[id] > 0;
-      }).map(function (id) {
-        return { item: order.items.filter(function (x) { return x.id === id; })[0], left: avail.remaining[id] };
+      const lines = Object.keys(avail.remaining).filter(function (key) {
+        return avail.remaining[key] > 0;
+      }).map(function (key) {
+        return { key: key, item: order.items.filter(function (x) { return BIZ.domain.itemLineKey(x) === key; })[0], left: avail.remaining[key] };
       }).filter(function (x) { return x.item; });
 
       const isActivityService = lines.length > 0 && lines.every(function (x) { return x.item.category === '社区活动服务'; });
@@ -136,9 +136,9 @@
         '<div class="card card-pad mt12">' +
           '<div class="section-title mb8">本次验收数量</div>' +
           '<div class="ship-lines">' + lines.map(function (x) {
-            return '<div class="ship-line"><span class="nm">' + UI.esc(x.item.name) +
+            return '<div class="ship-line"><span class="nm">' + UI.esc(BIZ.domain.lineDisplayName(x.item)) +
               '<small>本批可验收 ' + x.left + ' / 共 ' + x.item.qty + '</small></span>' +
-              '<input type="number" min="0" max="' + x.left + '" value="' + x.left + '" data-acc="' + UI.esc(x.item.id) + '"' + (result === 'issue' ? ' disabled' : '') + '>' +
+              '<input type="number" min="0" max="' + x.left + '" value="' + x.left + '" data-acc="' + UI.esc(x.key) + '"' + (result === 'issue' ? ' disabled' : '') + '>' +
               '<span class="u">' + UI.esc(x.item.unit || '件') + '</span></div>';
           }).join('') + '</div>' +
           '<div class="tiny muted mt8">部分到货时把数量改小，剩余数量等下一批验收。</div>' +

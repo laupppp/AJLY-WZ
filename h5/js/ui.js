@@ -263,7 +263,7 @@
   function stepsOf(order) {
     const s = order.status;
     const closed = s === 'cancelled' || s === 'rejected';
-    const approval = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval'].indexOf(s) >= 0;
+    const approval = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval'].indexOf(s) >= 0;
     const supply = ['supplier', 'preparing'].indexOf(s) >= 0;
     const ship = ['delivering', 'delivered', 'partial'].indexOf(s) >= 0;
     const settling = ['settle-pending', 'settle-supplier', 'settle-disputed'].indexOf(s) >= 0;

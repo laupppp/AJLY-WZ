@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-07T09:38:24.046Z
- * 模块：data/activity-services, data/budget, data/catalog, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：f1d7edc990434a41
+ * 生成时间：2026-12-10T11:33:30.002Z
+ * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
+ * 源文件指纹：ee3470ae2f5fb91f
  */
 (function (global) {
   var defs = {};
@@ -93,9 +93,19 @@ const CATEGORY_MAP = {
 };
 const FALLBACK = 'customer';
 
-// 接受商品（含 category / budgetItem / supplier）或订单行，返回科目 key
+// 增值服务是创收项目，不归任何支出预算科目；必须显式识别，避免落到 FALLBACK 客诉预算
+const REVENUE_CATEGORY = '增值服务';
+const NO_BUDGET = '';
+function isRevenue(thing) {
+  if (!thing) return false;
+  if (thing.businessType === 'revenue' || thing.category === REVENUE_CATEGORY) return true;
+  return false;
+}
+
+// 接受商品（含 category / budgetItem / supplier）或订单行，返回科目 key；增值服务返回空
 function itemOf(thing) {
   if (!thing) return FALLBACK;
+  if (isRevenue(thing)) return NO_BUDGET;
   if (thing.budgetItem && NAME[thing.budgetItem]) return thing.budgetItem;
   const cat = thing.category || '';
   if (CATEGORY_MAP[cat]) return CATEGORY_MAP[cat];
@@ -178,8 +188,8 @@ module.exports = {
   ITEMS: ITEMS, KEYS: KEYS,
   NAME: NAME, SHORT: SHORT, DESC: DESC, TONE: TONE,
   COEF_DEFAULT: COEF_DEFAULT, DEFAULT_ROOMS: DEFAULT_ROOMS, DEFAULT_BASE_USED: DEFAULT_BASE_USED,
-  CATEGORY_MAP: CATEGORY_MAP, FALLBACK: FALLBACK,
-  itemOf: itemOf, itemName: itemName,
+  CATEGORY_MAP: CATEGORY_MAP, FALLBACK: FALLBACK, REVENUE_CATEGORY: REVENUE_CATEGORY, NO_BUDGET: NO_BUDGET,
+  isRevenue: isRevenue, itemOf: itemOf, itemName: itemName,
   normalize: normalize,
   roomsOf: roomsOf, coefOf: coefOf, overrideOf: overrideOf, adjustOf: adjustOf,
   budgetBaseOf: budgetBaseOf, budgetOf: budgetOf, basisOf: basisOf,
@@ -193,16 +203,95 @@ __def("data/catalog", function (module, exports, require) {
 const { ACTIVITY_SERVICES } = require('./activity-services');
 const CATALOG=[{"id":"OP-001","name":"充电宝","spec":"20000毫安、快充、AH双线","unit":"个","price":125,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-002","name":"暖手宝","spec":"PVC材质/绒布、可充电款","unit":"个","price":61,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-003","name":"保温杯","spec":"500ml、316不锈钢、刻字","unit":"个","price":62,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-004","name":"晴雨伞","spec":"十二骨、三折叠 、晴雨两用","unit":"个","price":44,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-005","name":"运动健身包","spec":"50L、干湿分离、独立鞋仓、尼龙防泼水","unit":"个","price":78,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-006","name":"数据线","spec":"三合一快充、1.5m、编织线身、锌合金接头","unit":"条","price":32,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-007","name":"颈枕","spec":"记忆棉、U型护颈、可拆洗外套、含收纳袋","unit":"个","price":35,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-008","name":"午睡毯","spec":"法兰绒、120×150cm、可机洗、防静电","unit":"条","price":55,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-009","name":"冰丝袖套","spec":"UPF50+、冰丝凉感、一对装、多色可选","unit":"对","price":37,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-010","name":"护眼台灯","spec":"国AA级照度、无频闪、三档色温、触控调光","unit":"个","price":113,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-011","name":"蓝牙音箱","spec":"IPX5防水、蓝牙5.3、续航12h、重低音振膜","unit":"个","price":223,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-012","name":"毛巾礼盒","spec":"纯棉新疆棉、3条装、34×75cm、礼盒精装","unit":"盒","price":40,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-013","name":"收纳箱","spec":"45L、加厚塑料透明、带万向滑轮、卡扣翻盖","unit":"个","price":50,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-014","name":"吹风机","spec":"1800W、负离子护发、恒温NTC、六档风速、低噪设计","unit":"个","price":112,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-015","name":"手机支架","spec":"折叠伸缩、桌面/床头两用、防滑硅胶垫","unit":"个","price":13,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-016","name":"体脂秤","spec":"蓝牙APP、多指标（体重/体脂/肌肉量）、钢化玻璃、LED隐藏屏","unit":"个","price":267,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-018","name":"冰箱贴","spec":"强力磁吸、3D立体浮雕创意款（5个/套）、直径3.5cm、主题套装","unit":"套","price":14,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-019","name":"速干毛巾","spec":"超细纤维、双面加厚、30×80cm、吸水速干、带挂环","unit":"条","price":14,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-020","name":"瑜伽垫","spec":"TPE材质、加厚6mm、双面防滑纹、183×61cm、含背带+绑带","unit":"条","price":65,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-021","name":"运动水壶","spec":"Tritan材质、700ml、一键弹盖吸嘴、防漏锁扣、宽口易清洗","unit":"个","price":45,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-022","name":"运动腰包","spec":"防水尼龙、大屏手机仓（6.8寸）、夜光反光条、隐形耳机孔","unit":"个","price":50,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-023","name":"沙发护腰靠枕","spec":"记忆棉+凝胶层、人体工学曲面、45×32×58cm、透气网布外套","unit":"个","price":68,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-024","name":"陶瓷餐具套餐","spec":"6件套（汤勺/味碟/碗/盘/马克杯）、釉下彩、微波炉&洗碗机适用","unit":"套","price":105,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-025","name":"电子手表","spec":"带电子屏、支持心血氧监测、防水、磁吸充电","unit":"个","price":309,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-026","name":"智能手环","spec":"AMOLED屏、心率血氧睡眠监测、50米防水、14天续航","unit":"个","price":256,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-027","name":"蓝牙耳机","spec":"半入耳式、IPX4及以上防水防尘、降噪","unit":"对","price":140,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-028","name":"电动牙刷","spec":"声波震动、三档模式、感应充电、IPX7防水","unit":"个","price":137,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-029","name":"电煮锅","spec":"304不锈钢内胆、1.6L、两档功率（300/600W）、不粘煎盘盖","unit":"个","price":96,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-030","name":"便携手持小风扇","spec":"5档强风、1200mAh大电池（续航8h）、折叠支架、数显屏","unit":"个","price":26,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动奖品、培训类奖品","installation":""},{"id":"OP-031","name":"电动车挡风被-夏款","spec":"春秋薄款、防晒涂层、防雨绸面料、反光条、通用电瓶车","unit":"个","price":34,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"培训类奖品","installation":""},{"id":"OP-032","name":"电动车挡风被-冬款","spec":"冬季加厚（仿兔毛内层）、防泼水、加宽护肩护把、可拆洗","unit":"个","price":52,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"培训类奖品","installation":""},{"id":"OP-033","name":"腰靠","spec":"办公室用、记忆棉、聚酯纤维外套材质","unit":"个","price":65,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"培训类奖品","installation":""},{"id":"OP-034","name":"恒温壶/养生壶","spec":"1.5L、智能多段恒温（40/60/80/100℃）、高硼硅玻璃、防干烧","unit":"个","price":125,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"培训类奖品","installation":""},{"id":"OP-035","name":"床上用品四件套","spec":"100%纯棉、1.5m床（被套200×230cm）","unit":"套","price":160,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"培训类奖品","installation":""},{"id":"OP-036","name":"垃圾袋","spec":"绳式、黑色、45*50cm*100只","unit":"包","price":9,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"便民/活动后勤（活动物料）","installation":""},{"id":"OP-037","name":"一次性雨衣","spec":"一次性雨衣 加厚PEVA 成人 全身 含帽 均码","unit":"个","price":8,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"便民/应急（活动物料）","installation":""},{"id":"OP-038","name":"螺丝刀套装","spec":"螺丝刀套装 多功能 26合1 铬钒钢 磁吸头","unit":"套","price":38,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"便民服务（活动物料）","installation":""},{"id":"OP-039","name":"指甲刀套装","spec":"指甲刀套装 不锈钢 8件套 皮质包","unit":"套","price":59,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"便民服务（活动物料）","installation":""},{"id":"OP-040","name":"插线板","spec":"插线板 3位5孔 1.8m 防雷防过载 新国标","unit":"个","price":40,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"便民物资（活动物料）","installation":""},{"id":"OP-041","name":"衣架","spec":"衣架 10支装 塑料 防滑 加厚","unit":"套","price":5.58,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"便民物资（活动物料）","installation":""},{"id":"OP-042","name":"针线包","spec":"针线包 便携 12色线 含剪刀/顶针","unit":"套","price":16,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"便民物资（活动物料）","installation":""},{"id":"OP-043","name":"跳绳","spec":"PVC计数跳绳 2.8m 电子计数表头 轴承顺滑 长短可调 成人/儿童通用","unit":"个","price":27,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动打卡（活动物料）","installation":""},{"id":"OP-044","name":"毽子","spec":"鹅毛毽 手工缝制 橡胶底座 高约20cm 标准比赛款","unit":"个","price":6,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"传统运动（活动物料）","installation":""},{"id":"OP-045","name":"羽毛球拍","spec":"碳素纤维羽毛球拍 对拍已穿线 进攻型 约85g/支 含拍套","unit":"支","price":119,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动竞技（活动物料）","installation":""},{"id":"OP-046","name":"羽毛球","spec":"鹅毛羽毛球 比赛级 12只/筒","unit":"筒","price":77,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动竞技（活动物料）","installation":""},{"id":"OP-047","name":"乒乓球拍","spec":"乒乓球拍 双面反胶 横直两用 含套胶 成品拍","unit":"支","price":85,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动竞技（活动物料）","installation":""},{"id":"OP-048","name":"乒乓球","spec":"乒乓球 三星 赛璐珞/ABS 一盒6只","unit":"盒","price":22,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动竞技（活动物料）","installation":""},{"id":"OP-049","name":"篮球","spec":"篮球 7号标准 丁基内胆 PU耐磨 室内外通用","unit":"个","price":117,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动竞技（活动物料）","installation":""},{"id":"OP-050","name":"桌游套装","spec":"桌游套装 防水卡牌 含狼人杀/UNO/剧本杀等 10款混装","unit":"套","price":109,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"青年社交（活动物料）","installation":""},{"id":"OP-051","name":"扑克牌","spec":"扑克牌 防水PVC塑料 标准54张 含2张鬼牌","unit":"套","price":9,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-052","name":"象棋","spec":"象棋 磁吸折叠棋盘 实木棋子 40mm 含收纳","unit":"套","price":52,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-053","name":"围棋","spec":"围棋 磁性便携折叠棋盘 19路 含云子棋子 361子","unit":"套","price":70,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-054","name":"五子棋","spec":"五子棋 磁性便携 含棋子 可折叠棋盘","unit":"套","price":33,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-055","name":"魔方","spec":"魔方 三阶速拧 磁力定位 比赛级 含底座","unit":"个","price":22,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-056","name":"乐高积木","spec":"积木 基础颗粒 中盒 500+件 兼容乐高","unit":"套","price":37,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子搭建（活动物料）","installation":""},{"id":"OP-057","name":"儿童绘本","spec":"儿童绘本 A4精装全彩 分龄绘本套装 10册/套","unit":"套","price":36,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子阅读（活动物料）","installation":""},{"id":"OP-058","name":"马克笔","spec":"马克笔 24色双头 酒精性 可叠色 含笔袋","unit":"套","price":25,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"绘画活动（活动物料）","installation":""},{"id":"OP-059","name":"水彩颜料","spec":"水彩颜料 12色固体套装 含画笔/笔洗 便携","unit":"套","price":19,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"绘画活动（活动物料）","installation":""},{"id":"OP-060","name":"素描纸","spec":"素描纸 A3 100张/包 180g 双面可用","unit":"包","price":31,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"绘画（活动物料）","installation":""},{"id":"OP-061","name":"彩色卡纸","spec":"彩色卡纸 A4 100张/包 120g 十色混装","unit":"包","price":13,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工（活动物料）","installation":""},{"id":"OP-062","name":"安全剪刀","spec":"安全剪刀 圆头儿童 不锈钢刀刃 手工专用 2把/组","unit":"把","price":8,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工（活动物料）","installation":""},{"id":"OP-063","name":"固体胶","spec":"固体胶 PVP 大容量 21g/支 速干","unit":"支","price":3,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工粘贴（活动物料）","installation":""},{"id":"OP-064","name":"折纸材料包","spec":"折纸材料包 15cm 100张 多色 含教程","unit":"包","price":5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工折纸（活动物料）","installation":""},{"id":"OP-065","name":"超轻黏土","spec":"超轻黏土 24色 无毒 不粘手 可晾干 500g/套","unit":"套","price":34,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子手工（活动物料）","installation":""},{"id":"OP-066","name":"圆形气球","spec":"圆形气球 100只/包 混色 加厚乳胶 可充气 5/10/12寸","unit":"包","price":24,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"装饰/游戏（活动物料）","installation":""},{"id":"OP-067","name":"抽奖箱","spec":"抽奖箱 亚克力透明 双格 含100小球 30x30x30cm","unit":"套","price":67.79,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"互动抽奖（活动物料）","installation":""},{"id":"OP-068","name":"幸运转盘","spec":"幸运转盘 60cm 指针可书写 含支架","unit":"个","price":64,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"互动抽奖（活动物料）","installation":""},{"id":"OP-069","name":"计分牌","spec":"计分牌 翻分牌 0-99 双面 便携","unit":"个","price":19,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"竞技活动（活动物料）","installation":""},{"id":"OP-070","name":"秒表","spec":"秒表 电子 100组记忆 防水 含挂绳","unit":"个","price":69,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"竞技计时（活动物料）","installation":""},{"id":"OP-071","name":"口哨","spec":"口哨 不锈钢裁判哨 含珠 高分贝 含挂绳","unit":"个","price":10,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"裁判/组织（活动物料）","installation":""},{"id":"OP-072","name":"号码布","spec":"号码布 1-50号 防水 含别针 每套50张","unit":"套","price":78,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"比赛分组（活动物料）","installation":""},{"id":"OP-073","name":"团队袖标","spec":"团队袖标 10条/包 红蓝分队 魔术贴 成人通用","unit":"包","price":36,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"团队分组（活动物料）","installation":""},{"id":"OP-074","name":"眼罩","spec":"眼罩 冰丝遮光 松紧可调节 成人通用","unit":"个","price":14,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"互动游戏（活动物料）","installation":""},{"id":"OP-075","name":"绑腿带","spec":"绑腿带 魔术贴宽绑带 双人三足 含护腿垫","unit":"个","price":6,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"团队协作游戏（活动物料）","installation":""},{"id":"OP-076","name":"趾压板","spec":"趾压板 EVA拼接 防滑 指压 含收纳袋","unit":"个","price":41,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"互动挑战（活动物料）","installation":""},{"id":"OP-077","name":"钓鱼玩具","spec":"钓鱼玩具 磁吸 儿童 含竿2支/鱼10条","unit":"套","price":40,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子游戏（活动物料）","installation":""},{"id":"OP-078","name":"沙包","spec":"沙包 棉布 五谷填充 100g/个 3个/套","unit":"套","price":11,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"传统游戏（活动物料）","installation":""},{"id":"OP-079","name":"套圈玩具","spec":"套圈玩具 塑料圈 10只 含立柱5根 可折叠","unit":"套","price":26,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"互动游戏（活动物料）","installation":""},{"id":"OP-080","name":"飞行棋","spec":"飞行棋 防水棋盘 经典款 含棋子/骰子","unit":"套","price":34,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子/益智（活动物料）","installation":""},{"id":"OP-081","name":"跳棋","spec":"跳棋 玻璃珠 防水收纳盒 含棋盘","unit":"套","price":16,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子/益智（活动物料）","installation":""},{"id":"OP-082","name":"阿瓦隆","spec":"阿瓦隆 防水卡牌 标准版 含角色牌/规则说明书","unit":"套","price":61,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"阵营推理（活动物料）","installation":""},{"id":"OP-083","name":"UNO","spec":"UNO纸牌 防水 108张 标准版 含说明书","unit":"套","price":10,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子互动（活动物料）","installation":""},{"id":"OP-084","name":"狼人杀卡牌","spec":"狼人杀卡牌 防水 含身份牌/法官手册 标准版","unit":"套","price":8,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"推理社交（活动物料）","installation":""},{"id":"OP-085","name":"三国杀","spec":"三国杀 防水卡牌 标准版 含武将牌/身份牌 暗金豪华版","unit":"套","price":51,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"策略卡牌（活动物料）","installation":""},{"id":"OP-086","name":"谁是卧底","spec":"谁是卧底 防水卡牌 含词库 500词 标准版","unit":"套","price":19,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"语言推理（活动物料）","installation":""},{"id":"OP-087","name":"大富翁桌游","spec":"大富翁 防水棋盘 含骰子/道具卡 标准版","unit":"套","price":68,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"财商模拟（活动物料）","installation":""},{"id":"OP-088","name":"德国心脏病","spec":"德国心脏病 防水卡牌 含铃铛 标准版","unit":"套","price":44,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"反应力游戏（活动物料）","installation":""},{"id":"OP-089","name":"达芬奇密码","spec":"达芬奇密码 防水卡牌 木质数字牌 标准版","unit":"套","price":42,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"逻辑推理（活动物料）","installation":""},{"id":"OP-090","name":"行动代号","spec":"行动代号 防水卡牌 双人版 含图卡/词卡","unit":"套","price":42,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"词语联想（活动物料）","installation":""},{"id":"OP-091","name":"矮人矿工","spec":"矮人矿工 防水卡牌 身份推理 标准版","unit":"套","price":51,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"身份推理（活动物料）","installation":""},{"id":"OP-092","name":"真心话大冒险","spec":"真心话大冒险 防水卡牌 成人版 100张","unit":"套","price":19,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"破冰互动（活动物料）","installation":""},{"id":"OP-093","name":"害你在心口难开","spec":"害你在心口难开 防水卡牌 爆笑互动 100张","unit":"套","price":24,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"爆笑互动（活动物料）","installation":""},{"id":"OP-094","name":"妙语说书人","spec":"妙语说书人 防水卡牌 含图卡84张 正版","unit":"套","price":76,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"创意表达（活动物料）","installation":""},{"id":"OP-095","name":"卡坦岛","spec":"卡坦岛 桌游 基础版 正版 含版图/资源卡，基础版红盒/海洋版蓝盒","unit":"套","price":157,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"策略桌游（活动物料）","installation":""},{"id":"OP-096","name":"呼啦圈","spec":"呼啦圈 加厚PVC 90cm 可拆卸 可调重量","unit":"个","price":37,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动健身（活动物料）","installation":""},{"id":"OP-097","name":"拔河绳","spec":"拔河绳 尼龙编织 30m 直径3cm 含防滑握把","unit":"条","price":224,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"团队竞技（活动物料）","installation":""},{"id":"OP-098","name":"接力棒","spec":"接力棒 铝合金 塑胶握把 标准田径款 4支/套","unit":"套","price":9,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"田径运动（活动物料）","installation":""},{"id":"OP-099","name":"弹力球","spec":"弹力球 橡胶 直径6cm 高弹 3个/组","unit":"组","price":8,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子游戏（活动物料）","installation":""},{"id":"OP-100","name":"泡沫棒","spec":"泡沫棒 EVA 加长款 60cm 安全软质","unit":"根","price":1.5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"趣味对抗（活动物料）","installation":""},{"id":"OP-101","name":"障碍锥桶","spec":"障碍锥桶 PVC 50cm 反光条 可叠放 含底座","unit":"个","price":20,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"体能挑战（活动物料）","installation":""},{"id":"OP-102","name":"投壶套装","spec":"投壶套装 木质壶1+箭10支 传统款 含收纳","unit":"套","price":46,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"传统游戏（活动物料）","installation":""},{"id":"OP-103","name":"磁吸飞镖盘","spec":"磁吸飞镖盘 双面磁性 含飞镖6支 40cm","unit":"套","price":32,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"竞技游戏（活动物料）","installation":""},{"id":"OP-104","name":"桌面冰壶","spec":"桌面冰壶 迷你套装 含壶石8/赛道 可玩","unit":"套","price":69,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"趣味竞技（活动物料）","installation":""},{"id":"OP-105","name":"保龄球套装","spec":"保龄球套装 塑料球+瓶10 可立 便携款","unit":"套","price":57,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"趣味运动（活动物料）","installation":""},{"id":"OP-106","name":"泡泡机","spec":"泡泡机 电动自动出泡 大容量 含泡泡液","unit":"个","price":33,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"氛围互动（活动物料）","installation":""},{"id":"OP-107","name":"风筝","spec":"风筝 加厚尼龙 三角款 含线轮 1.2m","unit":"套","price":13,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"户外运动（活动物料）","installation":""},{"id":"OP-108","name":"陀螺","spec":"陀螺 木质传统 拉绳启动 直径8cm","unit":"个","price":13,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"传统游戏（活动物料）","installation":""},{"id":"OP-109","name":"荧光棒","spec":"荧光棒 发光儿童款 多色 100支/包","unit":"包","price":50,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"夜间活动（活动物料）","installation":""},{"id":"OP-110","name":"腰旗橄榄球套装","spec":"腰旗橄榄球套装 腰旗6条+软球1+规则卡 团队款","unit":"套","price":89,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"团队运动（活动物料）","installation":""},{"id":"OP-111","name":"滑板","spec":"滑板 枫木双翘 入门级 含护具套装 8寸","unit":"套","price":76,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"潮流运动（活动物料）","installation":""},{"id":"OP-112","name":"瑜伽球","spec":"瑜伽球 65cm 加厚防爆 含气筒/收纳袋","unit":"个","price":39,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动健身（活动物料）","installation":""},{"id":"OP-113","name":"握力器","spec":"握力器 可调节 计数 不锈钢 5-60kg","unit":"个","price":21,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"健身互动（活动物料）","installation":""},{"id":"OP-114","name":"腕力球","spec":"腕力球 自启动 陀螺仪 含防甩绳","unit":"个","price":35,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"健身互动（活动物料）","installation":""},{"id":"OP-115","name":"电子飞镖靶","spec":"电子飞镖靶 磁性软头 含镖6支 自动计分","unit":"套","price":86,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"竞技游戏（活动物料）","installation":""},{"id":"OP-116","name":"桌面足球","spec":"桌面足球 台式对战 含小球2 台面型","unit":"套","price":77,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"趣味竞技（活动物料）","installation":""},{"id":"OP-117","name":"沙壶球","spec":"沙壶球 桌面 含球杆2+壶球 木质","unit":"套","price":105,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"趣味竞技（活动物料）","installation":""},{"id":"OP-118","name":"平衡板","spec":"平衡板 木质 平衡训练 防滑 承重120kg","unit":"个","price":60,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"运动健身（活动物料）","installation":""},{"id":"OP-120","name":"拉力器","spec":"拉力器 弹力绳 多档阻力 含握把","unit":"个","price":29,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"健身互动（活动物料）","installation":""},{"id":"OP-121","name":"弹力圈","spec":"弹力圈 乳胶 多档阻力 3条/套","unit":"套","price":33,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"健身互动（活动物料）","installation":""},{"id":"OP-122","name":"旱地冰壶套装","spec":"旱地冰壶套装 仿真冰道 含壶石8 可折叠","unit":"套","price":176,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"趣味竞技（活动物料）","installation":""},{"id":"OP-125","name":"拼图","spec":"拼图 1000片 风景/名画 精装 含图纸","unit":"盒","price":31,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-126","name":"叠叠高","spec":"叠叠高 实木54块 精装 含骰子","unit":"套","price":43,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-127","name":"便携麻将","spec":"便携麻将 树脂 折叠棋盘 含骰子 旅行款 144张","unit":"副","price":108,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-128","name":"孔明锁","spec":"孔明锁 木质鲁班锁 六根 益智 含解法图","unit":"个","price":35,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-129","name":"九连环","spec":"九连环 金属 传统益智 含解法图","unit":"个","price":33,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-130","name":"华容道","spec":"4阶华容道 滑块 木质 经典款 含说明","unit":"个","price":44.2,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-131","name":"大话骰盅","spec":"大话骰盅 树脂 5骰+骰盅 含杯","unit":"套","price":5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"桌游互动（活动物料）","installation":""},{"id":"OP-132","name":"你画我猜卡","spec":"你画我猜卡 防水词卡 200张 双面 含笔板","unit":"套","price":60,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"破冰互动（活动物料）","installation":""},{"id":"OP-133","name":"猜歌名卡","spec":"猜歌名卡 防水曲目卡 蓝牙播放 含音箱（100张）","unit":"套","price":41,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"音乐互动（活动物料）","installation":""},{"id":"OP-134","name":"词语接龙卡","spec":"词语接龙卡 防水词库卡 200张","unit":"套","price":32,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"语言游戏（活动物料）","installation":""},{"id":"OP-135","name":"多米诺骨牌","spec":"多米诺骨牌 木质 1000片 含摆推器","unit":"套","price":120,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-136","name":"磁力片","spec":"磁力片 100片 益智拼搭 含卡片 兼容款","unit":"套","price":72,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子搭建（活动物料）","installation":""},{"id":"OP-137","name":"3D立体拼图","spec":"3D立体拼图 纸质建筑模型 含胶水 尺寸30cm+","unit":"套","price":68.875,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子手工（活动物料）","installation":""},{"id":"OP-138","name":"数字油画","spec":"数字油画 40x50cm 含画笔/颜料/画框","unit":"套","price":31,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"绘画活动（活动物料）","installation":""},{"id":"OP-139","name":"沙画套装","spec":"沙画套装 彩色沙 10色 含画框3幅","unit":"套","price":87.12,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子手工（活动物料）","installation":""},{"id":"OP-140","name":"羊毛毡材料包","spec":"羊毛毡材料包 基础戳戳乐 含针/垫 10款","unit":"套","price":35,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-141","name":"钻石画","spec":"钻石画 满钻 30x40cm 含点钻笔/胶盘","unit":"套","price":36,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-142","name":"儿童显微镜","spec":"儿童显微镜 100-1200倍 含标本片 便携","unit":"个","price":56,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"科学探索（活动物料）","installation":""},{"id":"OP-143","name":"儿童望远镜","spec":"儿童望远镜 8x21 橡胶目镜 防摔","unit":"个","price":110,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"户外探索（活动物料）","installation":""},{"id":"OP-144","name":"发光地球仪","spec":"发光地球仪 LED触控 中英双语 直径25cm","unit":"个","price":183,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"科普教育（活动物料）","installation":""},{"id":"OP-145","name":"STEM科学实验套装","spec":"STEM科学实验套装 物理化学 安全材料 30+实验","unit":"套","price":133,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"科学探索（活动物料）","installation":""},{"id":"OP-146","name":"蒙眼贴鼻子套装","spec":"蒙眼贴鼻子套装 加厚纸板 含眼罩+鼻子贴 90cm","unit":"套","price":31,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"互动游戏（活动物料）","installation":""},{"id":"OP-148","name":"桌面抓娃娃机","spec":"桌面抓娃娃机 迷你电动 含公仔10 充电款","unit":"个","price":120,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"趣味互动（活动物料）","installation":""},{"id":"OP-149","name":"解压捏捏乐","spec":"解压捏捏乐 TPR慢回弹 多造型 12个/盒","unit":"盒","price":44,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"解压互动（活动物料）","installation":""},{"id":"OP-150","name":"指尖陀螺","spec":"指尖陀螺 金属 轴承 减压 含指套","unit":"个","price":17,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"解压互动（活动物料）","installation":""},{"id":"OP-152","name":"糖果类（含口香糖）","spec":"硬糖/棒棒糖/棉花糖/口香糖 混合口味 袋装（500g/袋）","unit":"袋","price":24,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-153","name":"巧克力/能量食品","spec":"巧克力/能量棒 独立包装 混装（500g/袋）","unit":"袋","price":27,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-154","name":"饼干/糕点","spec":"夹心饼干/派/苏打饼干/沙琪玛 多口味混装（约20小包）500g/袋","unit":"袋","price":19,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-155","name":"膨化食品","spec":"薯片/米饼/爆米花 多味混装（5~6g/包）50包/袋","unit":"袋","price":27,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-156","name":"坚果炒货","spec":"瓜子/每日坚果 独立小包（20g*12包）/袋","unit":"袋","price":36,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-157","name":"蜜饯果干","spec":"话梅 九制/西梅/雪梅 多口味散装 500g/袋","unit":"袋","price":26,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-158","name":"海苔","spec":"海苔 原味/芝麻/坚果 多味混装（1.5g/包）24包/袋","unit":"袋","price":33,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-159","name":"辣条","spec":"辣条 大面筋/亲嘴烧/小面筋 混装 1000g/袋","unit":"袋","price":34,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-160","name":"果冻","spec":"吸吸果冻 混合口味 30支/箱","unit":"支","price":16,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"儿童零食（活动物料）","installation":""},{"id":"OP-161","name":"零食大礼包","spec":"综合混装 1000g/箱","unit":"箱","price":89,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"茶歇零食（活动物料）","installation":""},{"id":"OP-162","name":"碳酸饮料（可乐）","spec":"可乐 330ml罐装 经典/无糖 混装","unit":"罐","price":3,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动饮品（活动物料）","installation":""},{"id":"OP-163","name":"气泡水","spec":"气泡水 480ml瓶装 白桃/青瓜/白草莓 混装","unit":"瓶","price":4.5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动饮品（活动物料）","installation":""},{"id":"OP-164","name":"茶饮料","spec":"柠檬茶/红茶/无糖茶 瓶装 混装","unit":"瓶","price":5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动饮品（活动物料）","installation":""},{"id":"OP-165","name":"凉茶","spec":"凉茶 310ml罐装","unit":"罐","price":3,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动饮品（活动物料）","installation":""},{"id":"OP-166","name":"椰子饮品","spec":"植物蛋白椰汁 245ml罐装","unit":"罐","price":5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动饮品（活动物料）","installation":""},{"id":"OP-167","name":"乳饮料","spec":"复原乳/调制乳 盒装","unit":"盒","price":2.5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"儿童活动饮品（活动物料）","installation":""},{"id":"OP-168","name":"饮用水","spec":"天然水 550ml×24瓶/箱","unit":"瓶","price":1.5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动用水（活动物料）","installation":""},{"id":"OP-169","name":"功能/运动饮料","spec":"能量/电解质/运动饮料 罐装瓶装 混装","unit":"瓶","price":5,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"能量补给（活动物料）","installation":""},{"id":"OP-170","name":"毛绒公仔","spec":"中号 软体 多款","unit":"个","price":42,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"亲子互动（活动物料）","installation":""},{"id":"OP-173","name":"热缩片材料包","spec":"透明热缩片 含画笔/烤箱纸 DIY","unit":"套","price":105,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-175","name":"蜡烛DIY套件","spec":"果冻蜡/香薰蜡 含模具","unit":"套","price":49,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-176","name":"干花材料包","spec":"压花/干花 书签制作","unit":"套","price":43,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-177","name":"剪纸材料包","spec":"红色宣纸 含图样/剪刀","unit":"套","price":25,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"传统手工（活动物料）","installation":""},{"id":"OP-178","name":"衍纸材料包","spec":"彩色纸条 含卷纸笔","unit":"套","price":20,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-179","name":"不织布材料包","spec":"贴画/挂件 含针线","unit":"套","price":57,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-180","name":"手账材料包","spec":"贴纸/胶带/印章 混装","unit":"套","price":21,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-181","name":"木质拼装","spec":"拼装小车/模型 木工DIY","unit":"套","price":18,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"手工DIY（活动物料）","installation":""},{"id":"OP-182","name":"扎染材料包","spec":"染料/白布/皮筋 传统","unit":"套","price":44,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"传统手工（活动物料）","installation":""},{"id":"OP-183","name":"军棋","spec":"磁性 折叠棋盘 实木棋子","unit":"副","price":40,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-184","name":"国际象棋","spec":"磁性 折叠 实木","unit":"副","price":41,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-185","name":"数独","spec":"磁性 便携 含题卡","unit":"套","price":50,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-186","name":"七巧板","spec":"木质 经典 益智","unit":"套","price":8,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-187","name":"汉诺塔","spec":"木质 益智 含解法","unit":"套","price":40,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-188","name":"金字塔魔方","spec":"四阶 磁力 比赛级","unit":"个","price":45,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"益智挑战（活动物料）","installation":""},{"id":"OP-189","name":"桥牌","spec":"标准版 含计分卡","unit":"副","price":19,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"棋牌活动（活动物料）","installation":""},{"id":"OP-190","name":"无线话筒","spec":"便携 扩音 UHF 双麦","unit":"套","price":117,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动音响（活动物料）","installation":""},{"id":"OP-191","name":"书法套装","spec":"文房四宝 毛笔/墨/砚/水写布","unit":"套","price":40,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"才艺文化（活动物料）","installation":""},{"id":"OP-192","name":"宣纸","spec":"生宣 四尺 一刀100张","unit":"刀","price":24,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"才艺文化（活动物料）","installation":""},{"id":"OP-193","name":"彩旗/三角旗","spec":"10m 成串 多色","unit":"串","price":8,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"节日氛围（活动物料）","installation":""},{"id":"OP-194","name":"拉花/彩带","spec":"装饰 多色 成卷 90m/卷","unit":"卷","price":18,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"节日氛围（活动物料）","installation":""},{"id":"OP-196","name":"拍照道具","spec":"相框/眼镜/ins牌 打卡","unit":"套","price":25,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"拍照打卡（活动物料）","installation":""},{"id":"OP-197","name":"LED灯串","spec":"10m 电池款 暖光 防水","unit":"串","price":24,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"氛围布置（活动物料）","installation":""},{"id":"OP-198","name":"一次性纸杯","spec":"加厚 中号 100只/包","unit":"包","price":22,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"活动后勤（活动物料）","installation":""},{"id":"OP-199","name":"折叠椅","spec":"户外 铝合金 便携 承重150kg","unit":"把","price":87,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"户外露营（活动物料）","installation":""},{"id":"OP-200","name":"折叠桌","spec":"铝合金 便携 120cm","unit":"张","price":117,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"户外露营（活动物料）","installation":""},{"id":"OP-201","name":"野餐垫","spec":"加厚 防潮 2m×2m","unit":"张","price":46,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"户外露营（活动物料）","installation":""},{"id":"OP-202","name":"天幕/遮阳棚","spec":"3m×3m 防晒防雨","unit":"顶","price":110,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"户外露营（活动物料）","installation":""},{"id":"OP-203","name":"一次性桌布","spec":"加厚 大号 防水\n适配长120*宽60cm长桌 10只/包","unit":"包","price":13,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动后勤（活动物料）","installation":""},{"id":"OP-204","name":"帆布袋","spec":"活动定制 棉麻 手提\n宽约35cm高约38cm","unit":"个","price":18,"supplier":"运营物资供应商（演示）","category":"社群活动物资","demoOnly":false,"note":"活动伴手（活动物料）","installation":""},{"id":"OP-205","name":"活性炭包","spec":"6kg装、高效除甲醛除异味、可晾晒重复使用","unit":"盒","price":47,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升","installation":""},{"id":"OP-206","name":"杀虫剂喷雾","spec":"500ml、无香型、广谱杀虫（蟑螂/蚂蚁/蚊蝇）","unit":"瓶","price":20,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升","installation":""},{"id":"OP-207","name":"杀蟑饵剂","spec":"8个装、连锁灭蟑、胶饵诱杀、长效防潮","unit":"包","price":23,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升","installation":""},{"id":"OP-208","name":"地漏过滤网","spec":"50片装、一次性粘贴式、细密网格防堵","unit":"包","price":8,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升","installation":""},{"id":"OP-209","name":"桌椅静音脚套保护套","spec":"16个装、方圆通用款、加厚硅胶/毛毡材质、防滑耐磨、静音防刮、适用桌椅沙发脚","unit":"份","price":7,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升。可以隔音，提供给上下楼或隔壁因噪音投诉的租户","installation":""},{"id":"OP-210","name":"挡水条","spec":"20mm厚*30mm宽*1米长、加厚实心橡胶/PVC、可裁剪、防霉防滑、免打孔安装","unit":"份","price":12.8,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"卫生间狭小，水流容易外溢，挡水条可以加在卫生间门口挡水","installation":""},{"id":"OP-211","name":"公寓的防撞条","spec":"L型二代加厚款、米色15mm厚、4米/卷、免贴胶自粘","unit":"份","price":14,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"安全防护提示","installation":""},{"id":"OP-212","name":"吸音棉","spec":"110型、2cm厚×1米宽、自粘式、环保阻燃、隔音降噪","unit":"份","price":19,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"隔音处理","installation":""},{"id":"OP-213","name":"雪糕筒","spec":"高650mm、宽310mm、橡胶/塑料材质、带反光条","unit":"个","price":19,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"临时隔离或警示","installation":""},{"id":"OP-214","name":"防摔蚊帐","spec":"1.5m床适用（150×200cm）、全包围防摔、U型拉链门","unit":"份","price":191,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升","installation":""},{"id":"OP-215","name":"沙发布","spec":"180*260cm、四季通用、A类面料、可机洗","unit":"条","price":80,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升。用于退租后的轻微破损沙发遮盖","installation":""},{"id":"OP-216","name":"空调挡板","spec":"挂机通用、无孔一体式安装、可调节风向、防直吹","unit":"件","price":27,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"客房装饰或功能性用品","installation":""},{"id":"OP-217","name":"折叠平板手推车","spec":"90×60cm、承重900斤、折叠便携","unit":"台","price":179,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"租户居住体验提升","installation":""},{"id":"OP-218","name":"应急药品箱","spec":"急救包套装（含全套常用药品及器械）、家用医疗标准配置，12种急救用品组合","unit":"个","price":77,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"安全应急","installation":""},{"id":"OP-219","name":"钥匙箱","spec":"24位铝合金钥匙箱、带锁壁挂式、透明视窗","unit":"个","price":50,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"钥匙管理","installation":""},{"id":"OP-220","name":"入户地垫","spec":"深灰色、120×240cm、PVC/橡胶底防滑、耐磨除尘","unit":"份","price":232,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"公共区域清洁","installation":""},{"id":"OP-221","name":"除胶剂","spec":"强力去胶通用型、除不干胶/标签残胶、开荒保洁专用，450ml","unit":"瓶","price":17.7,"supplier":"运营物资供应商（演示）","category":"客诉维护物资","demoOnly":false,"note":"清洁维护","installation":""},{"id":"AD-001","name":"户外喷绘布","spec":"530g/㎡ 户外喷绘布（“530”为克重），720dpi 高清喷绘","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-002","name":"灯箱画面","spec":"高清软膜灯箱布，1440dpi（布基灯箱片，不含型材/光源）","unit":"㎡","price":180,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-003","name":"刀刮布","spec":"户外防水刀刮布，1440dpi","unit":"㎡","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-004","name":"网格布","spec":"户外网格喷绘布","unit":"㎡","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-005","name":"室内写真背胶","spec":"高清写真背胶，1440dpi","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-006","name":"户外写真背胶","spec":"户外防水写真背胶，1440dpi","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-007","name":"可移车贴","spec":"户外可移车贴，1440dpi","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-008","name":"单透贴","spec":"单向透视贴，1440dpi","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-009","name":"透明贴","spec":"PET透明膜彩印（基材PET，厚度0.1–0.15mm）","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-010","name":"磨砂玻璃贴","spec":"磨砂膜刻绘","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-011","name":"专用防滑地贴","spec":"地面专用防滑耐磨地贴膜＋UV彩印，适用于室内平整地面","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-012","name":"UV软膜","spec":"UV写真软膜，1440dpi（软膜基材，不含型材/光源）","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-013","name":"自动扶梯侧板广告贴","spec":"户外耐磨可移除PVC广告膜＋高清写真覆保护膜（建议注明标准尺寸区间，如高×宽）","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-014","name":"KT板写真展板","spec":"5mm KT板＋单面写真","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-015","name":"PVC写真标牌","spec":"5mm PVC发泡板＋单面写真","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-016","name":"PVC双面指示牌","spec":"5mm PVC板＋双面写真","unit":"㎡","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-017","name":"UV直喷PVC板","spec":"5mm PVC板UV平板喷印","unit":"㎡","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-018","name":"亚克力标牌","spec":"5mm亚克力板UV直喷（明确工艺，取消“或贴画”）","unit":"㎡","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-019","name":"房源招租展示牌","spec":"5mm PVC发泡板＋高清写真，60×90cm","unit":"块","price":90,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-020","name":"易拉宝","spec":"80×200cm，铝合金架＋写真画面","unit":"套","price":90,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-021","name":"丽屏展架","spec":"80×180cm，铝合金立式展示框，含PP写真画面","unit":"套","price":90,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-022","name":"人字板（A字展架）","spec":"60×90cm，铝合金折叠架＋双面5mm PVC广告画面","unit":"套","price":90,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-023","name":"拉网展架","spec":"3×2.3m，金属架＋写真画面","unit":"套","price":90,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-024","name":"立式展示牌","spec":"A3，画面＋支架","unit":"个","price":90,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-025","name":"桌面台卡","spec":"A4，透明台卡","unit":"个","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-026","name":"条幅横幅","spec":"常规红布/喷绘横幅","unit":"米","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-027","name":"吊旗","spec":"写真画面＋上下杆，约1.5×0.6m","unit":"套","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-028","name":"电梯地毯","spec":"5mm（±0.5）阻燃耐磨圈绒毯面＋防滑底背，四周包边，按轿厢尺寸裁切（典型轿厢1.4×1.4–1.6×1.6m，需注明）","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-029","name":"宣传单页","spec":"A4，128g铜版纸，双面彩印","unit":"张","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-030","name":"DM折页","spec":"A4，157g铜版纸，双面彩印、折页","unit":"份","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-031","name":"宣传折页手册","spec":"成品尺寸10×21cm（展开尺寸另注），157g铜版纸，6折页双面彩印","unit":"份","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-032","name":"不干胶贴纸","spec":"不干胶彩印（建议按㎡计价；或注明常用尺寸如10×10cm、最大尺寸A3）","unit":"张","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-033","name":"纸质宣传吊牌","spec":"28×13cm，240g铜版纸彩印","unit":"张","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-034","name":"POP展示卡","spec":"62.5×42.8cm，300g铜版纸彩印","unit":"张","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-035","name":"纸质海报","spec":"A2，200g铜版纸，单面彩印","unit":"张","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-036","name":"房源信息展示卡","spec":"A5，250g铜版纸，双面彩印","unit":"张","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-037","name":"租客服务联系卡","spec":"90×54mm，300g铜版纸，双面彩印（企业微信二维码位）","unit":"张","price":15,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-038","name":"入住指引卡","spec":"A5，200g铜版纸，双面彩印","unit":"张","price":15,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-039","name":"邀请函/贺卡","spec":"A5，250g铜版纸，双面彩印、压痕对折","unit":"张","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-040","name":"证书/聘书（含封套）","spec":"A4，绒面证书封套＋200g内页彩印","unit":"套","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-041","name":"手提宣传袋","spec":"250g白卡纸，四色印刷，30×40×8cm","unit":"个","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-042","name":"员工工卡","spec":"标准IC卡尺寸85.6×54mm，0.76mm白色PVC卡，双面彩色印刷（姓名、照片等）","unit":"张","price":15,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-043","name":"工卡挂绳","spec":"15mm涤纶织带，双面热转印品牌标识，安全脱扣","unit":"套","price":15,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-044","name":"锦旗","spec":"80×120cm，绒布（明确材质，去掉“或棉布”），印制文字及流苏","unit":"条","price":65,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-045","name":"活动抽奖箱","spec":"35×35×35cm，5mm PVC板彩色裱画，顶部投入口","unit":"个","price":65,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-046","name":"活动抽奖转盘","spec":"直径60cm（±2），金属支架＋PVC印刷转盘","unit":"套","price":65,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-047","name":"金属奖牌","spec":"直径约6cm，合金材质，定制图文，含挂带","unit":"个","price":65,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-048","name":"奖杯","spec":"高度25cm（±1），树脂/水晶组合奖杯，含刻字牌","unit":"个","price":65,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-049","name":"活动侧旗/刀旗","spec":"50×180cm，经编涤纶旗帜布双面热转印（注明布料），含3m金属立杆及底座","unit":"套","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-050","name":"活动折叠帐篷","spec":"3×3m，铝合金骨架＋防水牛津布顶棚，品牌单色印制","unit":"套","price":90,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-051","name":"活动桌布","spec":"180×140cm（±2），涤纶布（注明克重如210g）热转印品牌标识","unit":"块","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-052","name":"桁架租赁（含搭拆）","spec":"铝合金桁架背景架（含搭拆），按套/米计价，避免与序号63–65安装服务重复","unit":"㎡","price":120,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含现场搭建及拆除"},{"id":"AD-053","name":"定制纸巾盒","spec":"18×12×9.5cm、ABS盒体＋木纹饰面顶盖、正面印制品牌LOGO","unit":"个","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-054","name":"卡布灯箱（含光源）","spec":"铝型材6–8cm箱体、LED光源（注明色温/防水等级）＋UV软膜画面（整箱含光源）","unit":"㎡","price":180,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-055","name":"桌面海报展示架","spec":"A4，透明亚克力插页式台牌，3mm厚","unit":"个","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"仅送货上门，不含安装"},{"id":"AD-056","name":"室内挂画框","spec":"A2，铝合金边框＋透明保护面板，壁挂式","unit":"套","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-057","name":"壁挂式公告栏","spec":"铝合金边框＋磁性展示背板＋透明保护面板，90×120cm（±2）","unit":"套","price":180,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-058","name":"车库悬挂式导向吊牌","spec":"3mm铝塑板双面UV画面＋金属吊挂件（建议标注标准尺寸如90×120cm，单位与56/58统一）","unit":"㎡","price":180,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-059","name":"温馨提示牌","spec":"3mm PVC板＋UV彩印，20×30cm","unit":"块","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-060","name":"车库反光导视牌","spec":"1.5mm铝板＋工程级反光膜，40×60cm（±2）","unit":"块","price":35,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-061","name":"不锈钢标识牌","spec":"30×20cm，1mm拉丝不锈钢蚀刻填色","unit":"块","price":180,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-062","name":"门店品牌发光字","spec":"304不锈钢围边＋亚克力面板＋LED光源（注明色温/防水等级），字高30cm（±2，或给范围20–40cm）","unit":"字","price":180,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-063","name":"车库反光贴","spec":"工程级反光膜，UV打印、模切（建议注明常用宽度如10/15cm或按㎡）","unit":"㎡","price":45,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":"含常规现场安装"},{"id":"AD-064","name":"普通安装","spec":"平面物料常规现场张贴及安装","unit":"㎡","price":120,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":""},{"id":"AD-065","name":"高空作业设备","spec":"吊车/升降平台租赁","unit":"天","price":120,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":""},{"id":"AD-066","name":"高空安装人工","spec":"具备高空资质的安装人员","unit":"人/天","price":120,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":""},{"id":"AD-067","name":"现场拆除/维护","spec":"原有广告物料拆除、修复","unit":"㎡","price":120,"supplier":"广告印刷供应商（待确认）","category":"印刷品物料","demoOnly":true,"note":"","installation":""}].concat(ACTIVITY_SERVICES);
 const STORES=["安居瑞龙苑店","萃云阁店","大浪元芬店","凤凰红坳公园店","荟智苑店","龙华弓村清湖店","民治白石龙店","民治红山店","青年人才｜华章新筑","青年人才|鸣鹿苑南苑","青年人才|颐瑞府","青年人才|颐樾府店","青年人才|阅山境花园","石岩罗租桥头岭店","石岩罗租上新店","石岩罗租社区店","石岩罗租中新店","石岩应人石店","中海寰宇时代店","福厦里店","福永村店","福永福围广生店","福永福围西街店","福永怀德店","福永马山小区店","福永兴围店","机场东店","新桥洪田店","航城宝罗店","航城鹤洲南店","青年人才|产业基地","青年人才|电力花园","青年人才|高新花园","青年人才|鸿栖台","青年人才|科技生态园","青年人才|龙海家园","青年人才|瑞樾府","青年人才|未来之光","深圳湾科技生态园店","未来之光店","西乡流塘店","西乡麻布店","西乡永丰店","新安翻身店","未来之光店7月15后","航城鹤洲东店","福海和平店","福海桥头店","福海塘尾东店","福海塘尾西店","福海新和东店","福海新和西店","机场北店","明汇府店","沙井后亭店","松岗东方店","青年人才|学府朗园","地勘大院店","华强北二店","华强北一店","莲花景田店","岭舍店","梅林店","上沙龙秋店","上沙沙嘴店","上沙塘晏店","石厦新洲店","青年人才|梅山苑二期","青年人才|深康村","坂田岗头店","坂田马蹄山店","布吉大芬店","瀚龙苑店","黄贝岭店","锦龙苑店","精茂花园店","莲塘仙湖店","坪山大万新村店","青年人才|鹏瑞尚府","深南广场店","笋岗店","禧龙苑店","远洋新干线店","招商开元店","青年人才|深南广场店","青年人才|静安府","御龙苑店","青年人才|禧龙苑店","青年人才|招商开元店","青年人才|华章新筑","青年人才|宝龙嘉园"];
-const CATEGORY_ORDER=['社群活动物资','客诉维护物资','印刷品物料','社区活动服务'];
+const CATEGORY_ORDER=['社群活动物资','客诉维护物资','印刷品物料','社区活动服务','增值服务'];
 const CATEGORY_META={
   '社群活动物资':{icon:'🎉',short:'社群活动',contract:'运营物资合同',budgetKey:'community',budgetName:'社群活动预算',desc:'运营物资合同 · 使用社群活动预算'},
   '客诉维护物资':{icon:'🎁',short:'客诉物资',contract:'运营物资合同',budgetKey:'customer',budgetName:'客诉预算',desc:'运营物资合同 · 使用客诉预算'},
   '印刷品物料':{icon:'🖨️',short:'印刷物料',contract:'印刷品物料合同',budgetKey:'marketing',budgetName:'营销预算',desc:'印刷品物料合同 · 使用营销预算'},
-  '社区活动服务':{icon:'🎪',short:'活动服务',contract:'社区活动策划服务合同（待定）',budgetKey:'community',budgetName:'社群活动预算',desc:'活动策划、DIY与通用配套服务 · 预算指导价非合同价'}
+  '社区活动服务':{icon:'🎪',short:'活动服务',contract:'社区活动策划服务合同（待定）',budgetKey:'community',budgetName:'社群活动预算',desc:'活动策划、DIY与通用配套服务 · 预算指导价非合同价'},
+  '增值服务':{icon:'💰',short:'增值服务',contract:'安居乐寓2026-2027年公寓服务运营物资采购项目合同',budgetKey:'',budgetName:'',desc:'门店采购后自行售卖创收 · 不占门店预算 · 仅中台指定人审批',businessType:'revenue'}
 };
 const STORE_ZONES={"安居瑞龙苑店":"第一战区","萃云阁店":"第一战区","福海和平店":"第二战区","福海桥头店":"第二战区"};
 const zoneOf=(store)=>STORE_ZONES[store]||'';
+const { REVENUE_GOODS } = require('./revenue-goods');
+CATALOG.push.apply(CATALOG, REVENUE_GOODS);
 module.exports={CATALOG,STORES,CATEGORY_ORDER,CATEGORY_META,STORE_ZONES,zoneOf};
+
+});
+
+__def("data/revenue-goods", function (module, exports, require) {
+// 增值服务物资目录 —— 安居乐寓 2026-2027 年公寓服务运营物资采购项目合同
+//
+// 数据来源：D:\wuzi\合同\安居乐寓2026-2027年公寓服务运营物资采购项目合同.pdf
+//   乙方（供应商）：深圳市宝株林云商实业发展有限公司
+//   合同编号：AJLY-KG-Z-Q-2026-64（控股）/ AJLY-KF-Z-Q-2026-49（开发）/ AJLY-EK-Z-Q-2026-38（二开）
+//   合同暂定总价：¥1,582,695.00（含 13% 增值税），固定单价、据实结算
+//
+// 录入口径：
+//   1. 合同附件有三份报价清单（控股 / 开发 / 二开），各 30 项，商品与单价完全一致，
+//      仅数量按各甲方门店数不同；此处按开发清单录入一套目录，数量由下单时填写。
+//   2. 清单数量为预估，最终按实际下单数量结算；合同价含运费、配送到深圳市内 6 个战区 47 家门店。
+//   3. 属于创收项目（businessType: 'revenue'）：不占门店预算科目、不参与防拆单累计，
+//      但受供应商合同总额封顶，审批只过运营管理部指定审批人。
+//   4. 单价为合同含税单价（13%），非门店售价；售卖价格系统不管理。
+//   5. 「套装整体打包」是清单里的打包服务费（把对应序号物料打成一个套装），不是独立实物。
+
+const REVENUE_CATEGORY = '增值服务';
+const REVENUE_SUPPLIER = '深圳市宝株林云商实业发展有限公司';
+const PRICE_TYPE = '合同含税单价（含13%增值税）';
+
+// 下单时需要门店选择的选项。合同只写了「2-3种颜色/花色选择」，没有列具体色号，
+// 因此 values 初始留空，由运营管理部在中台「物资管理」里维护色卡；维护后门店从下拉选，
+// 未维护时门店手填。同一商品可选多种颜色，结算时拆成多行。
+const OPT_COLOR = { key: 'color', label: '颜色', required: true, values: [], hint: '合同约定 2-3 种颜色可选' };
+const OPT_PATTERN = { key: 'pattern', label: '花色', required: true, values: [], hint: '合同约定提供 2-3 个花色' };
+const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '42码'], hint: '合同规格 37码/42码' };
+
+const REVENUE_GOODS = [
+  // ---------- 床笠 ----------
+  { id:'RV-001', name:'纯色床笠', spec:'床垫尺寸：1500*2000+150mm（2-3种颜色选择）', unit:'套', price:21, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：聚酯纤维100%（纯色）；无甲醛、可分解致癌芳香胺染料；弹性佳，耐水洗不掉色。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'床笠', optionGroups:[OPT_COLOR] },
+
+  // ---------- 生活用品组合（清单序号 2-14，打包为序号 15） ----------
+  { id:'RV-002', name:'扫把簸箕套装', spec:'簸箕：长26、高23、高74(cm)；扫把：长27、高84.5(cm)', unit:'套', price:9.9, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：簸箕全新原料、加厚耐摔；扫把刷头为加密加厚PET丝、柔软不伤地板、适配多种地板。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-003', name:'衣架', spec:'10个/套', unit:'套', price:5.3, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：实芯整根素材、成型工艺、整体外径6.0mm、前后加粗处理设计、链条光滑不藏污、整体外观光滑、端头无毛刺无刮痕。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-004', name:'免手洗拖把神器', spec:'拖把高度：100-120cm可伸缩、擦头尺寸：28cm', unit:'把', price:13.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：手柄为不锈钢伸缩管、伸缩前端、锁止牢固；塑料部件为全新料、抗老化耐腐蚀；胶棉头为PVA高分子材料，吸水性强、去污能力强。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-005', name:'男/女拖鞋', spec:'37码/42码', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
+  { id:'RV-006', name:'毛巾', spec:'35×75cm', unit:'条', price:3.2, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：100%棉、棉纤维细腻、柔软亲肤、吸水性强、水洗不易掉毛；不易掉色、边缘缝制牢固。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-007', name:'垃圾桶', spec:'12L以上', unit:'个', price:8.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新原料；桶身光滑无毛刺、抗冲击耐摔；边缘加厚设计、底部稳定性强。标准：GB/T 28797-2012《室内塑料垃圾桶》。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-008', name:'垃圾袋', spec:'100个/组（2-3种颜色选择）', unit:'组', price:8.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新HDPE高密度聚乙烯原生材质，无异味；全新料设计、撕扯方便；不易破、不漏、承重强。标准：GB/T 24454-2009《塑料垃圾袋》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_COLOR] },
+  { id:'RV-009', name:'晾衣杆', spec:'长118cm', unit:'根', price:7.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：杆身不锈钢材质、可伸缩；交叉杆新型杆成型一体成型；防水防潮不生锈、承重强、不易变形；整体顺滑度高强度、耐用。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-010', name:'马桶刷', spec:'长39cm，宽1cm，高10cm', unit:'把', price:2.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：刷柄全新塑料、采用S型弧度设计；刷头为加密加厚PET丝、软硬适中、贴合马桶曲面、易清洁、不易变形；整体刷柄高强度、清洁更彻底。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-011', name:'漱口杯', spec:'400-500ml', unit:'个', price:2.2, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：食品级PP耐高温塑料；无异味、无双酚A、无有害析出；杯身光滑、杯口圆滑、加厚抗摔易清洁。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-012', name:'软毛牙刷', spec:'长度约19cm', unit:'支', price:3.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：选用舒适、黑色刷毛含碳、含0.01mm纤细刷毛、刷柄为食品级PP材质、防滑设计；刷头为软毛无异味、刷毛细密圆滑处理、不损伤牙龈。标准：GB 39669-2020《牙刷及口腔器具安全通用技术要求》。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-013', name:'抹布', spec:'尺寸30*35cm', unit:'条', price:2.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：高密度细纤维面料、吸油可洗、吸水吸油、易清洗不掉絮、吸续工艺、不易起球、整体细密、不易变型、保持吸水。标准：GB 18401-2010《国家纺织产品基本安全技术规范》C类。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-014', name:'洗衣液', spec:'1kg', unit:'瓶', price:14.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：不含磷、荧光增白剂、低泡易漂洗、温和不伤手、不刺激异味。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+  { id:'RV-015', name:'套装整体打包（生活用品组合）', spec:'普适打包版，可装下7套装（清单序号2-14规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号2-14的生活用品打成一个套装。包装：简装', installation:'', serviceGroup:'生活用品组合' },
+
+  // ---------- 舒适睡眠双人套装（夏季，清单序号 16-18，打包为序号 19） ----------
+  { id:'RV-016', name:'3斤装煲', spec:'2*2.3m', unit:'床', price:48, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为高密聚酯纤维；内填充为抗菌聚酯纤维，填充克1500g（3斤）；美观均匀、不跑绵不成团；可机洗。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）' },
+  { id:'RV-017', name:'四件套（舒适睡眠·夏季）', spec:'1.5m床垫盖、被套2*2.3m（提供2-3个花色选择）', unit:'套', price:64, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：水洗棉面料、吸水及光泽、触感柔软亲肤、不易起球、不易变形；被套有链顺滑、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）', optionGroups:[OPT_PATTERN] },
+  { id:'RV-018', name:'枕头（舒适睡眠·夏季）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）' },
+  { id:'RV-019', name:'套装整体打包（舒适睡眠·夏季）', spec:'普适打包版，可装下7套装（清单序号16-18规格组成）所有物料', unit:'套', price:9, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号16-18的夏季床品打成一个套装。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）' },
+
+  // ---------- 舒适睡眠双人套装（秋季，清单序号 20-22，打包为序号 23） ----------
+  { id:'RV-020', name:'6斤装煲', spec:'2*2.3m', unit:'床', price:60, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为高密聚酯纤维面料；填充为仿丝棉+大豆纤维混合，填充克3000g（6斤）、蓬松柔软、保养弹性中等；不移形稳定性、不跑棉。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）' },
+  { id:'RV-021', name:'四件套（舒适睡眠·秋季）', spec:'1.5m床垫盖、被套2*2.3m（提供2-3个花色选择）', unit:'套', price:64, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：水洗棉面料、吸水及光泽、触感柔软亲肤、不易起球、不易变形；被套有链顺滑、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）', optionGroups:[OPT_PATTERN] },
+  { id:'RV-022', name:'枕头（舒适睡眠·秋季）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）' },
+  { id:'RV-023', name:'套装整体打包（舒适睡眠·秋季）', spec:'普适打包版，可装下7套装（清单序号20-22规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号20-22的秋季床品打成一个套装。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）' },
+
+  // ---------- 舒适睡眠双人套装（冬季，清单序号 24-26，打包为序号 27） ----------
+  { id:'RV-024', name:'8斤装煲', spec:'2*2.3m', unit:'床', price:65, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为高密聚酯纤维面料；填充为仿丝棉+大豆纤维混合，填充克4000g（8斤）、蓬松柔软、保养弹性中等；不移形稳定性、不跑棉。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）' },
+  { id:'RV-025', name:'四件套（舒适睡眠·冬季）', spec:'1.5m床垫盖、被套2*2.3m（提供2-3个花色选择）', unit:'套', price:64, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：水洗棉面料、吸水及光泽、触感柔软亲肤、不易起球、不易变形；被套有链顺滑、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）', optionGroups:[OPT_PATTERN] },
+  { id:'RV-026', name:'枕头（舒适睡眠·冬季）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）' },
+  { id:'RV-027', name:'套装整体打包（舒适睡眠·冬季）', spec:'普适打包版，可装下7套装（清单序号24-26规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号24-26的冬季床品打成一个套装。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）' },
+
+  // ---------- 深梦扬帆套装（清单序号 28-29，打包为序号 30） ----------
+  { id:'RV-028', name:'夏凉被（深梦扬帆）', spec:'1.5*2m', unit:'床', price:45, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为冰感聚酯纤维；内填充为抗菌聚酯纤维，填充克1000g（2斤）；美观均匀、不跑绵不成团；可机洗。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'深梦扬帆套装' },
+  { id:'RV-029', name:'枕头（深梦扬帆）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'深梦扬帆套装' },
+  { id:'RV-030', name:'套装整体打包（深梦扬帆）', spec:'普适打包版，可装下7套装（清单序号28-29规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号28-29的深梦扬帆床品打成一个套装。包装：简装', installation:'', serviceGroup:'深梦扬帆套装' }
+];
+
+module.exports = { REVENUE_GOODS, REVENUE_CATEGORY, REVENUE_SUPPLIER };
 
 });
 
@@ -246,10 +335,28 @@ const CONTRACTS_DEFAULT = [
     end: '2026-12-31',
     note: ''
   },
-  { id:'HT-DEMO-ACTIVITY', supplier:'社区活动策划服务商（待确认）', name:'社区活动采购演示额度（尚未签约）', total:9999999, start:'2026-01-01', end:'2027-12-31', note:'纯演示额度，非真实合同或中标价格；正式使用前必须替换为采购结果。' }
+  { id:'HT-DEMO-ACTIVITY', supplier:'社区活动策划服务商（待确认）', name:'社区活动采购演示额度（尚未签约）', total:9999999, start:'2026-01-01', end:'2027-12-31', note:'纯演示额度，非真实合同或中标价格；正式使用前必须替换为采购结果。' },
+  // 增值服务（创收）合同 —— 真实合同，非演示额度
+  // 合同原件：D:\wuzi\合同\安居乐寓2026-2027年公寓服务运营物资采购项目合同.pdf
+  // 三个甲方三个编号（控股 KG / 开发 KF / 二开 EK），同一供应商、同一份清单，单价一致
+  // 合同暂定总价 ¥1,582,695.00（含 13% 增值税），固定单价、据实结算，清单数量仅为预估
+  {
+    id: 'HT-2026-2027-BZL',
+    supplier: '深圳市宝株林云商实业发展有限公司',
+    name: '安居乐寓2026-2027年公寓服务运营物资采购项目合同',
+    total: 1582695,
+    start: '2026-11-01',
+    end: '2027-10-31',
+    note: '编号AJLY-KG/KF/EK-Z-Q-2026-64/49/38；含13%税；固定单价据实结算，清单数量为预估；供货深圳市内6战区47家门店；起止月份原件留空待确认'
+  }
 ];
 
-module.exports = { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT };
+// 增值服务审批：只过运营管理部，且必须由指定审批人处理
+const REVENUE_APPROVAL_DEFAULT = {
+  approver: 'XieWenTao'
+};
+
+module.exports = { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT };
 
 });
 
@@ -272,7 +379,8 @@ const CAT_KEY = {
   '社群活动物资': 'act',
   '客诉维护物资': 'cust',
   '印刷品物料': 'print',
-  '社区活动服务': 'svc'
+  '社区活动服务': 'svc',
+  '增值服务': 'rev'
 };
 
 // 每个大类的分组定义（顺序即左侧栏展示顺序，最后一组或空关键词组为兜底组）
@@ -315,7 +423,16 @@ const GROUPS = [
     keywords: ['易拉宝', '展架', '人字板', '条幅', '横幅', '吊旗', '侧旗', '刀旗', '桁架', '工卡', '挂绳', '锦旗', '抽奖', '奖牌', '奖杯', '帐篷', '桌布'] },
   { cat: '印刷品物料', key: 'film', label: '喷绘贴膜', short: '喷绘贴膜',
     keywords: ['喷绘', '刀刮布', '网格布', '背胶', '车贴', '单透', '透明贴', '玻璃贴', '地贴', '软膜', '广告贴', '反光贴', '地毯'] },
-  { cat: '印刷品物料', key: 'service', label: '安装服务', short: '安装服务', keywords: [] }
+  { cat: '印刷品物料', key: 'service', label: '安装服务', short: '安装服务', keywords: [] },
+
+  // 增值服务（安居乐寓2026-2027年公寓服务运营物资采购项目合同 · 门店采购后自行售卖创收）
+  // 分组直接取商品 serviceGroup，label 与合同清单里的套装名保持一致
+  { cat: '增值服务', key: 'bedsheet', label: '床笠', short: '床笠', keywords: [] },
+  { cat: '增值服务', key: 'daily', label: '生活用品组合', short: '生活用品', keywords: [] },
+  { cat: '增值服务', key: 'sleep-summer', label: '舒适睡眠双人套装（夏季）', short: '睡眠·夏季', keywords: [] },
+  { cat: '增值服务', key: 'sleep-autumn', label: '舒适睡眠双人套装（秋季）', short: '睡眠·秋季', keywords: [] },
+  { cat: '增值服务', key: 'sleep-winter', label: '舒适睡眠双人套装（冬季）', short: '睡眠·冬季', keywords: [] },
+  { cat: '增值服务', key: 'dream', label: '深梦扬帆套装', short: '深梦扬帆', keywords: [] }
 ];
 
 // 精确名单优先（关键词容易误判的商品在这里钉死）
@@ -336,6 +453,11 @@ function groupOf(cat, product) {
   if (cat === '社区活动服务') {
     const serviceKey = product.serviceGroup === 'DIY体验活动' ? 'diy' : (product.serviceGroup === '活动配套服务' ? 'addon' : 'community');
     return GROUPS.filter(function (g) { return g.cat === cat && g.key === serviceKey; })[0];
+  }
+  if (cat === '增值服务') {
+    // 增值服务按合同清单的套装名精确归组，未登记的归入第一组兜底
+    const own = GROUPS.filter(function (g) { return g.cat === cat; });
+    return own.filter(function (g) { return g.label === product.serviceGroup; })[0] || own[0];
   }
   const own = GROUPS.filter(function (g) { return g.cat === cat; });
   if (!own.length) return null;
@@ -397,13 +519,13 @@ __def("utils/domain", function (module, exports, require) {
 const { CATALOG, STORES, CATEGORY_ORDER, zoneOf } = require('../data/catalog');
 const { SLA_HOURS, STAFF, SUPPLIERS } = require('../data/seed');
 const BUDGET = require('../data/budget');
-const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT } = require('../data/rules');
+const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT } = require('../data/rules');
 const fmt = require('./format');
 
 const CATALOG_BY_ID = {};
 CATALOG.forEach(function (p) { CATALOG_BY_ID[p.id] = p; });
 
-const APPROVAL_STATUS = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval'];
+const APPROVAL_STATUS = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval'];
 const INSTALL_REQUIRED = ['AD-013', 'AD-023', 'AD-054', 'AD-056', 'AD-057', 'AD-058', 'AD-059', 'AD-060', 'AD-061', 'AD-062', 'AD-063'];
 const SHIPPING_METHODS = {
   express: '快递配送',
@@ -418,10 +540,133 @@ function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
 
+/* 增值服务（创收）标记：门店向供应商采购物资后自行售卖。
+ * 与支出采购的三条硬差异：
+ *   1. 不占门店预算、不参与防拆单累计、不占用机动池；
+ *   2. 仍受供应商合同总额封顶（真实采购，防止超合同下单）；
+ *   3. 审批只过运营管理部指定审批人，跳过战区。
+ * 老订单没有这个标记，按支出采购处理，完全兼容历史数据。 */
+const REVENUE_TYPE = 'revenue';
+function isRevenueThing(thing) {
+  return !!(thing && (thing.businessType === REVENUE_TYPE || thing.category === BUDGET.REVENUE_CATEGORY));
+}
+function isRevenueOrder(order) {
+  return isRevenueThing(order) || order && order.purchaseType === REVENUE_TYPE;
+}
+function revenueApproverOf(state) {
+  const raw = (state && state.approvalConfig && state.approvalConfig.revenueApprover) || REVENUE_APPROVAL_DEFAULT.approver;
+  return String(raw).trim() || REVENUE_APPROVAL_DEFAULT.approver;
+}
+
 // 印刷品定制信息：尺寸、工艺备注、画面文件引用。挂在订单顶层按物料 id 索引，
 // 文件本体存在服务端 uploads/，这里只存引用（uploadId / 名称 / 格式 / 大小）。
 const CUSTOM_CATEGORY = '印刷品物料';
 function needsCustom(p) { return !!p && p.category === CUSTOM_CATEGORY; }
+
+/* ------------------- 下单选项（颜色 / 花色 / 尺码等） -------------------
+ * 商品通过 optionGroups 声明可选维度；运营管理部在中台维护的色卡走 catalogCustom patch，
+ * catalogOf 合并后自动生效。同一商品允许拆成多行（选项组合不同），因此订单行有唯一 lineKey，
+ * 交付 / 验收 / 对账一律按 lineKey 索引，避免同 id 多行互相覆盖。
+ */
+function optionGroupsOf(item) {
+  const raw = item && Array.isArray(item.optionGroups) ? item.optionGroups : [];
+  return raw.map(function (g) {
+    if (!g || !g.key) return null;
+    const values = Array.isArray(g.values)
+      ? g.values.map(function (v) { return String(v == null ? '' : v).trim(); }).filter(Boolean)
+      : [];
+    return {
+      key: String(g.key).trim().slice(0, 20),
+      label: String(g.label || g.key).trim().slice(0, 20),
+      required: g.required !== false,
+      values: values,
+      hint: String(g.hint || '').trim().slice(0, 80)
+    };
+  }).filter(Boolean).slice(0, 4);
+}
+
+function hasOptions(item) { return optionGroupsOf(item).length > 0; }
+
+// 中台提交的选项配置（色卡）校验：最多 4 个维度，每个维度最多 30 个可选值
+function normalizeOptionGroupsInput(raw) {
+  if (!Array.isArray(raw)) throw new Error('选项配置格式不正确');
+  const out = raw.map(function (g) {
+    if (!g || !g.key) return null;
+    const key = String(g.key).trim().slice(0, 20);
+    const label = String(g.label || key).trim().slice(0, 20);
+    if (!key || !label) return null;
+    const values = Array.isArray(g.values)
+      ? Array.from(new Set(g.values.map(function (v) {
+          return String(v === undefined || v === null ? '' : v).trim().slice(0, 40);
+        }).filter(Boolean)))
+      : [];
+    if (values.length > 30) throw new Error('「' + label + '」的可选值最多 30 个');
+    return {
+      key: key, label: label, required: g.required !== false,
+      values: values, hint: String(g.hint || '').trim().slice(0, 80)
+    };
+  }).filter(Boolean).slice(0, 4);
+  return out;
+}
+
+function lineOptionsKey(options) {
+  return Object.keys(options || {}).sort().map(function (k) { return k + '=' + options[k]; }).join('&');
+}
+
+// 订单行唯一键：有选项时带上选项组合，无选项时退化为商品 id（兼容历史订单）
+function lineKeyOf(id, options) {
+  const k = lineOptionsKey(options);
+  return k ? String(id) + '::' + k : String(id);
+}
+
+// 校验并规范化一行所选选项；values 为空表示色卡未维护，允许门店手填
+function normalizeLineOptions(item, line) {
+  const groups = optionGroupsOf(item);
+  if (!groups.length) return {};
+  const raw = (line && line.options) || {};
+  const out = {};
+  groups.forEach(function (g) {
+    const v = String(raw[g.key] === undefined || raw[g.key] === null ? '' : raw[g.key]).trim().slice(0, 40);
+    if (!v) {
+      if (g.required) throw new Error('「' + item.name + '」请选择' + g.label);
+      return;
+    }
+    if (g.values.length && g.values.indexOf(v) < 0) {
+      throw new Error('「' + item.name + '」的' + g.label + '不在可选范围内：' + v);
+    }
+    out[g.key] = v;
+  });
+  return out;
+}
+
+// 展示用文案：纯色床笠 · 灰色
+function optionsText(item, options) {
+  const groups = optionGroupsOf(item);
+  const parts = groups.map(function (g) { return (options || {})[g.key]; }).filter(Boolean);
+  return parts.join(' / ');
+}
+
+// 订单行唯一键（历史订单没有 lineKey，回退到商品 id）
+function itemLineKey(item) {
+  return String((item && item.lineKey) || (item && item.id) || '');
+}
+
+// 订单行展示名：带上所选颜色/尺码，避免同商品多行看不出区别
+function lineDisplayName(item) {
+  const t = String((item && item.optionsText) || '').trim();
+  return String((item && item.name) || '') + (t ? '（' + t + '）' : '');
+}
+
+// 按对账明细行定位订单行：优先 lineKey（支持同商品多行），回退商品 id（兼容历史对账单）
+function findOrderLine(order, line) {
+  if (!order || !line) return null;
+  const items = order.items || [];
+  if (line.lineKey) {
+    const hit = items.filter(function (x) { return itemLineKey(x) === line.lineKey; })[0];
+    if (hit) return hit;
+  }
+  return items.filter(function (x) { return x.id === line.id; })[0] || null;
+}
 
 function normalizeCustoms(input, items) {
   const raw = (input && input.customs) || {};
@@ -592,6 +837,14 @@ function saveCatalogItem(state, session, payload) {
   if (isEdit) {
     if (!id || !byId[id]) throw new Error('找不到要修改的物资：' + id);
     delete c.deleted[id];
+    // 色卡：传了就按新配置保存，没传就沿用当前生效的，避免编辑其它字段时把色卡清空
+    const cur = byId[id];
+    let optionGroups;
+    if (p.optionGroups !== undefined) {
+      optionGroups = normalizeOptionGroupsInput(p.optionGroups);
+    } else if (cur && Array.isArray(cur.optionGroups) && cur.optionGroups.length) {
+      optionGroups = cur.optionGroups;
+    }
     c.updated[id] = {
       name: name, category: category, spec: spec, unit: unit,
       price: price, supplier: supplier, note: note,
@@ -602,6 +855,7 @@ function saveCatalogItem(state, session, payload) {
       updatedAt: now,
       updatedBy: session.id
     };
+    if (optionGroups !== undefined) c.updated[id].optionGroups = optionGroups;
     const next = catalogOf(state);
     const saved = next.filter(function (x) { return x.id === id; })[0];
     return {
@@ -640,6 +894,7 @@ function saveCatalogItem(state, session, payload) {
     enabled: enabled, demoOnly: false,
     createdAt: now, createdBy: session.id
   };
+  if (p.optionGroups !== undefined) item.optionGroups = normalizeOptionGroupsInput(p.optionGroups);
   c.added = c.added.filter(function (x) { return x.id !== id; });
   c.added.unshift(item);
   catalogOf(state);
@@ -798,7 +1053,8 @@ function approvalConfigOf(state) {
     regionMax: Math.max(autoMax, regionMax),
     splitGuard: raw.splitGuard === undefined ? APPROVAL_DEFAULT.splitGuard : !!raw.splitGuard,
     splitDays: Math.max(1, Math.min(31, splitDays)),
-    autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview
+    autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview,
+    revenueApprover: revenueApproverOf(state)
   };
 }
 
@@ -823,7 +1079,8 @@ function saveApprovalConfig(state, session, payload) {
     regionMax: regionMax,
     splitGuard: p.splitGuard === undefined ? cur.splitGuard : !!p.splitGuard,
     splitDays: splitDays,
-    autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview
+    autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview,
+    revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover
   };
   const now = new Date().toISOString();
   return {
@@ -1004,6 +1261,7 @@ function splitOrder(order) {
   (order.items || []).forEach(function (x) {
     const p = CATALOG_BY_ID[x.id];
     const k = BUDGET.itemOf(x.budgetItem ? x : (p || x));
+    if (!k) return; // 增值服务：不归入任何支出预算科目
     // 订单行通常带 price；历史数据缺失时回退到目录价，避免金额算成 0
     const price = Number(x.price !== undefined ? x.price : (p && p.price) || 0);
     const total = price * Number(x.qty || 0);
@@ -1028,6 +1286,7 @@ function splitOrder(order) {
       (order.items || []).forEach(function (x) {
         const p = CATALOG_BY_ID[x.id];
         const k = BUDGET.itemOf(x.budgetItem ? x : (p || x));
+        if (!k) return;
         const price = Number(x.price !== undefined ? x.price : (p && p.price) || 0);
         const raw = price * Number(x.qty || 0);
         const sup = x.supplier || '_';
@@ -1055,7 +1314,7 @@ function splitOrder(order) {
 // 是否占用门店额度：部门采购走部门预算、不计入门店；驳回/撤销/待核定不占
 function occupiesStore(order) {
   if (!order) return false;
-  if (order.purchaseType === 'department') return false;
+  if (order.purchaseType === 'department' || isRevenueOrder(order)) return false;
   if (['rejected', 'cancelled'].indexOf(order.status) >= 0) return false;
   if (order.overPending) return false;
   return true;
@@ -1310,8 +1569,9 @@ function budgetConfigOf(state, store) {
 /* ------------------------- 试算 ------------------------- */
 function computeQuote(state, input) {
   if (!input || !input.store) throw new Error('请选择收货门店');
-  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 80) {
-    throw new Error('请选择1至80项物料');
+  // 同一商品可按颜色/花色拆成多行，行数上限放宽到 160
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 160) {
+    throw new Error('请选择1至160行物料');
   }
   const catMap = catalogMapOf(state);
   let totalCents = 0;
@@ -1321,8 +1581,6 @@ function computeQuote(state, input) {
     if (!line || !line.id || !Number.isSafeInteger(line.qty) || line.qty < 1 || line.qty > 9999) {
       throw new Error('物料数量必须为1至9999的整数');
     }
-    if (seen[line.id]) throw new Error('商品重复，请在一行填写数量');
-    seen[line.id] = 1;
     const item = catMap[line.id] || CATALOG_BY_ID[line.id];
     if (!item || item.deleted) throw new Error('商品未找到：' + line.id);
     if (item.enabled === false) throw new Error('商品已下架，暂不能下单：' + item.name);
@@ -1332,11 +1590,54 @@ function computeQuote(state, input) {
     if (typeof item.price !== 'number' || !isFinite(item.price) || item.price <= 0) {
       throw new Error('商品尚无合同价，暂不能下单：' + item.name);
     }
+    // 同一商品允许按不同选项（颜色/花色/尺码）拆成多行，但选项组合不能完全相同
+    const options = normalizeLineOptions(item, line);
+    const lineKey = lineKeyOf(item.id, options);
+    if (seen[lineKey]) {
+      throw new Error(hasOptions(item)
+        ? '「' + item.name + '」的相同选项请合并成一行填写数量'
+        : '商品重复，请在一行填写数量');
+    }
+    seen[lineKey] = 1;
     const unitCents = cents(item.price);
     totalCents += unitCents * line.qty;
-    confirmed.push({ id: item.id, name: item.name, qty: line.qty, unitPrice: unitCents / 100, amount: unitCents * line.qty / 100 });
+    confirmed.push({
+      id: item.id, name: item.name, qty: line.qty,
+      unitPrice: unitCents / 100, amount: unitCents * line.qty / 100,
+      options: options, lineKey: lineKey
+    });
   });
   if (totalCents <= 0 || totalCents > 1000000000) throw new Error('试算金额超出允许范围');
+
+  // 增值服务（创收）：不拆预算科目、不查门店额度、不算防拆单，直接进中台审批档
+  const revenueCount = confirmed.filter(function (line) {
+    return isRevenueThing(catMap[line.id] || CATALOG_BY_ID[line.id]);
+  }).length;
+  if (revenueCount && revenueCount !== confirmed.length) {
+    throw new Error('增值服务物资不能与普通采购物资混在同一张订单里，请分开下单');
+  }
+  if (revenueCount) {
+    const approver = revenueApproverOf(state);
+    const pathText = '门店采购后自行售卖，不占用门店预算；提交后由运营管理部「' + approver + '」审批，通过后发送供应商';
+    return {
+      total: totalCents / 100,
+      available: 0, availableAll: 0,
+      budgetItems: [],
+      overAmount: 0, overBudget: false, flexLeft: 0, maxSupport: 0, hardOver: false,
+      tier: REVENUE_TYPE, rawTier: REVENUE_TYPE, splitUpgraded: false,
+      recentTotal: 0, cumulativeTotal: totalCents / 100, splitDays: approvalConfigOf(state).splitDays,
+      tierLabel: '增值服务 · 运营部审批',
+      nextStep: 'revenue-approval',
+      items: confirmed,
+      pathText: pathText,
+      storeView: {
+        tierLabel: '增值服务采购',
+        pathText: '本单不占用门店预算，提交后由运营管理部审批，通过后发送供应商',
+        overHint: '', hardHint: ''
+      },
+      revenue: true, approver: approver
+    };
+  }
 
   // 按费用科目拆分这笔单：每个科目各自比对可用额度（额度 = 房间数 × 系数）
   const cfg = budgetCfg(state);
@@ -1467,6 +1768,16 @@ function createSingleStoreOrder(state, session, input, groupId) {
   if (quote.overBudget && overReason && overReason.length < 4) {
     throw new Error('超预算原因至少填写 4 个字');
   }
+  // 增值服务：真实采购，必须卡合同总额上限；不卡门店预算
+  if (quote.revenue) {
+    const bySupplier = {};
+    quote.items.forEach(function (line) {
+      const p = catalogMapOf(state)[line.id] || CATALOG_BY_ID[line.id];
+      const sup = (p && p.supplier) || '其他供应商';
+      bySupplier[sup] = (bySupplier[sup] || 0) + cents(Number(line.amount || 0));
+    });
+    checkContractCap(state, bySupplier);
+  }
 
   const catMap = catalogMapOf(state);
   const number = Math.max.apply(null, [Number(state.seq) || 0].concat(state.orders.map(function (o) {
@@ -1477,10 +1788,15 @@ function createSingleStoreOrder(state, session, input, groupId) {
 
   const items = quote.items.map(function (line) {
     const p = catMap[line.id] || CATALOG_BY_ID[line.id];
+    const options = line.options || {};
     return {
       id: p.id, name: p.name, spec: p.spec, unit: p.unit, price: line.unitPrice,
       supplier: p.supplier, category: p.category, budgetItem: p.budgetItem, demoOnly: p.demoOnly,
-      qty: line.qty, accepted: 0, reconciled: 0
+      businessType: isRevenueThing(p) ? REVENUE_TYPE : '',
+      qty: line.qty, accepted: 0, reconciled: 0,
+      lineKey: line.lineKey || lineKeyOf(p.id, options),
+      options: options,
+      optionsText: optionsText(p, options)
     };
   });
   const customs = normalizeCustoms(input, items);
@@ -1497,7 +1813,9 @@ function createSingleStoreOrder(state, session, input, groupId) {
 
   const order = {
     id: id,
-    purchaseType: 'store',
+    purchaseType: quote.revenue ? REVENUE_TYPE : 'store',
+    businessType: quote.revenue ? REVENUE_TYPE : '',
+    revenueApprover: quote.revenue ? quote.approver : '',
     groupId: groupId || null,
     store: input.store,
     zone: zoneOf(input.store) || session.zone || '',
@@ -1511,9 +1829,9 @@ function createSingleStoreOrder(state, session, input, groupId) {
     overPending: quote.overBudget,
     overAmount: quote.overAmount,
     overReason: overReason,
-    regionApproved: initStatus === 'supplier',
+    regionApproved: initStatus === 'supplier' || quote.revenue,
     centralApproved: false,
-    budgetApproved: !quote.overBudget,
+    budgetApproved: !quote.overBudget || !!quote.revenue,
     status: initStatus,
     purpose: purpose,
     address: address,
@@ -1665,8 +1983,6 @@ function createDepartmentOrders(state, session, input) {
     let sum = 0;
     dest.items.forEach(function (raw) {
       if (!raw || !raw.id || !Number.isSafeInteger(raw.qty) || raw.qty < 1 || raw.qty > 9999) throw new Error('数量须为1至9999的整数');
-      if (seenItems[raw.id]) throw new Error('同一地点商品重复');
-      seenItems[raw.id] = 1;
       const p = catMap[raw.id] || CATALOG_BY_ID[raw.id];
       if (!p || p.deleted || p.enabled === false || typeof p.price !== 'number' || p.price <= 0) {
         throw new Error('所选商品已下架或暂不可采购');
@@ -1674,6 +1990,10 @@ function createDepartmentOrders(state, session, input) {
       if (session.role !== 'central' && normalizeScope(p) === 'central') {
         throw new Error('「' + p.name + '」已设为仅运营管理部（中台）集中采购，请由运营管理部统一下单');
       }
+      const options = normalizeLineOptions(p, raw);
+      const lineKey = lineKeyOf(p.id, options);
+      if (seenItems[lineKey]) throw new Error('同一地点商品重复');
+      seenItems[lineKey] = 1;
       const unit = cents(p.price);
       const lineCents = unit * raw.qty;
       sum += lineCents;
@@ -1681,7 +2001,8 @@ function createDepartmentOrders(state, session, input) {
       lines.push({
         id: p.id, name: p.name, spec: p.spec, unit: p.unit, price: unit / 100,
         supplier: p.supplier, category: p.category, budgetItem: p.budgetItem, demoOnly: p.demoOnly,
-        qty: raw.qty, accepted: 0, reconciled: 0
+        qty: raw.qty, accepted: 0, reconciled: 0,
+        lineKey: lineKey, options: options, optionsText: optionsText(p, options)
       });
     });
     grandCents += sum;
@@ -1793,17 +2114,33 @@ function permissionFor(stage, order) {
   return 'central';
 }
 
+// 增值服务审批人校验：运营管理部角色 + 必须是指定审批人
+function assertRevenueApprover(session, order) {
+  if (!session || session.role !== 'central') throw new Error('增值服务订单仅运营管理部可审批');
+  const expected = String((order && order.revenueApprover) || revenueApproverOf()) ;
+  if (String(session.id) !== expected) {
+    throw new Error('增值服务订单仅指定审批人「' + expected + '」可审批，当前账号「' + (session && session.id || '') + '」无权处理');
+  }
+}
+
 function applyApprovalQtyAdjust(state, order, adjustMap) {
   if (!adjustMap || typeof adjustMap !== 'object') return [];
   const changes = [];
+  // 同商品多行时按 lineKey 定位；该商品只有一行时才回退到商品 id（兼容历史调用）
+  const countById = {};
+  (order.items || []).forEach(function (x) { countById[x.id] = (countById[x.id] || 0) + 1; });
   (order.items || []).forEach(function (item) {
-    if (adjustMap[item.id] === undefined) return;
-    const nextQty = Number(adjustMap[item.id]);
+    const key = itemLineKey(item);
+    let raw;
+    if (adjustMap[key] !== undefined) raw = adjustMap[key];
+    else if (countById[item.id] === 1 && adjustMap[item.id] !== undefined) raw = adjustMap[item.id];
+    else return;
+    const nextQty = Number(raw);
     if (!Number.isSafeInteger(nextQty) || nextQty < 1 || nextQty > 9999) {
-      throw new Error(item.name + ' 调整后的数量须为 1 至 9999 的整数');
+      throw new Error(lineDisplayName(item) + ' 调整后的数量须为 1 至 9999 的整数');
     }
     if (nextQty !== item.qty) {
-      changes.push(item.name + ' ' + item.qty + '→' + nextQty);
+      changes.push(lineDisplayName(item) + ' ' + item.qty + '→' + nextQty);
       item.qty = nextQty;
     }
   });
@@ -1835,7 +2172,7 @@ function approveOrder(state, session, payload) {
   const orderId = String(payload.orderId || '');
   const stage = payload.stage;
   if (!/^SQ-[0-9]{4,10}$/.test(orderId)) throw new Error('无效的订单编号');
-  if (['order-review', 'budget-region', 'budget-central', 'amount-approval'].indexOf(stage) < 0) throw new Error('无效的审批阶段');
+  if (APPROVAL_STATUS.indexOf(stage) < 0) throw new Error('无效的审批阶段');
   if (typeof payload.pass !== 'boolean') throw new Error('审批决定无效');
   const order = (state.orders || []).filter(function (o) { return o.id === orderId; })[0];
   if (!order) throw new Error('订单不存在，请刷新');
@@ -1844,6 +2181,7 @@ function approveOrder(state, session, payload) {
   if (!session || session.role !== permitted) {
     throw new Error('当前身份无权审核此节点：需要' + (permitted === 'region' ? '战区负责人' : '运营管理部'));
   }
+  if (stage === 'revenue-approval') assertRevenueApprover(session, order);
   if (permitted === 'region' && order.zone !== session.zone) throw new Error('当前身份仅可审批' + session.zone + '的订单');
 
   const remark = String(payload.note || payload.reason || '').trim().slice(0, 200);
@@ -1922,6 +2260,10 @@ function approveOrder(state, session, payload) {
     order.centralApproved = order.tier === 'central' || order.centralApproved;
     order.status = 'supplier';
     note = order.tier === 'region' ? '战区金额审批通过' : '中台金额审批通过';
+  } else if (stage === 'revenue-approval') {
+    order.centralApproved = true;
+    order.status = 'supplier';
+    note = '增值服务采购审批通过（' + session.id + '），已发送供应商；本单不占用门店预算';
   }
 
   if (qtyChanges.length) note = '调整数量（' + qtyChanges.join('、') + '）；' + note;
@@ -2181,23 +2523,24 @@ function supplierDeliver(state, session, payload) {
   if (shipping.method === 'onsite' && ownLines.some(function (x) { return x.category !== '社区活动服务'; })) {
     throw new Error('活动现场执行方式仅适用于社区活动服务类订单');
   }
-  const byId = {};
-  ownLines.forEach(function (x) { byId[x.id] = x; });
+  const byKey = {};
+  ownLines.forEach(function (x) { byKey[itemLineKey(x)] = x; });
   const batch = [];
   const seen = {};
   payload.lines.forEach(function (line) {
-    if (!line || !line.id || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('交付数量须为正整数');
-    if (seen[line.id]) throw new Error('同一次交付不能重复填写商品');
-    seen[line.id] = 1;
-    const item = byId[line.id];
+    const key = String((line && (line.lineKey || line.id)) || '');
+    if (!key || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('交付数量须为正整数');
+    if (seen[key]) throw new Error('同一次交付不能重复填写商品');
+    seen[key] = 1;
+    const item = byKey[key];
     if (!item) throw new Error('存在不属于本供应商的商品');
     const sent = Number(item.deliveredQty || 0);
-    if (line.qty > item.qty - sent) throw new Error(item.name + ' 超过剩余待交付数量（剩余 ' + (item.qty - sent) + '）');
-    batch.push({ id: item.id, name: item.name, qty: line.qty });
+    if (line.qty > item.qty - sent) throw new Error(lineDisplayName(item) + ' 超过剩余待交付数量（剩余 ' + (item.qty - sent) + '）');
+    batch.push({ id: item.id, lineKey: key, name: item.name, optionsText: item.optionsText || '', qty: line.qty });
   });
 
   const now = new Date().toISOString();
-  batch.forEach(function (line) { byId[line.id].deliveredQty = Number(byId[line.id].deliveredQty || 0) + line.qty; });
+  batch.forEach(function (line) { byKey[line.lineKey].deliveredQty = Number(byKey[line.lineKey].deliveredQty || 0) + line.qty; });
   const batchNo = (sub.deliveries && sub.deliveries.length ? sub.deliveries.length : 0) + 1;
   if (!Array.isArray(sub.deliveries)) sub.deliveries = [];
   const delivery = {
@@ -2228,7 +2571,7 @@ function supplierDeliver(state, session, payload) {
       orderId: order.id, kind: 'delivery', stage: 'delivery',
       decision: '第' + batchNo + '批交付',
       role: supplier, from: 'delivering', to: order.status,
-      note: batch.map(function (x) { return x.name + '×' + x.qty; }).join('、') + '；' + SHIPPING_METHODS[shipping.method] + (trackingNo ? ' ' + trackingNo : ''),
+      note: batch.map(function (x) { return lineDisplayName(x) + '×' + x.qty; }).join('、') + '；' + SHIPPING_METHODS[shipping.method] + (trackingNo ? ' ' + trackingNo : ''),
       at: now
     }
   };
@@ -2243,16 +2586,17 @@ function batchAvailability(order, supplier, batchNo) {
   const ownItems = (order.items || []).filter(function (x) { return x.supplier === supplier; });
   const remaining = {};
   ownItems.forEach(function (x) {
+    const key = itemLineKey(x);
     const explicit = rec.deliveries.reduce(function (sum, d) {
-      return sum + Number((d.acceptedByItem || {})[x.id] || 0);
+      return sum + Number((d.acceptedByItem || {})[key] || 0);
     }, 0);
     let legacy = Math.max(0, Number(x.accepted || 0) - explicit);
     rec.deliveries.forEach(function (d) {
-      const row = (d.lines || []).filter(function (l) { return l.id === x.id; })[0];
+      const row = (d.lines || []).filter(function (l) { return String(l.lineKey || l.id) === key; })[0];
       if (!row) return;
-      const accepted = Number((d.acceptedByItem || {})[x.id] || 0);
+      const accepted = Number((d.acceptedByItem || {})[key] || 0);
       const toAllocate = Math.min(legacy, Math.max(0, row.qty - accepted));
-      if (d.batchNo === batchNo) remaining[x.id] = Math.max(0, row.qty - accepted - toAllocate);
+      if (d.batchNo === batchNo) remaining[key] = Math.max(0, row.qty - accepted - toAllocate);
       legacy -= toAllocate;
     });
   });
@@ -2289,20 +2633,21 @@ function acceptDelivery(state, session, payload) {
   const avail = batchAvailability(order, payload.supplier, payload.batchNo);
   if (!Object.keys(avail.remaining).some(function (k) { return avail.remaining[k] > 0; })) throw new Error('该批次没有待验收数量');
 
-  const byId = {};
-  order.items.forEach(function (x) { byId[x.id] = x; });
+  const byKey = {};
+  order.items.forEach(function (x) { byKey[itemLineKey(x)] = x; });
   const confirmed = [];
   if (payload.result === 'pass') {
     if (!Array.isArray(payload.lines) || !payload.lines.length) throw new Error('请选择本次合格的商品及数量');
     const seen = {};
     payload.lines.forEach(function (line) {
-      if (!line || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('合格数量须为正整数');
-      if (seen[line.id]) throw new Error('商品不能重复');
-      seen[line.id] = 1;
-      const item = byId[line.id];
+      const key = String((line && (line.lineKey || line.id)) || '');
+      if (!key || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('合格数量须为正整数');
+      if (seen[key]) throw new Error('商品不能重复');
+      seen[key] = 1;
+      const item = byKey[key];
       if (!item || item.supplier !== payload.supplier) throw new Error('商品不属于所选配送批次');
-      if (line.qty > (avail.remaining[line.id] || 0)) throw new Error(item.name + '：合格数量超过本批次待验收数量');
-      confirmed.push({ id: item.id, name: item.name, qty: line.qty, supplier: item.supplier });
+      if (line.qty > (avail.remaining[key] || 0)) throw new Error(lineDisplayName(item) + '：合格数量超过本批次待验收数量');
+      confirmed.push({ id: item.id, lineKey: key, name: item.name, optionsText: item.optionsText || '', qty: line.qty, supplier: item.supplier });
     });
   }
   const installationRequired = payload.result === 'pass' && confirmed.some(function (x) {
@@ -2316,8 +2661,8 @@ function acceptDelivery(state, session, payload) {
   if (payload.result === 'pass') {
     if (!avail.batch.acceptedByItem) avail.batch.acceptedByItem = {};
     confirmed.forEach(function (line) {
-      byId[line.id].accepted = Number(byId[line.id].accepted || 0) + line.qty;
-      avail.batch.acceptedByItem[line.id] = Number(avail.batch.acceptedByItem[line.id] || 0) + line.qty;
+      byKey[line.lineKey].accepted = Number(byKey[line.lineKey].accepted || 0) + line.qty;
+      avail.batch.acceptedByItem[line.lineKey] = Number(avail.batch.acceptedByItem[line.lineKey] || 0) + line.qty;
     });
     const complete = order.items.every(function (x) { return Number(x.accepted || 0) === x.qty; });
     // 全部验收完成即进入「结算金额确认」：门店填报 → 供应商确认 → 待对账
@@ -2718,6 +3063,7 @@ function collectPendingReconLines(state, supplier) {
       if (pending > 0) {
         own.push({
           order: o.id, store: o.store, supplier: supplier, name: item.name, id: item.id,
+          lineKey: itemLineKey(item), optionsText: item.optionsText || '',
           n: pending, price: item.price, amount: Math.round(pending * item.price * 100) / 100
         });
       }
@@ -2763,7 +3109,7 @@ function createReconciliation(state, session, payload) {
   lines.forEach(function (line) {
     if (!line.id) return; // 结算差异调整行不带数量，不占对账数量
     const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-    const item = order.items.filter(function (x) { return x.id === line.id; })[0];
+    const item = findOrderLine(order, line);
     item.reconPending = Number(item.reconPending || 0) + line.n;
   });
   return { recon: rec };
@@ -2797,7 +3143,7 @@ function reconAction(state, session, payload) {
     rec.lines.forEach(function (line) {
       if (!line.id) return; // 结算差异调整行不涉及数量
       const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-      const item = order ? order.items.filter(function (x) { return x.id === line.id; })[0] : null;
+      const item = findOrderLine(order, line);
       if (!item || Number(item.reconPending || 0) < line.n) throw new Error('对账暂占数据不一致');
       item.reconPending -= line.n;
     });
@@ -2806,7 +3152,7 @@ function reconAction(state, session, payload) {
       rec.lines.forEach(function (line) {
         if (!line.id) return;
         const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-        const item = order ? order.items.filter(function (x) { return x.id === line.id; })[0] : null;
+        const item = findOrderLine(order, line);
         if (item && Number(item.reconPending || 0) >= line.n) item.reconPending -= line.n;
       });
     }
@@ -2832,7 +3178,7 @@ function reconAction(state, session, payload) {
     freshLines.forEach(function (line) {
       if (!line.id) return;
       const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-      const item = order && order.items.filter(function (x) { return x.id === line.id; })[0];
+      const item = findOrderLine(order, line);
       if (item) item.reconPending = Number(item.reconPending || 0) + line.n;
     });
   } else if (action === 'confirm') {
@@ -2845,7 +3191,7 @@ function reconAction(state, session, payload) {
     rec.lines.forEach(function (line) {
       if (!line.id) return; // 结算差异调整行不涉及数量
       const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-      const item = order ? order.items.filter(function (x) { return x.id === line.id; })[0] : null;
+      const item = findOrderLine(order, line);
       if (!item || Number(item.reconPending || 0) < line.n) throw new Error('对账暂占数量错误');
       item.reconPending -= line.n;
       item.reconciled = Number(item.reconciled || 0) + line.n;
@@ -2947,6 +3293,15 @@ function effectiveOrderLineAmounts(order) {
     grp.rows.forEach(function (r) {
       const p = CATALOG_BY_ID[r.line.id];
       const key = BUDGET.itemOf(r.line.budgetItem ? r.line : (p || r.line));
+      if (!key) {
+        result[r.idx] = {
+          supplier: sup, budgetKey: '', revenue: true,
+          requested: round2(r.reqCents / 100),
+          accepted: round2(r.accCents / 100),
+          reconciled: round2(r.recCents / 100)
+        };
+        return;
+      }
       let effAcc = r.accCents;
       if (hasSettled) {
         if (r.idx === lastAccIdx) effAcc = Math.max(0, settledCents - accAlloc);
@@ -3142,6 +3497,40 @@ function contractBudgetReport(state) {
   return { contracts: contracts, budgetItems: budgetItems };
 }
 
+/* 增值服务创收统计：只看采购与履约金额，不进入任何支出预算科目。
+ * 说明：这里统计的是「门店向供应商采购的金额」，不是门店售卖收入——钱怎么收系统不碰。 */
+function revenueReport(state) {
+  const rows = [];
+  const byStore = {};
+  (state.orders || []).forEach(function (o) {
+    if (!isRevenueOrder(o) || ['rejected', 'cancelled'].indexOf(o.status) >= 0) return;
+    const eff = effectiveOrderAmounts(o);
+    const row = {
+      id: o.id, store: o.store, status: o.status,
+      approver: o.revenueApprover || '',
+      requested: eff.requested, accepted: eff.accepted, reconciled: eff.reconciled,
+      suppliers: Array.from(new Set((o.items || []).map(function (it) { return it.supplier; }))),
+      createdAt: o.createdAt || o.created || ''
+    };
+    rows.push(row);
+    const s = byStore[o.store] || (byStore[o.store] = { store: o.store, orders: 0, requested: 0, accepted: 0, reconciled: 0 });
+    s.orders += 1;
+    s.requested = round2(s.requested + row.requested);
+    s.accepted = round2(s.accepted + row.accepted);
+    s.reconciled = round2(s.reconciled + row.reconciled);
+  });
+  return {
+    orders: rows,
+    stores: Object.keys(byStore).map(function (k) { return byStore[k]; }).sort(function (a, b) { return String(a.store).localeCompare(String(b.store), 'zh-CN'); }),
+    total: {
+      orders: rows.length,
+      requested: round2(rows.reduce(function (s, r) { return s + r.requested; }, 0)),
+      accepted: round2(rows.reduce(function (s, r) { return s + r.accepted; }, 0)),
+      reconciled: round2(rows.reduce(function (s, r) { return s + r.reconciled; }, 0))
+    }
+  };
+}
+
 /* ------------------------- 预算占用 ------------------------- */
 function round2(n) { return Math.round(Number(n || 0) * 100) / 100; }
 
@@ -3311,8 +3700,11 @@ function pendingApprovals(state, session) {
   const list = state.orders || [];
   if (session.role === 'central') {
     return list.filter(function (o) {
-      return ['budget-central', 'amount-approval', 'dept-approval'].indexOf(o.status) >= 0 &&
+      const normal = ['budget-central', 'amount-approval', 'dept-approval'].indexOf(o.status) >= 0 &&
         (o.status !== 'amount-approval' || o.tier !== 'region');
+      const revenue = o.status === 'revenue-approval' &&
+        String(session.id) === String((o.revenueApprover) || revenueApproverOf(state));
+      return normal || revenue;
     });
   }
   if (session.role === 'region') {
@@ -3361,8 +3753,10 @@ function actionCount(state, session) {
 }
 
 module.exports = {
+  APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
+  optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
   catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
@@ -3371,6 +3765,7 @@ module.exports = {
   batchAvailability, acceptDelivery, hasOpenAcceptanceIssue, resolveAcceptanceIssue, finalizeShortDelivery,
   acceptedAmountOf, acceptedBySupplierOf, settlementBySupplierOf, settleActorOf, submitSettlement, settleAction, pendingSettleOrders,
   createReconciliation, reconAction, slaEntries, slaForOrder, effectiveOrderAmounts, reportSummary, departmentSummary, contractBudgetReport,
+  isRevenueOrder, revenueApproverOf, revenueReport,
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
   saveBudgetConfig, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
@@ -3387,6 +3782,7 @@ const STATUS_MAP = {
   'budget-central': { label: '待运营管理部核定预算', cls: 'warn' },
   'amount-approval': { label: '待金额审批', cls: 'warn' },
   'dept-approval': { label: '待运营管理部确认', cls: 'warn' },
+  'revenue-approval': { label: '待增值服务审批', cls: 'warn' },
   'supplier': { label: '待供应商接单', cls: 'info' },
   'preparing': { label: '备货中', cls: 'info' },
   'delivering': { label: '配送中', cls: 'teal' },
@@ -3407,6 +3803,7 @@ const FLOW_LABEL = {
   'budget-central': '运营管理部预算核定',
   'amount-approval': '采购金额审批',
   'dept-approval': '运营管理部确认部门采购',
+  'revenue-approval': '运营管理部审批增值服务采购',
   'supplier': '已发送供应商待接单',
   'preparing': '供应商备货中',
   'delivering': '供应商配送中',
@@ -3434,7 +3831,8 @@ const TIER_LABEL = {
   auto: '500元以内 · 战区一步审核直发',
   region: '500-2000元 · 战区一步终审（含金额）',
   central: '2000元以上 · 战区审核 + 中台金额审批',
-  department: '部门采购 · 运管确认（合同总额上限）'
+  department: '部门采购 · 运管确认（合同总额上限）',
+  revenue: '增值服务 · 运营部审批（不占预算）'
 };
 
 function statusLabel(status) {
@@ -3678,6 +4076,7 @@ module.exports = {
     "activity-services": load('data/activity-services'),
     "budget": load('data/budget'),
     "catalog": load('data/catalog'),
+    "revenue-goods": load('data/revenue-goods'),
     "rules": load('data/rules'),
     "seed": load('data/seed'),
     "subcats": load('data/subcats'),

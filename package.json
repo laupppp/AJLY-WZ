@@ -13,9 +13,11 @@
     "h5:verify": "node h5/build-biz.js --check && node h5/build-standalone.js --check && node h5/check-syntax.js",
     "shared:start": "node server/app.js",
     "shared:backup": "node server/app.js backup",
+    "verify:api": "node --no-warnings tests/real-api-smoke.js",
+    "verify:revenue": "node --no-warnings tests/revenue-real-api.js",
     "test:unit": "node --test tests/domain.test.js",
-    "test:scope": "node --test tests/scope.test.js tests/api-scope.test.js tests/session.test.js tests/migration.test.js tests/admin.test.js tests/uploads.test.js tests/addresses.test.js",
-    "test": "node h5/build-biz.js --check && node h5/build-standalone.js --check && node h5/check-syntax.js && node --test tests/domain.test.js tests/scope.test.js tests/api-scope.test.js tests/session.test.js tests/migration.test.js tests/admin.test.js tests/uploads.test.js tests/addresses.test.js"
+    "test:scope": "node --test tests/scope.test.js tests/api-scope.test.js tests/session.test.js tests/migration.test.js tests/admin.test.js tests/uploads.test.js tests/addresses.test.js tests/mailer.test.js tests/suppliers.test.js tests/revenue.test.js",
+    "test": "node h5/build-biz.js --check && node h5/build-standalone.js --check && node h5/check-syntax.js && node --test tests/domain.test.js tests/scope.test.js tests/api-scope.test.js tests/session.test.js tests/migration.test.js tests/admin.test.js tests/uploads.test.js tests/addresses.test.js tests/mailer.test.js tests/suppliers.test.js tests/revenue.test.js"
   },
   "keywords": [],
   "author": "",

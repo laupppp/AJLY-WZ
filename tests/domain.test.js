@@ -527,14 +527,15 @@ test('12. 状态经 JSON 序列化落盘后，自定义物资/合同/审批规�
 test('13. 物资三类加社区活动服务独立目录，并正确对应预算科目', () => {
   const { CATALOG, CATEGORY_ORDER } = require('../miniprogram/data/catalog');
   const BUDGET = require('../miniprogram/data/budget');
-  assert.deepEqual(CATEGORY_ORDER, ['社群活动物资', '客诉维护物资', '印刷品物料', '社区活动服务']);
-  assert.equal(CATALOG.length, 278 + 223 + 112);
+  assert.deepEqual(CATEGORY_ORDER, ['社群活动物资', '客诉维护物资', '印刷品物料', '社区活动服务', '增值服务']);
+  assert.equal(CATALOG.length, 278 + 223 + 112 + 30);
 
   const expectedBudget = {
     '社群活动物资': 'community',
     '客诉维护物资': 'customer',
     '印刷品物料': 'marketing',
-    '社区活动服务': 'community'
+    '社区活动服务': 'community',
+    '增值服务': ''
   };
   CATALOG.forEach((p) => {
     assert.ok(CATEGORY_ORDER.indexOf(p.category) >= 0, '未归入有效采购大类: ' + p.id + ' ' + p.category);
@@ -544,6 +545,10 @@ test('13. 物资三类加社区活动服务独立目录，并正确对应预算�
     } else if (p.category === '社区活动服务') {
       assert.equal(p.supplier, '社区活动策划服务商（待确认）');
       assert.equal(p.demoOnly, true);
+    } else if (p.category === '增值服务') {
+      assert.equal(p.supplier, '深圳市宝株林云商实业发展有限公司');
+      assert.equal(p.businessType, 'revenue');
+      assert.equal(p.demoOnly, false, '增值服务已录入真实合同清单，不应再标记演示');
     } else {
       assert.equal(p.supplier, '运营物资供应商（演示）');
     }

@@ -37,7 +37,25 @@ const CONTRACTS_DEFAULT = [
     end: '2026-12-31',
     note: ''
   },
-  { id:'HT-DEMO-ACTIVITY', supplier:'社区活动策划服务商（待确认）', name:'社区活动采购演示额度（尚未签约）', total:9999999, start:'2026-01-01', end:'2027-12-31', note:'纯演示额度，非真实合同或中标价格；正式使用前必须替换为采购结果。' }
+  { id:'HT-DEMO-ACTIVITY', supplier:'社区活动策划服务商（待确认）', name:'社区活动采购演示额度（尚未签约）', total:9999999, start:'2026-01-01', end:'2027-12-31', note:'纯演示额度，非真实合同或中标价格；正式使用前必须替换为采购结果。' },
+  // 增值服务（创收）合同 —— 真实合同，非演示额度
+  // 合同原件：D:\wuzi\合同\安居乐寓2026-2027年公寓服务运营物资采购项目合同.pdf
+  // 三个甲方三个编号（控股 KG / 开发 KF / 二开 EK），同一供应商、同一份清单，单价一致
+  // 合同暂定总价 ¥1,582,695.00（含 13% 增值税），固定单价、据实结算，清单数量仅为预估
+  {
+    id: 'HT-2026-2027-BZL',
+    supplier: '深圳市宝株林云商实业发展有限公司',
+    name: '安居乐寓2026-2027年公寓服务运营物资采购项目合同',
+    total: 1582695,
+    start: '2026-11-01',
+    end: '2027-10-31',
+    note: '编号AJLY-KG/KF/EK-Z-Q-2026-64/49/38；含13%税；固定单价据实结算，清单数量为预估；供货深圳市内6战区47家门店；起止月份原件留空待确认'
+  }
 ];
 
-module.exports = { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT };
+// 增值服务审批：只过运营管理部，且必须由指定审批人处理
+const REVENUE_APPROVAL_DEFAULT = {
+  approver: 'XieWenTao'
+};
+
+module.exports = { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT };

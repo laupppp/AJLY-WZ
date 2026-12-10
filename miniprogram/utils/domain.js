@@ -3,13 +3,13 @@
 const { CATALOG, STORES, CATEGORY_ORDER, zoneOf } = require('../data/catalog');
 const { SLA_HOURS, STAFF, SUPPLIERS } = require('../data/seed');
 const BUDGET = require('../data/budget');
-const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT } = require('../data/rules');
+const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT } = require('../data/rules');
 const fmt = require('./format');
 
 const CATALOG_BY_ID = {};
 CATALOG.forEach(function (p) { CATALOG_BY_ID[p.id] = p; });
 
-const APPROVAL_STATUS = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval'];
+const APPROVAL_STATUS = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval'];
 const INSTALL_REQUIRED = ['AD-013', 'AD-023', 'AD-054', 'AD-056', 'AD-057', 'AD-058', 'AD-059', 'AD-060', 'AD-061', 'AD-062', 'AD-063'];
 const SHIPPING_METHODS = {
   express: '快递配送',
@@ -24,10 +24,133 @@ function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
 
+/* 增值服务（创收）标记：门店向供应商采购物资后自行售卖。
+ * 与支出采购的三条硬差异：
+ *   1. 不占门店预算、不参与防拆单累计、不占用机动池；
+ *   2. 仍受供应商合同总额封顶（真实采购，防止超合同下单）；
+ *   3. 审批只过运营管理部指定审批人，跳过战区。
+ * 老订单没有这个标记，按支出采购处理，完全兼容历史数据。 */
+const REVENUE_TYPE = 'revenue';
+function isRevenueThing(thing) {
+  return !!(thing && (thing.businessType === REVENUE_TYPE || thing.category === BUDGET.REVENUE_CATEGORY));
+}
+function isRevenueOrder(order) {
+  return isRevenueThing(order) || order && order.purchaseType === REVENUE_TYPE;
+}
+function revenueApproverOf(state) {
+  const raw = (state && state.approvalConfig && state.approvalConfig.revenueApprover) || REVENUE_APPROVAL_DEFAULT.approver;
+  return String(raw).trim() || REVENUE_APPROVAL_DEFAULT.approver;
+}
+
 // 印刷品定制信息：尺寸、工艺备注、画面文件引用。挂在订单顶层按物料 id 索引，
 // 文件本体存在服务端 uploads/，这里只存引用（uploadId / 名称 / 格式 / 大小）。
 const CUSTOM_CATEGORY = '印刷品物料';
 function needsCustom(p) { return !!p && p.category === CUSTOM_CATEGORY; }
+
+/* ------------------- 下单选项（颜色 / 花色 / 尺码等） -------------------
+ * 商品通过 optionGroups 声明可选维度；运营管理部在中台维护的色卡走 catalogCustom patch，
+ * catalogOf 合并后自动生效。同一商品允许拆成多行（选项组合不同），因此订单行有唯一 lineKey，
+ * 交付 / 验收 / 对账一律按 lineKey 索引，避免同 id 多行互相覆盖。
+ */
+function optionGroupsOf(item) {
+  const raw = item && Array.isArray(item.optionGroups) ? item.optionGroups : [];
+  return raw.map(function (g) {
+    if (!g || !g.key) return null;
+    const values = Array.isArray(g.values)
+      ? g.values.map(function (v) { return String(v == null ? '' : v).trim(); }).filter(Boolean)
+      : [];
+    return {
+      key: String(g.key).trim().slice(0, 20),
+      label: String(g.label || g.key).trim().slice(0, 20),
+      required: g.required !== false,
+      values: values,
+      hint: String(g.hint || '').trim().slice(0, 80)
+    };
+  }).filter(Boolean).slice(0, 4);
+}
+
+function hasOptions(item) { return optionGroupsOf(item).length > 0; }
+
+// 中台提交的选项配置（色卡）校验：最多 4 个维度，每个维度最多 30 个可选值
+function normalizeOptionGroupsInput(raw) {
+  if (!Array.isArray(raw)) throw new Error('选项配置格式不正确');
+  const out = raw.map(function (g) {
+    if (!g || !g.key) return null;
+    const key = String(g.key).trim().slice(0, 20);
+    const label = String(g.label || key).trim().slice(0, 20);
+    if (!key || !label) return null;
+    const values = Array.isArray(g.values)
+      ? Array.from(new Set(g.values.map(function (v) {
+          return String(v === undefined || v === null ? '' : v).trim().slice(0, 40);
+        }).filter(Boolean)))
+      : [];
+    if (values.length > 30) throw new Error('「' + label + '」的可选值最多 30 个');
+    return {
+      key: key, label: label, required: g.required !== false,
+      values: values, hint: String(g.hint || '').trim().slice(0, 80)
+    };
+  }).filter(Boolean).slice(0, 4);
+  return out;
+}
+
+function lineOptionsKey(options) {
+  return Object.keys(options || {}).sort().map(function (k) { return k + '=' + options[k]; }).join('&');
+}
+
+// 订单行唯一键：有选项时带上选项组合，无选项时退化为商品 id（兼容历史订单）
+function lineKeyOf(id, options) {
+  const k = lineOptionsKey(options);
+  return k ? String(id) + '::' + k : String(id);
+}
+
+// 校验并规范化一行所选选项；values 为空表示色卡未维护，允许门店手填
+function normalizeLineOptions(item, line) {
+  const groups = optionGroupsOf(item);
+  if (!groups.length) return {};
+  const raw = (line && line.options) || {};
+  const out = {};
+  groups.forEach(function (g) {
+    const v = String(raw[g.key] === undefined || raw[g.key] === null ? '' : raw[g.key]).trim().slice(0, 40);
+    if (!v) {
+      if (g.required) throw new Error('「' + item.name + '」请选择' + g.label);
+      return;
+    }
+    if (g.values.length && g.values.indexOf(v) < 0) {
+      throw new Error('「' + item.name + '」的' + g.label + '不在可选范围内：' + v);
+    }
+    out[g.key] = v;
+  });
+  return out;
+}
+
+// 展示用文案：纯色床笠 · 灰色
+function optionsText(item, options) {
+  const groups = optionGroupsOf(item);
+  const parts = groups.map(function (g) { return (options || {})[g.key]; }).filter(Boolean);
+  return parts.join(' / ');
+}
+
+// 订单行唯一键（历史订单没有 lineKey，回退到商品 id）
+function itemLineKey(item) {
+  return String((item && item.lineKey) || (item && item.id) || '');
+}
+
+// 订单行展示名：带上所选颜色/尺码，避免同商品多行看不出区别
+function lineDisplayName(item) {
+  const t = String((item && item.optionsText) || '').trim();
+  return String((item && item.name) || '') + (t ? '（' + t + '）' : '');
+}
+
+// 按对账明细行定位订单行：优先 lineKey（支持同商品多行），回退商品 id（兼容历史对账单）
+function findOrderLine(order, line) {
+  if (!order || !line) return null;
+  const items = order.items || [];
+  if (line.lineKey) {
+    const hit = items.filter(function (x) { return itemLineKey(x) === line.lineKey; })[0];
+    if (hit) return hit;
+  }
+  return items.filter(function (x) { return x.id === line.id; })[0] || null;
+}
 
 function normalizeCustoms(input, items) {
   const raw = (input && input.customs) || {};
@@ -198,6 +321,14 @@ function saveCatalogItem(state, session, payload) {
   if (isEdit) {
     if (!id || !byId[id]) throw new Error('找不到要修改的物资：' + id);
     delete c.deleted[id];
+    // 色卡：传了就按新配置保存，没传就沿用当前生效的，避免编辑其它字段时把色卡清空
+    const cur = byId[id];
+    let optionGroups;
+    if (p.optionGroups !== undefined) {
+      optionGroups = normalizeOptionGroupsInput(p.optionGroups);
+    } else if (cur && Array.isArray(cur.optionGroups) && cur.optionGroups.length) {
+      optionGroups = cur.optionGroups;
+    }
     c.updated[id] = {
       name: name, category: category, spec: spec, unit: unit,
       price: price, supplier: supplier, note: note,
@@ -208,6 +339,7 @@ function saveCatalogItem(state, session, payload) {
       updatedAt: now,
       updatedBy: session.id
     };
+    if (optionGroups !== undefined) c.updated[id].optionGroups = optionGroups;
     const next = catalogOf(state);
     const saved = next.filter(function (x) { return x.id === id; })[0];
     return {
@@ -246,6 +378,7 @@ function saveCatalogItem(state, session, payload) {
     enabled: enabled, demoOnly: false,
     createdAt: now, createdBy: session.id
   };
+  if (p.optionGroups !== undefined) item.optionGroups = normalizeOptionGroupsInput(p.optionGroups);
   c.added = c.added.filter(function (x) { return x.id !== id; });
   c.added.unshift(item);
   catalogOf(state);
@@ -404,7 +537,8 @@ function approvalConfigOf(state) {
     regionMax: Math.max(autoMax, regionMax),
     splitGuard: raw.splitGuard === undefined ? APPROVAL_DEFAULT.splitGuard : !!raw.splitGuard,
     splitDays: Math.max(1, Math.min(31, splitDays)),
-    autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview
+    autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview,
+    revenueApprover: revenueApproverOf(state)
   };
 }
 
@@ -429,7 +563,8 @@ function saveApprovalConfig(state, session, payload) {
     regionMax: regionMax,
     splitGuard: p.splitGuard === undefined ? cur.splitGuard : !!p.splitGuard,
     splitDays: splitDays,
-    autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview
+    autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview,
+    revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover
   };
   const now = new Date().toISOString();
   return {
@@ -610,6 +745,7 @@ function splitOrder(order) {
   (order.items || []).forEach(function (x) {
     const p = CATALOG_BY_ID[x.id];
     const k = BUDGET.itemOf(x.budgetItem ? x : (p || x));
+    if (!k) return; // 增值服务：不归入任何支出预算科目
     // 订单行通常带 price；历史数据缺失时回退到目录价，避免金额算成 0
     const price = Number(x.price !== undefined ? x.price : (p && p.price) || 0);
     const total = price * Number(x.qty || 0);
@@ -634,6 +770,7 @@ function splitOrder(order) {
       (order.items || []).forEach(function (x) {
         const p = CATALOG_BY_ID[x.id];
         const k = BUDGET.itemOf(x.budgetItem ? x : (p || x));
+        if (!k) return;
         const price = Number(x.price !== undefined ? x.price : (p && p.price) || 0);
         const raw = price * Number(x.qty || 0);
         const sup = x.supplier || '_';
@@ -661,7 +798,7 @@ function splitOrder(order) {
 // 是否占用门店额度：部门采购走部门预算、不计入门店；驳回/撤销/待核定不占
 function occupiesStore(order) {
   if (!order) return false;
-  if (order.purchaseType === 'department') return false;
+  if (order.purchaseType === 'department' || isRevenueOrder(order)) return false;
   if (['rejected', 'cancelled'].indexOf(order.status) >= 0) return false;
   if (order.overPending) return false;
   return true;
@@ -916,8 +1053,9 @@ function budgetConfigOf(state, store) {
 /* ------------------------- 试算 ------------------------- */
 function computeQuote(state, input) {
   if (!input || !input.store) throw new Error('请选择收货门店');
-  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 80) {
-    throw new Error('请选择1至80项物料');
+  // 同一商品可按颜色/花色拆成多行，行数上限放宽到 160
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 160) {
+    throw new Error('请选择1至160行物料');
   }
   const catMap = catalogMapOf(state);
   let totalCents = 0;
@@ -927,8 +1065,6 @@ function computeQuote(state, input) {
     if (!line || !line.id || !Number.isSafeInteger(line.qty) || line.qty < 1 || line.qty > 9999) {
       throw new Error('物料数量必须为1至9999的整数');
     }
-    if (seen[line.id]) throw new Error('商品重复，请在一行填写数量');
-    seen[line.id] = 1;
     const item = catMap[line.id] || CATALOG_BY_ID[line.id];
     if (!item || item.deleted) throw new Error('商品未找到：' + line.id);
     if (item.enabled === false) throw new Error('商品已下架，暂不能下单：' + item.name);
@@ -938,11 +1074,54 @@ function computeQuote(state, input) {
     if (typeof item.price !== 'number' || !isFinite(item.price) || item.price <= 0) {
       throw new Error('商品尚无合同价，暂不能下单：' + item.name);
     }
+    // 同一商品允许按不同选项（颜色/花色/尺码）拆成多行，但选项组合不能完全相同
+    const options = normalizeLineOptions(item, line);
+    const lineKey = lineKeyOf(item.id, options);
+    if (seen[lineKey]) {
+      throw new Error(hasOptions(item)
+        ? '「' + item.name + '」的相同选项请合并成一行填写数量'
+        : '商品重复，请在一行填写数量');
+    }
+    seen[lineKey] = 1;
     const unitCents = cents(item.price);
     totalCents += unitCents * line.qty;
-    confirmed.push({ id: item.id, name: item.name, qty: line.qty, unitPrice: unitCents / 100, amount: unitCents * line.qty / 100 });
+    confirmed.push({
+      id: item.id, name: item.name, qty: line.qty,
+      unitPrice: unitCents / 100, amount: unitCents * line.qty / 100,
+      options: options, lineKey: lineKey
+    });
   });
   if (totalCents <= 0 || totalCents > 1000000000) throw new Error('试算金额超出允许范围');
+
+  // 增值服务（创收）：不拆预算科目、不查门店额度、不算防拆单，直接进中台审批档
+  const revenueCount = confirmed.filter(function (line) {
+    return isRevenueThing(catMap[line.id] || CATALOG_BY_ID[line.id]);
+  }).length;
+  if (revenueCount && revenueCount !== confirmed.length) {
+    throw new Error('增值服务物资不能与普通采购物资混在同一张订单里，请分开下单');
+  }
+  if (revenueCount) {
+    const approver = revenueApproverOf(state);
+    const pathText = '门店采购后自行售卖，不占用门店预算；提交后由运营管理部「' + approver + '」审批，通过后发送供应商';
+    return {
+      total: totalCents / 100,
+      available: 0, availableAll: 0,
+      budgetItems: [],
+      overAmount: 0, overBudget: false, flexLeft: 0, maxSupport: 0, hardOver: false,
+      tier: REVENUE_TYPE, rawTier: REVENUE_TYPE, splitUpgraded: false,
+      recentTotal: 0, cumulativeTotal: totalCents / 100, splitDays: approvalConfigOf(state).splitDays,
+      tierLabel: '增值服务 · 运营部审批',
+      nextStep: 'revenue-approval',
+      items: confirmed,
+      pathText: pathText,
+      storeView: {
+        tierLabel: '增值服务采购',
+        pathText: '本单不占用门店预算，提交后由运营管理部审批，通过后发送供应商',
+        overHint: '', hardHint: ''
+      },
+      revenue: true, approver: approver
+    };
+  }
 
   // 按费用科目拆分这笔单：每个科目各自比对可用额度（额度 = 房间数 × 系数）
   const cfg = budgetCfg(state);
@@ -1073,6 +1252,16 @@ function createSingleStoreOrder(state, session, input, groupId) {
   if (quote.overBudget && overReason && overReason.length < 4) {
     throw new Error('超预算原因至少填写 4 个字');
   }
+  // 增值服务：真实采购，必须卡合同总额上限；不卡门店预算
+  if (quote.revenue) {
+    const bySupplier = {};
+    quote.items.forEach(function (line) {
+      const p = catalogMapOf(state)[line.id] || CATALOG_BY_ID[line.id];
+      const sup = (p && p.supplier) || '其他供应商';
+      bySupplier[sup] = (bySupplier[sup] || 0) + cents(Number(line.amount || 0));
+    });
+    checkContractCap(state, bySupplier);
+  }
 
   const catMap = catalogMapOf(state);
   const number = Math.max.apply(null, [Number(state.seq) || 0].concat(state.orders.map(function (o) {
@@ -1083,10 +1272,15 @@ function createSingleStoreOrder(state, session, input, groupId) {
 
   const items = quote.items.map(function (line) {
     const p = catMap[line.id] || CATALOG_BY_ID[line.id];
+    const options = line.options || {};
     return {
       id: p.id, name: p.name, spec: p.spec, unit: p.unit, price: line.unitPrice,
       supplier: p.supplier, category: p.category, budgetItem: p.budgetItem, demoOnly: p.demoOnly,
-      qty: line.qty, accepted: 0, reconciled: 0
+      businessType: isRevenueThing(p) ? REVENUE_TYPE : '',
+      qty: line.qty, accepted: 0, reconciled: 0,
+      lineKey: line.lineKey || lineKeyOf(p.id, options),
+      options: options,
+      optionsText: optionsText(p, options)
     };
   });
   const customs = normalizeCustoms(input, items);
@@ -1103,7 +1297,9 @@ function createSingleStoreOrder(state, session, input, groupId) {
 
   const order = {
     id: id,
-    purchaseType: 'store',
+    purchaseType: quote.revenue ? REVENUE_TYPE : 'store',
+    businessType: quote.revenue ? REVENUE_TYPE : '',
+    revenueApprover: quote.revenue ? quote.approver : '',
     groupId: groupId || null,
     store: input.store,
     zone: zoneOf(input.store) || session.zone || '',
@@ -1117,9 +1313,9 @@ function createSingleStoreOrder(state, session, input, groupId) {
     overPending: quote.overBudget,
     overAmount: quote.overAmount,
     overReason: overReason,
-    regionApproved: initStatus === 'supplier',
+    regionApproved: initStatus === 'supplier' || quote.revenue,
     centralApproved: false,
-    budgetApproved: !quote.overBudget,
+    budgetApproved: !quote.overBudget || !!quote.revenue,
     status: initStatus,
     purpose: purpose,
     address: address,
@@ -1271,8 +1467,6 @@ function createDepartmentOrders(state, session, input) {
     let sum = 0;
     dest.items.forEach(function (raw) {
       if (!raw || !raw.id || !Number.isSafeInteger(raw.qty) || raw.qty < 1 || raw.qty > 9999) throw new Error('数量须为1至9999的整数');
-      if (seenItems[raw.id]) throw new Error('同一地点商品重复');
-      seenItems[raw.id] = 1;
       const p = catMap[raw.id] || CATALOG_BY_ID[raw.id];
       if (!p || p.deleted || p.enabled === false || typeof p.price !== 'number' || p.price <= 0) {
         throw new Error('所选商品已下架或暂不可采购');
@@ -1280,6 +1474,10 @@ function createDepartmentOrders(state, session, input) {
       if (session.role !== 'central' && normalizeScope(p) === 'central') {
         throw new Error('「' + p.name + '」已设为仅运营管理部（中台）集中采购，请由运营管理部统一下单');
       }
+      const options = normalizeLineOptions(p, raw);
+      const lineKey = lineKeyOf(p.id, options);
+      if (seenItems[lineKey]) throw new Error('同一地点商品重复');
+      seenItems[lineKey] = 1;
       const unit = cents(p.price);
       const lineCents = unit * raw.qty;
       sum += lineCents;
@@ -1287,7 +1485,8 @@ function createDepartmentOrders(state, session, input) {
       lines.push({
         id: p.id, name: p.name, spec: p.spec, unit: p.unit, price: unit / 100,
         supplier: p.supplier, category: p.category, budgetItem: p.budgetItem, demoOnly: p.demoOnly,
-        qty: raw.qty, accepted: 0, reconciled: 0
+        qty: raw.qty, accepted: 0, reconciled: 0,
+        lineKey: lineKey, options: options, optionsText: optionsText(p, options)
       });
     });
     grandCents += sum;
@@ -1399,17 +1598,33 @@ function permissionFor(stage, order) {
   return 'central';
 }
 
+// 增值服务审批人校验：运营管理部角色 + 必须是指定审批人
+function assertRevenueApprover(session, order) {
+  if (!session || session.role !== 'central') throw new Error('增值服务订单仅运营管理部可审批');
+  const expected = String((order && order.revenueApprover) || revenueApproverOf()) ;
+  if (String(session.id) !== expected) {
+    throw new Error('增值服务订单仅指定审批人「' + expected + '」可审批，当前账号「' + (session && session.id || '') + '」无权处理');
+  }
+}
+
 function applyApprovalQtyAdjust(state, order, adjustMap) {
   if (!adjustMap || typeof adjustMap !== 'object') return [];
   const changes = [];
+  // 同商品多行时按 lineKey 定位；该商品只有一行时才回退到商品 id（兼容历史调用）
+  const countById = {};
+  (order.items || []).forEach(function (x) { countById[x.id] = (countById[x.id] || 0) + 1; });
   (order.items || []).forEach(function (item) {
-    if (adjustMap[item.id] === undefined) return;
-    const nextQty = Number(adjustMap[item.id]);
+    const key = itemLineKey(item);
+    let raw;
+    if (adjustMap[key] !== undefined) raw = adjustMap[key];
+    else if (countById[item.id] === 1 && adjustMap[item.id] !== undefined) raw = adjustMap[item.id];
+    else return;
+    const nextQty = Number(raw);
     if (!Number.isSafeInteger(nextQty) || nextQty < 1 || nextQty > 9999) {
-      throw new Error(item.name + ' 调整后的数量须为 1 至 9999 的整数');
+      throw new Error(lineDisplayName(item) + ' 调整后的数量须为 1 至 9999 的整数');
     }
     if (nextQty !== item.qty) {
-      changes.push(item.name + ' ' + item.qty + '→' + nextQty);
+      changes.push(lineDisplayName(item) + ' ' + item.qty + '→' + nextQty);
       item.qty = nextQty;
     }
   });
@@ -1441,7 +1656,7 @@ function approveOrder(state, session, payload) {
   const orderId = String(payload.orderId || '');
   const stage = payload.stage;
   if (!/^SQ-[0-9]{4,10}$/.test(orderId)) throw new Error('无效的订单编号');
-  if (['order-review', 'budget-region', 'budget-central', 'amount-approval'].indexOf(stage) < 0) throw new Error('无效的审批阶段');
+  if (APPROVAL_STATUS.indexOf(stage) < 0) throw new Error('无效的审批阶段');
   if (typeof payload.pass !== 'boolean') throw new Error('审批决定无效');
   const order = (state.orders || []).filter(function (o) { return o.id === orderId; })[0];
   if (!order) throw new Error('订单不存在，请刷新');
@@ -1450,6 +1665,7 @@ function approveOrder(state, session, payload) {
   if (!session || session.role !== permitted) {
     throw new Error('当前身份无权审核此节点：需要' + (permitted === 'region' ? '战区负责人' : '运营管理部'));
   }
+  if (stage === 'revenue-approval') assertRevenueApprover(session, order);
   if (permitted === 'region' && order.zone !== session.zone) throw new Error('当前身份仅可审批' + session.zone + '的订单');
 
   const remark = String(payload.note || payload.reason || '').trim().slice(0, 200);
@@ -1528,6 +1744,10 @@ function approveOrder(state, session, payload) {
     order.centralApproved = order.tier === 'central' || order.centralApproved;
     order.status = 'supplier';
     note = order.tier === 'region' ? '战区金额审批通过' : '中台金额审批通过';
+  } else if (stage === 'revenue-approval') {
+    order.centralApproved = true;
+    order.status = 'supplier';
+    note = '增值服务采购审批通过（' + session.id + '），已发送供应商；本单不占用门店预算';
   }
 
   if (qtyChanges.length) note = '调整数量（' + qtyChanges.join('、') + '）；' + note;
@@ -1787,23 +2007,24 @@ function supplierDeliver(state, session, payload) {
   if (shipping.method === 'onsite' && ownLines.some(function (x) { return x.category !== '社区活动服务'; })) {
     throw new Error('活动现场执行方式仅适用于社区活动服务类订单');
   }
-  const byId = {};
-  ownLines.forEach(function (x) { byId[x.id] = x; });
+  const byKey = {};
+  ownLines.forEach(function (x) { byKey[itemLineKey(x)] = x; });
   const batch = [];
   const seen = {};
   payload.lines.forEach(function (line) {
-    if (!line || !line.id || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('交付数量须为正整数');
-    if (seen[line.id]) throw new Error('同一次交付不能重复填写商品');
-    seen[line.id] = 1;
-    const item = byId[line.id];
+    const key = String((line && (line.lineKey || line.id)) || '');
+    if (!key || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('交付数量须为正整数');
+    if (seen[key]) throw new Error('同一次交付不能重复填写商品');
+    seen[key] = 1;
+    const item = byKey[key];
     if (!item) throw new Error('存在不属于本供应商的商品');
     const sent = Number(item.deliveredQty || 0);
-    if (line.qty > item.qty - sent) throw new Error(item.name + ' 超过剩余待交付数量（剩余 ' + (item.qty - sent) + '）');
-    batch.push({ id: item.id, name: item.name, qty: line.qty });
+    if (line.qty > item.qty - sent) throw new Error(lineDisplayName(item) + ' 超过剩余待交付数量（剩余 ' + (item.qty - sent) + '）');
+    batch.push({ id: item.id, lineKey: key, name: item.name, optionsText: item.optionsText || '', qty: line.qty });
   });
 
   const now = new Date().toISOString();
-  batch.forEach(function (line) { byId[line.id].deliveredQty = Number(byId[line.id].deliveredQty || 0) + line.qty; });
+  batch.forEach(function (line) { byKey[line.lineKey].deliveredQty = Number(byKey[line.lineKey].deliveredQty || 0) + line.qty; });
   const batchNo = (sub.deliveries && sub.deliveries.length ? sub.deliveries.length : 0) + 1;
   if (!Array.isArray(sub.deliveries)) sub.deliveries = [];
   const delivery = {
@@ -1834,7 +2055,7 @@ function supplierDeliver(state, session, payload) {
       orderId: order.id, kind: 'delivery', stage: 'delivery',
       decision: '第' + batchNo + '批交付',
       role: supplier, from: 'delivering', to: order.status,
-      note: batch.map(function (x) { return x.name + '×' + x.qty; }).join('、') + '；' + SHIPPING_METHODS[shipping.method] + (trackingNo ? ' ' + trackingNo : ''),
+      note: batch.map(function (x) { return lineDisplayName(x) + '×' + x.qty; }).join('、') + '；' + SHIPPING_METHODS[shipping.method] + (trackingNo ? ' ' + trackingNo : ''),
       at: now
     }
   };
@@ -1849,16 +2070,17 @@ function batchAvailability(order, supplier, batchNo) {
   const ownItems = (order.items || []).filter(function (x) { return x.supplier === supplier; });
   const remaining = {};
   ownItems.forEach(function (x) {
+    const key = itemLineKey(x);
     const explicit = rec.deliveries.reduce(function (sum, d) {
-      return sum + Number((d.acceptedByItem || {})[x.id] || 0);
+      return sum + Number((d.acceptedByItem || {})[key] || 0);
     }, 0);
     let legacy = Math.max(0, Number(x.accepted || 0) - explicit);
     rec.deliveries.forEach(function (d) {
-      const row = (d.lines || []).filter(function (l) { return l.id === x.id; })[0];
+      const row = (d.lines || []).filter(function (l) { return String(l.lineKey || l.id) === key; })[0];
       if (!row) return;
-      const accepted = Number((d.acceptedByItem || {})[x.id] || 0);
+      const accepted = Number((d.acceptedByItem || {})[key] || 0);
       const toAllocate = Math.min(legacy, Math.max(0, row.qty - accepted));
-      if (d.batchNo === batchNo) remaining[x.id] = Math.max(0, row.qty - accepted - toAllocate);
+      if (d.batchNo === batchNo) remaining[key] = Math.max(0, row.qty - accepted - toAllocate);
       legacy -= toAllocate;
     });
   });
@@ -1895,20 +2117,21 @@ function acceptDelivery(state, session, payload) {
   const avail = batchAvailability(order, payload.supplier, payload.batchNo);
   if (!Object.keys(avail.remaining).some(function (k) { return avail.remaining[k] > 0; })) throw new Error('该批次没有待验收数量');
 
-  const byId = {};
-  order.items.forEach(function (x) { byId[x.id] = x; });
+  const byKey = {};
+  order.items.forEach(function (x) { byKey[itemLineKey(x)] = x; });
   const confirmed = [];
   if (payload.result === 'pass') {
     if (!Array.isArray(payload.lines) || !payload.lines.length) throw new Error('请选择本次合格的商品及数量');
     const seen = {};
     payload.lines.forEach(function (line) {
-      if (!line || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('合格数量须为正整数');
-      if (seen[line.id]) throw new Error('商品不能重复');
-      seen[line.id] = 1;
-      const item = byId[line.id];
+      const key = String((line && (line.lineKey || line.id)) || '');
+      if (!key || !Number.isSafeInteger(line.qty) || line.qty < 1) throw new Error('合格数量须为正整数');
+      if (seen[key]) throw new Error('商品不能重复');
+      seen[key] = 1;
+      const item = byKey[key];
       if (!item || item.supplier !== payload.supplier) throw new Error('商品不属于所选配送批次');
-      if (line.qty > (avail.remaining[line.id] || 0)) throw new Error(item.name + '：合格数量超过本批次待验收数量');
-      confirmed.push({ id: item.id, name: item.name, qty: line.qty, supplier: item.supplier });
+      if (line.qty > (avail.remaining[key] || 0)) throw new Error(lineDisplayName(item) + '：合格数量超过本批次待验收数量');
+      confirmed.push({ id: item.id, lineKey: key, name: item.name, optionsText: item.optionsText || '', qty: line.qty, supplier: item.supplier });
     });
   }
   const installationRequired = payload.result === 'pass' && confirmed.some(function (x) {
@@ -1922,8 +2145,8 @@ function acceptDelivery(state, session, payload) {
   if (payload.result === 'pass') {
     if (!avail.batch.acceptedByItem) avail.batch.acceptedByItem = {};
     confirmed.forEach(function (line) {
-      byId[line.id].accepted = Number(byId[line.id].accepted || 0) + line.qty;
-      avail.batch.acceptedByItem[line.id] = Number(avail.batch.acceptedByItem[line.id] || 0) + line.qty;
+      byKey[line.lineKey].accepted = Number(byKey[line.lineKey].accepted || 0) + line.qty;
+      avail.batch.acceptedByItem[line.lineKey] = Number(avail.batch.acceptedByItem[line.lineKey] || 0) + line.qty;
     });
     const complete = order.items.every(function (x) { return Number(x.accepted || 0) === x.qty; });
     // 全部验收完成即进入「结算金额确认」：门店填报 → 供应商确认 → 待对账
@@ -2324,6 +2547,7 @@ function collectPendingReconLines(state, supplier) {
       if (pending > 0) {
         own.push({
           order: o.id, store: o.store, supplier: supplier, name: item.name, id: item.id,
+          lineKey: itemLineKey(item), optionsText: item.optionsText || '',
           n: pending, price: item.price, amount: Math.round(pending * item.price * 100) / 100
         });
       }
@@ -2369,7 +2593,7 @@ function createReconciliation(state, session, payload) {
   lines.forEach(function (line) {
     if (!line.id) return; // 结算差异调整行不带数量，不占对账数量
     const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-    const item = order.items.filter(function (x) { return x.id === line.id; })[0];
+    const item = findOrderLine(order, line);
     item.reconPending = Number(item.reconPending || 0) + line.n;
   });
   return { recon: rec };
@@ -2403,7 +2627,7 @@ function reconAction(state, session, payload) {
     rec.lines.forEach(function (line) {
       if (!line.id) return; // 结算差异调整行不涉及数量
       const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-      const item = order ? order.items.filter(function (x) { return x.id === line.id; })[0] : null;
+      const item = findOrderLine(order, line);
       if (!item || Number(item.reconPending || 0) < line.n) throw new Error('对账暂占数据不一致');
       item.reconPending -= line.n;
     });
@@ -2412,7 +2636,7 @@ function reconAction(state, session, payload) {
       rec.lines.forEach(function (line) {
         if (!line.id) return;
         const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-        const item = order ? order.items.filter(function (x) { return x.id === line.id; })[0] : null;
+        const item = findOrderLine(order, line);
         if (item && Number(item.reconPending || 0) >= line.n) item.reconPending -= line.n;
       });
     }
@@ -2438,7 +2662,7 @@ function reconAction(state, session, payload) {
     freshLines.forEach(function (line) {
       if (!line.id) return;
       const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-      const item = order && order.items.filter(function (x) { return x.id === line.id; })[0];
+      const item = findOrderLine(order, line);
       if (item) item.reconPending = Number(item.reconPending || 0) + line.n;
     });
   } else if (action === 'confirm') {
@@ -2451,7 +2675,7 @@ function reconAction(state, session, payload) {
     rec.lines.forEach(function (line) {
       if (!line.id) return; // 结算差异调整行不涉及数量
       const order = state.orders.filter(function (o) { return o.id === line.order; })[0];
-      const item = order ? order.items.filter(function (x) { return x.id === line.id; })[0] : null;
+      const item = findOrderLine(order, line);
       if (!item || Number(item.reconPending || 0) < line.n) throw new Error('对账暂占数量错误');
       item.reconPending -= line.n;
       item.reconciled = Number(item.reconciled || 0) + line.n;
@@ -2553,6 +2777,15 @@ function effectiveOrderLineAmounts(order) {
     grp.rows.forEach(function (r) {
       const p = CATALOG_BY_ID[r.line.id];
       const key = BUDGET.itemOf(r.line.budgetItem ? r.line : (p || r.line));
+      if (!key) {
+        result[r.idx] = {
+          supplier: sup, budgetKey: '', revenue: true,
+          requested: round2(r.reqCents / 100),
+          accepted: round2(r.accCents / 100),
+          reconciled: round2(r.recCents / 100)
+        };
+        return;
+      }
       let effAcc = r.accCents;
       if (hasSettled) {
         if (r.idx === lastAccIdx) effAcc = Math.max(0, settledCents - accAlloc);
@@ -2748,6 +2981,40 @@ function contractBudgetReport(state) {
   return { contracts: contracts, budgetItems: budgetItems };
 }
 
+/* 增值服务创收统计：只看采购与履约金额，不进入任何支出预算科目。
+ * 说明：这里统计的是「门店向供应商采购的金额」，不是门店售卖收入——钱怎么收系统不碰。 */
+function revenueReport(state) {
+  const rows = [];
+  const byStore = {};
+  (state.orders || []).forEach(function (o) {
+    if (!isRevenueOrder(o) || ['rejected', 'cancelled'].indexOf(o.status) >= 0) return;
+    const eff = effectiveOrderAmounts(o);
+    const row = {
+      id: o.id, store: o.store, status: o.status,
+      approver: o.revenueApprover || '',
+      requested: eff.requested, accepted: eff.accepted, reconciled: eff.reconciled,
+      suppliers: Array.from(new Set((o.items || []).map(function (it) { return it.supplier; }))),
+      createdAt: o.createdAt || o.created || ''
+    };
+    rows.push(row);
+    const s = byStore[o.store] || (byStore[o.store] = { store: o.store, orders: 0, requested: 0, accepted: 0, reconciled: 0 });
+    s.orders += 1;
+    s.requested = round2(s.requested + row.requested);
+    s.accepted = round2(s.accepted + row.accepted);
+    s.reconciled = round2(s.reconciled + row.reconciled);
+  });
+  return {
+    orders: rows,
+    stores: Object.keys(byStore).map(function (k) { return byStore[k]; }).sort(function (a, b) { return String(a.store).localeCompare(String(b.store), 'zh-CN'); }),
+    total: {
+      orders: rows.length,
+      requested: round2(rows.reduce(function (s, r) { return s + r.requested; }, 0)),
+      accepted: round2(rows.reduce(function (s, r) { return s + r.accepted; }, 0)),
+      reconciled: round2(rows.reduce(function (s, r) { return s + r.reconciled; }, 0))
+    }
+  };
+}
+
 /* ------------------------- 预算占用 ------------------------- */
 function round2(n) { return Math.round(Number(n || 0) * 100) / 100; }
 
@@ -2917,8 +3184,11 @@ function pendingApprovals(state, session) {
   const list = state.orders || [];
   if (session.role === 'central') {
     return list.filter(function (o) {
-      return ['budget-central', 'amount-approval', 'dept-approval'].indexOf(o.status) >= 0 &&
+      const normal = ['budget-central', 'amount-approval', 'dept-approval'].indexOf(o.status) >= 0 &&
         (o.status !== 'amount-approval' || o.tier !== 'region');
+      const revenue = o.status === 'revenue-approval' &&
+        String(session.id) === String((o.revenueApprover) || revenueApproverOf(state));
+      return normal || revenue;
     });
   }
   if (session.role === 'region') {
@@ -2967,8 +3237,10 @@ function actionCount(state, session) {
 }
 
 module.exports = {
+  APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
+  optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
   catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
@@ -2977,6 +3249,7 @@ module.exports = {
   batchAvailability, acceptDelivery, hasOpenAcceptanceIssue, resolveAcceptanceIssue, finalizeShortDelivery,
   acceptedAmountOf, acceptedBySupplierOf, settlementBySupplierOf, settleActorOf, submitSettlement, settleAction, pendingSettleOrders,
   createReconciliation, reconAction, slaEntries, slaForOrder, effectiveOrderAmounts, reportSummary, departmentSummary, contractBudgetReport,
+  isRevenueOrder, revenueApproverOf, revenueReport,
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
   saveBudgetConfig, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,

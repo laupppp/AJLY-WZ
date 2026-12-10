@@ -103,7 +103,7 @@
         '<div class="between"><span class="order-id">' + UI.esc(o.id) + '</span>' + pill + '</div>' +
         '<div class="order-meta">' + UI.esc(o.store || '') + ' · ' + UI.esc(o.receiver || '') + (o.phone ? ' · ' + UI.esc(o.phone) : '') + ' · ' + UI.esc(o.address || '') + '</div>' +
         items.slice(0, 4).map(function (x) {
-          return '<div class="sup-item"><span>' + UI.esc(x.name) + '</span>' +
+          return '<div class="sup-item"><span>' + UI.esc(BIZ.domain.lineDisplayName(x)) + '</span>' +
             '<span class="q">×' + x.qty + (remaining(x) > 0 && remaining(x) < x.qty ? '（待发 ' + remaining(x) + '）' : '') + '</span></div>' +
             customHtml(o, x);
         }).join('') +
@@ -278,9 +278,9 @@
           '<input class="input" id="s-eta" type="date" min="' + UI.todayStr() + '"></div>' +
         '<div class="field"><div class="label">本次交付商品<span class="req">*</span></div>' +
           '<div class="ship-lines">' + items.map(function (x) {
-            return '<div class="ship-line"><span class="nm">' + UI.esc(x.name) +
+            return '<div class="ship-line"><span class="nm">' + UI.esc(BIZ.domain.lineDisplayName(x)) +
               '<small>待交付 ' + remaining(x) + ' / 共 ' + x.qty + '</small></span>' +
-              '<input type="number" min="0" max="' + remaining(x) + '" value="' + remaining(x) + '" data-line="' + UI.esc(x.id) + '">' +
+              '<input type="number" min="0" max="' + remaining(x) + '" value="' + remaining(x) + '" data-line="' + UI.esc(BIZ.domain.itemLineKey(x)) + '">' +
               '<span class="u">' + UI.esc(x.unit || '件') + '</span></div>';
           }).join('') + '</div></div>' +
         '<div class="field"><div class="label">发货备注</div>' +

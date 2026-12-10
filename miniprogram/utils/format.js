@@ -5,6 +5,7 @@ const STATUS_MAP = {
   'budget-central': { label: '待运营管理部核定预算', cls: 'warn' },
   'amount-approval': { label: '待金额审批', cls: 'warn' },
   'dept-approval': { label: '待运营管理部确认', cls: 'warn' },
+  'revenue-approval': { label: '待增值服务审批', cls: 'warn' },
   'supplier': { label: '待供应商接单', cls: 'info' },
   'preparing': { label: '备货中', cls: 'info' },
   'delivering': { label: '配送中', cls: 'teal' },
@@ -25,6 +26,7 @@ const FLOW_LABEL = {
   'budget-central': '运营管理部预算核定',
   'amount-approval': '采购金额审批',
   'dept-approval': '运营管理部确认部门采购',
+  'revenue-approval': '运营管理部审批增值服务采购',
   'supplier': '已发送供应商待接单',
   'preparing': '供应商备货中',
   'delivering': '供应商配送中',
@@ -52,7 +54,8 @@ const TIER_LABEL = {
   auto: '500元以内 · 战区一步审核直发',
   region: '500-2000元 · 战区一步终审（含金额）',
   central: '2000元以上 · 战区审核 + 中台金额审批',
-  department: '部门采购 · 运管确认（合同总额上限）'
+  department: '部门采购 · 运管确认（合同总额上限）',
+  revenue: '增值服务 · 运营部审批（不占预算）'
 };
 
 function statusLabel(status) {

@@ -7,7 +7,7 @@ const fmt = require('../../utils/format');
 
 const FILTERS = [
   { key: 'all', label: '全部', statuses: null },
-  { key: 'pending', label: '待审批', statuses: ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval'] },
+  { key: 'pending', label: '待审批', statuses: ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval'] },
   { key: 'wait', label: '待接单', statuses: ['supplier'] },
   { key: 'ready', label: '备货中', statuses: ['preparing'] },
   { key: 'ship', label: '配送中', statuses: ['delivering', 'delivered', 'partial'] },

@@ -27,6 +27,9 @@ const scope = require('./scope');
 const admin = require('./admin');
 const uploads = require('./uploads');
 const addresses = require('./addresses');
+const mailer = require('./mailer');
+const suppliers = require('./suppliers');
+const notify = require('./notify');
 
 const ROOT = path.resolve(__dirname, '..');
 const H5 = path.join(ROOT, 'h5');
@@ -75,6 +78,7 @@ DB.exec(`
   ) STRICT;
 `);
 addresses.ensure(DB);
+suppliers.ensureSchema(DB);
 
 const KEEP_DEMO = process.env.AJLY_KEEP_DEMO === '1';
 const initial = Object.assign({}, SEED_STATE, {
@@ -133,6 +137,11 @@ const load = () => {
     .map(function (r) { return JSON.parse(r.body); });
   return s;
 };
+// 通知模块复用同一份订单加载逻辑（避免重复实现分表读取）
+notify.setOrdersLoader(function () {
+  return DB.prepare('SELECT body FROM orders').all().map(function (r) { return JSON.parse(r.body); });
+});
+
 const save = (s) => {
   const copy = Object.assign({}, s);
   delete copy.orders; delete copy.recons; delete copy.serverAudit;
@@ -316,6 +325,7 @@ function replay(body, actor) {
   const audits = [];
   const snapshot = state;
   const beforeOrders = new Map(state.orders.map(function (o) { return [o.id, JSON.stringify(o)]; }));
+  const beforeStatus = new Map(state.orders.map(function (o) { return [o.id, o.status]; }));
   try {
     body.calls.forEach(function (call) {
       const name = String((call && call.name) || '');
@@ -366,6 +376,23 @@ function replay(body, actor) {
   state.revision = (state.revision || 0) + 1;
   state.updatedAt = new Date().toISOString();
   save(state);
+
+  // 订单进入待接单/备货：异步发供应商通知（不阻塞响应，失败只记日志）
+  // 与 domain.js 共用同一份审批态清单，新增状态时不会漏掉供应商通知触发
+  const APPROVAL_STATES = domain.APPROVAL_STATUS;
+  const justReady = state.orders.filter(function (o) {
+    const prev = beforeStatus.get(o.id);
+    return prev !== undefined && APPROVAL_STATES.indexOf(prev) >= 0 &&
+      (o.status === 'supplier' || o.status === 'preparing');
+  }).map(function (o) { return o.id; });
+  if (justReady.length) {
+    setImmediate(function () {
+      justReady.forEach(function (id) {
+        notify.notifySupplierOrder(DB, DATA, id, 'supplier', false).catch(function () { /* 通知失败不影响订单 */ });
+      });
+    });
+  }
+
   return { state: scope.visibleState(state, actor) };
 }
 
@@ -628,6 +655,87 @@ async function handler(req, res) {
       const result = addresses.importShared(DB, actor, body.rows);
       addressAudit('address.import', { total: result.total, imported: result.imported, skipped: result.skipped });
       return send(res, 200, result);
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  /* ---- 供应商通知：邮箱台账 / 邮件配置 / 发信记录（仅 central）---- */
+  if (pathname === '/api/suppliers' && req.method === 'GET') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可查看供应商通知设置' });
+    return send(res, 200, { suppliers: suppliers.list(DB), logs: suppliers.logs(DB, 50) });
+  }
+  if (pathname === '/api/suppliers' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const rec = suppliers.put(DB, actor, body);
+      addressAudit('supplier.email.put', { supplier: rec.supplier, by: actor.id });
+      return send(res, 200, { supplier: rec });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/suppliers/delete' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const r = suppliers.remove(DB, actor, String(body.supplier || ''));
+      addressAudit('supplier.email.remove', { supplier: body.supplier, by: actor.id });
+      return send(res, 200, r);
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/mail/config' && req.method === 'GET') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可查看邮件配置' });
+    const c = mailer.loadConfig(DATA);
+    // 不下发授权码，只回显是否已配置；user/from 部分打码
+    return send(res, 200, {
+      host: c.host, port: c.port, secure: c.secure,
+      user: c.user ? c.user.replace(/^(.{2}).*(@.*)$/, '$1***$2') : '',
+      fromName: c.fromName, configured: c.configured
+    });
+  }
+  if (pathname === '/api/mail/config' && req.method === 'POST') {
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const saved = mailer.saveConfig(DATA, body);
+      addressAudit('mail.config.save', { by: actor.id, user: saved.user });
+      return send(res, 200, {
+        ok: true, configured: saved.configured,
+        user: saved.user.replace(/^(.{2}).*(@.*)$/, '$1***$2')
+      });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/mail/verify' && req.method === 'POST') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可测试邮件' });
+    try {
+      const r = await mailer.verify(DATA);
+      return send(res, 200, r);
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/mail/send-test' && req.method === 'POST') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可测试邮件' });
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      if (!suppliers.validEmail(body.to)) throw new Error('测试收件邮箱格式不正确');
+      const r = await mailer.send(DATA, {
+        to: [String(body.to).trim()], subject: '采购系统测试邮件',
+        text: '这是一封来自安居乐寓物资采购系统的测试邮件。收到即表示邮件通知配置成功。'
+      });
+      addressAudit('mail.send-test', { by: actor.id, to: body.to });
+      return send(res, 200, r);
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/mail/resend' && req.method === 'POST') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可重发通知' });
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    try {
+      const r = await notify.notifySupplierOrder(DB, DATA, String(body.orderId || ''), String(body.event || 'supplier'), true);
+      return send(res, 200, r);
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
 

@@ -150,7 +150,7 @@
           '<span class="tiny muted">' + (order.items || []).length + ' 种</span></div>' +
         (order.items || []).map(function (x) {
           const bk = UI.budgetKeyOf(x);
-          return '<div class="item-line"><span class="nm">' + UI.esc(x.name) +
+          return '<div class="item-line"><span class="nm">' + UI.esc(BIZ.domain.lineDisplayName(x)) +
             ' <span class="item-tag tone-' + bk + '">' + UI.esc(BIZ.budget.SHORT[bk] || '') + '</span>' +
             itemTags(x) +
             '<small>' + UI.esc(x.spec || '') + ' · ' + UI.esc(x.supplier || '') + '</small></span>' +

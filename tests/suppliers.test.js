@@ -1,0 +1,86 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { DatabaseSync } = require('node:sqlite');
+const suppliers = require('../server/suppliers');
+const notify = require('../server/notify');
+
+function newDB() {
+  const db = new DatabaseSync(':memory:');
+  suppliers.ensureSchema(db);
+  return db;
+}
+const central = { id: 'LiuPeng', role: 'central' };
+const store = { id: 'S1', role: 'store' };
+
+test('1. 邮箱格式与多地址解析', () => {
+  assert.equal(suppliers.validEmail('a@b.com'), true);
+  assert.equal(suppliers.validEmail('a@b'), false);
+  assert.equal(suppliers.validEmail(''), false);
+  assert.deepEqual(suppliers.parseEmails('a@b.com; c@d.com，e@f.com'), ['a@b.com', 'c@d.com', 'e@f.com']);
+});
+
+test('2. 仅中台可维护邮箱台账', () => {
+  const db = newDB();
+  assert.throws(() => suppliers.put(db, store, { supplier: 'S', email: 'a@b.com' }), /仅中台/);
+  assert.throws(() => suppliers.remove(db, store, 'S'), /仅中台/);
+});
+
+test('3. 邮箱增删改查与启停', () => {
+  const db = newDB();
+  const rec = suppliers.put(db, central, { supplier: '广告印刷供应商', email: 'print@sup.com', cc: 'cc@sup.com', contact: '张经理' });
+  assert.equal(rec.email, 'print@sup.com');
+  assert.equal(rec.enabled, true);
+  assert.equal(suppliers.get(db, '广告印刷供应商').contact, '张经理');
+  suppliers.put(db, central, { supplier: '广告印刷供应商', email: 'new@sup.com', enabled: false });
+  const off = suppliers.get(db, '广告印刷供应商');
+  assert.equal(off.email, 'new@sup.com');
+  assert.equal(off.enabled, false);
+  assert.equal(suppliers.recipientFor(db, '广告印刷供应商'), null, '停用后不返回收件人');
+  suppliers.remove(db, central, '广告印刷供应商');
+  assert.equal(suppliers.get(db, '广告印刷供应商'), null);
+  db.close();
+});
+
+test('4. 非法邮箱被拒绝', () => {
+  const db = newDB();
+  assert.throws(() => suppliers.put(db, central, { supplier: 'S', email: 'bad-email' }), /邮箱格式/);
+  assert.throws(() => suppliers.put(db, central, { supplier: 'S', email: 'a@b.com', cc: 'not-an-email' }), /抄送邮箱/);
+  db.close();
+});
+
+test('5. 发信去重与记录', () => {
+  const db = newDB();
+  assert.equal(suppliers.alreadySent(db, 'PO-1', 'supplier'), false);
+  suppliers.logSend(db, { orderId: 'PO-1', event: 'supplier', supplier: 'S', to: ['a@b.com'], subject: 'x', status: 'ok' });
+  assert.equal(suppliers.alreadySent(db, 'PO-1', 'supplier'), true);
+  assert.equal(suppliers.alreadySent(db, 'PO-2', 'supplier'), false);
+  const failed = db.prepare("SELECT id FROM mail_log WHERE status='error'").all();
+  assert.equal(failed.length, 0);
+  suppliers.logSend(db, { orderId: 'PO-2', event: 'supplier', supplier: 'S', to: [], status: 'error', error: 'boom' });
+  assert.equal(suppliers.alreadySent(db, 'PO-2', 'supplier'), false, '失败的不算已发送');
+  assert.equal(suppliers.logs(db, 10).length, 2);
+  db.close();
+});
+
+test('6. 通知内容：供应商拆分明细与文案', () => {
+  const order = {
+    id: 'PO-100', store: '安居瑞龙苑店', receiver: '李四', phone: '13800138000',
+    address: 'xx路1号', due: '2026-12-20', purpose: '门店日常运营', total: 320, note: '加急',
+    items: [
+      { id: 'AD-006', name: '宣传海报', supplier: '广告印刷供应商', spec: 'A3', unit: '张', qty: 10, price: 20 },
+      { id: 'OP-001', name: '充电宝', supplier: '运营物资供应商（演示）', spec: '20000毫安', unit: '个', qty: 1, price: 120 }
+    ],
+    customs: { 'AD-006': { size: 'A3', craft: '覆膜', uploads: [] } }
+  };
+  assert.deepEqual(notify.suppliersOf(order), ['广告印刷供应商', '运营物资供应商（演示）']);
+  const lines = notify.linesOf(order, '广告印刷供应商');
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].custom.includes('尺寸 A3'), true);
+  const body = notify.buildBody(order, '广告印刷供应商', lines, 1, '张经理');
+  assert.match(body, /张经理，您好/);
+  assert.match(body, /PO-100/);
+  assert.match(body, /宣传海报/);
+  assert.equal(body.includes('充电宝'), false, '只列本供应商的货品');
+  assert.match(body, /¥320\.00/);
+  assert.match(body, /源文件已随邮件附上/);
+});

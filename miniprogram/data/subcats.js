@@ -5,7 +5,8 @@ const CAT_KEY = {
   '社群活动物资': 'act',
   '客诉维护物资': 'cust',
   '印刷品物料': 'print',
-  '社区活动服务': 'svc'
+  '社区活动服务': 'svc',
+  '增值服务': 'rev'
 };
 
 // 每个大类的分组定义（顺序即左侧栏展示顺序，最后一组或空关键词组为兜底组）
@@ -48,7 +49,16 @@ const GROUPS = [
     keywords: ['易拉宝', '展架', '人字板', '条幅', '横幅', '吊旗', '侧旗', '刀旗', '桁架', '工卡', '挂绳', '锦旗', '抽奖', '奖牌', '奖杯', '帐篷', '桌布'] },
   { cat: '印刷品物料', key: 'film', label: '喷绘贴膜', short: '喷绘贴膜',
     keywords: ['喷绘', '刀刮布', '网格布', '背胶', '车贴', '单透', '透明贴', '玻璃贴', '地贴', '软膜', '广告贴', '反光贴', '地毯'] },
-  { cat: '印刷品物料', key: 'service', label: '安装服务', short: '安装服务', keywords: [] }
+  { cat: '印刷品物料', key: 'service', label: '安装服务', short: '安装服务', keywords: [] },
+
+  // 增值服务（安居乐寓2026-2027年公寓服务运营物资采购项目合同 · 门店采购后自行售卖创收）
+  // 分组直接取商品 serviceGroup，label 与合同清单里的套装名保持一致
+  { cat: '增值服务', key: 'bedsheet', label: '床笠', short: '床笠', keywords: [] },
+  { cat: '增值服务', key: 'daily', label: '生活用品组合', short: '生活用品', keywords: [] },
+  { cat: '增值服务', key: 'sleep-summer', label: '舒适睡眠双人套装（夏季）', short: '睡眠·夏季', keywords: [] },
+  { cat: '增值服务', key: 'sleep-autumn', label: '舒适睡眠双人套装（秋季）', short: '睡眠·秋季', keywords: [] },
+  { cat: '增值服务', key: 'sleep-winter', label: '舒适睡眠双人套装（冬季）', short: '睡眠·冬季', keywords: [] },
+  { cat: '增值服务', key: 'dream', label: '深梦扬帆套装', short: '深梦扬帆', keywords: [] }
 ];
 
 // 精确名单优先（关键词容易误判的商品在这里钉死）
@@ -69,6 +79,11 @@ function groupOf(cat, product) {
   if (cat === '社区活动服务') {
     const serviceKey = product.serviceGroup === 'DIY体验活动' ? 'diy' : (product.serviceGroup === '活动配套服务' ? 'addon' : 'community');
     return GROUPS.filter(function (g) { return g.cat === cat && g.key === serviceKey; })[0];
+  }
+  if (cat === '增值服务') {
+    // 增值服务按合同清单的套装名精确归组，未登记的归入第一组兜底
+    const own = GROUPS.filter(function (g) { return g.cat === cat; });
+    return own.filter(function (g) { return g.label === product.serviceGroup; })[0] || own[0];
   }
   const own = GROUPS.filter(function (g) { return g.cat === cat; });
   if (!own.length) return null;

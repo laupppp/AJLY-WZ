@@ -22,7 +22,20 @@
       return;
     }
 
-    const isActivityService = items.every(function (x) { return catMap[x.id] && catMap[x.id].category === '社区活动服务'; });
+    // 提交用行：带选项（颜色 / 花色 / 尺码）的商品在这里选择，
+    // 同一商品可以拆成多行，每行一种颜色，各自填数量。
+    let lineSeq = 1;
+    const lines = items.map(function (x) {
+      return { key: 'L' + (lineSeq++), id: x.id, qty: x.qty, options: {} };
+    });
+    const productOf = function (id) { return catMap[id] || BIZ.domain.CATALOG_BY_ID[id]; };
+    const optionGroupsOf = function (id) { return domain.optionGroupsOf(productOf(id)); };
+    const lineAmount = function (ln) {
+      const p = productOf(ln.id);
+      return p ? p.price * ln.qty : 0;
+    };
+
+    const isActivityService = lines.every(function (x) { return productOf(x.id) && productOf(x.id).category === '社区活动服务'; });
     const zoneStores = Object.keys(BIZ.catalog.STORE_ZONES || {});
     const deptStores = zoneStores.length ? zoneStores : (me.stores || []);
 
@@ -172,12 +185,17 @@
       if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
     });
     const hasMultiContracts = !isDept && distinctSuppliers.length > 1;
+    // 增值服务：门店采购后自行售卖创收，不占预算，审批只过中台指定人
+    const isRevenue = !isDept && items.length > 0 && items.every(function (x) {
+      const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
+      return !!(p && (p.businessType === 'revenue' || p.category === '增值服务'));
+    });
     // 信息分层：门店只看本店预算，机动池/审批阈值/合同口径只给中台看
     const showInternal = !isDept && me.role === 'central';
 
     function quoteOf() {
       if (isDept) {
-        const dq = domain.computeDepartmentQuote(state, items);
+        const dq = domain.computeDepartmentQuote(state, lines);
         return {
           total: dq.total,
           overBudget: dq.overCap,
@@ -191,10 +209,63 @@
         };
       }
       try {
-        return domain.computeQuote(state, { store: destStore, items: items });
+        return domain.computeQuote(state, { store: destStore, items: lines });
       } catch (e) {
         return { error: e.message };
       }
+    }
+
+    // 行级操作：选颜色/尺码、增减数量、拆行、移除
+    function bindLineTools(host) {
+      const lineOf = function (key) { return lines.filter(function (x) { return x.key === key; })[0]; };
+      host.querySelectorAll('[data-optkey]').forEach(function (el) {
+        el.onchange = function () {
+          const ln = lineOf(el.dataset.optkey);
+          if (!ln) return;
+          ln.options[el.dataset.okey] = el.value;
+          renderQuote();
+        };
+      });
+      host.querySelectorAll('[data-lplus]').forEach(function (b) {
+        b.onclick = function () {
+          const ln = lineOf(b.dataset.lplus);
+          if (!ln) return;
+          if (ln.qty >= 9999) { UI.toast('单行最多 9999 件', 'error'); return; }
+          ln.qty += 1;
+          renderQuote();
+        };
+      });
+      host.querySelectorAll('[data-lminus]').forEach(function (b) {
+        b.onclick = function () {
+          const ln = lineOf(b.dataset.lminus);
+          if (!ln) return;
+          if (ln.qty <= 1) { UI.toast('数量不能小于 1，需要去掉请点「移除」', 'error'); return; }
+          ln.qty -= 1;
+          renderQuote();
+        };
+      });
+      host.querySelectorAll('[data-lsplit]').forEach(function (b) {
+        b.onclick = function () {
+          const ln = lineOf(b.dataset.lsplit);
+          if (!ln) return;
+          if (lines.length >= 160) { UI.toast('一张订单最多 160 行', 'error'); return; }
+          lines.push({ key: 'L' + (lineSeq++), id: ln.id, qty: 1, options: {} });
+          renderQuote();
+        };
+      });
+      host.querySelectorAll('[data-ldel]').forEach(function (b) {
+        b.onclick = function () {
+          const idx = lines.findIndex(function (x) { return x.key === b.dataset.ldel; });
+          if (idx < 0) return;
+          lines.splice(idx, 1);
+          if (!lines.length) {
+            UI.toast('清单已空，请回采购下单重新选择', 'good');
+            App.go('/catalog');
+            return;
+          }
+          renderQuote();
+        };
+      });
     }
 
     function renderQuote() {
@@ -202,9 +273,43 @@
       const host = root.querySelector('#quote');
       const submitBtn = root.querySelector('#btn-submit');
       const overWrap = root.querySelector('#over-reason-wrap');
+      const lineHtml = lines.map(function (ln) {
+        const p = productOf(ln.id);
+        const groups = optionGroupsOf(ln.id);
+        const optHtml = groups.map(function (g) {
+          const cur = ln.options[g.key] || '';
+          const ctrl = g.values.length
+            ? '<select class="select" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" style="height:34px;min-height:34px;font-size:13px;padding:0 26px 0 10px;width:auto;min-width:130px">' +
+                '<option value="">请选择' + UI.esc(g.label) + '</option>' +
+                g.values.map(function (v) {
+                  return '<option value="' + UI.esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + UI.esc(v) + '</option>';
+                }).join('') + '</select>'
+            : '<input class="input" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" value="' + UI.esc(cur) + '" placeholder="填写' + UI.esc(g.label) + '" style="height:34px;font-size:13px;max-width:190px">';
+          return '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;width:100%">' +
+            '<span class="tiny muted" style="min-width:36px">' + UI.esc(g.label) + (g.required ? ' *' : '') + '</span>' + ctrl +
+            (g.hint ? '<span class="tiny muted">' + UI.esc(g.hint) + '</span>' : '') + '</div>';
+        }).join('');
+        return '<div class="item-line" data-lkey="' + UI.esc(ln.key) + '" style="flex-wrap:wrap">' +
+          '<span class="nm">' + UI.esc(p.name) + '<small>' + UI.esc(p.spec || '') + '</small></span>' +
+          '<span class="qty">×' + ln.qty + '</span>' +
+          '<span class="amt">¥' + UI.money(lineAmount(ln)) + '</span>' +
+          optHtml +
+          '<div style="width:100%;display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">' +
+            '<button type="button" class="btn ghost xs" data-lminus="' + UI.esc(ln.key) + '">－</button>' +
+            '<button type="button" class="btn ghost xs" data-lplus="' + UI.esc(ln.key) + '">＋</button>' +
+            (groups.length ? '<button type="button" class="btn ghost xs" data-lsplit="' + UI.esc(ln.key) + '">再加一种' + UI.esc(groups[0].label) + '</button>' : '') +
+            (lines.length > 1 ? '<button type="button" class="btn ghost xs" data-ldel="' + UI.esc(ln.key) + '">移除</button>' : '') +
+          '</div>' +
+        '</div>';
+      }).join('');
       if (!q || q.error) {
-        host.innerHTML = '<div class="small" style="color:var(--bad)">' + UI.esc(q ? q.error : '试算失败') + '</div>';
-        if (submitBtn) submitBtn.disabled = true;
+        host.innerHTML =
+          '<div class="between" style="margin-bottom:4px"><span class="section-title">商品明细</span>' +
+            '<span class="tiny muted">' + lines.length + ' 行 / ' + lines.reduce(function (s, x) { return s + x.qty; }, 0) + ' 件</span></div>' +
+          lineHtml +
+          '<div class="alert mt8">' + UI.icon('alert', 'sm') + '<span>' + UI.esc(q ? q.error : '试算失败') + '</span></div>';
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '请先补全商品选项'; }
+        bindLineTools(host);
         return;
       }
       if (submitBtn) {
@@ -214,14 +319,6 @@
       if (overWrap) {
         overWrap.style.display = (!isDept && q.overBudget && !q.hardOver) ? 'block' : 'none';
       }
-
-      const lines = items.map(function (x) {
-        const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
-        return '<div class="item-line"><span class="nm">' + UI.esc(p.name) +
-          '<small>' + UI.esc(p.spec || '') + '</small></span>' +
-          '<span class="qty">×' + x.qty + '</span>' +
-          '<span class="amt">¥' + UI.money(p.price * x.qty) + '</span></div>';
-      }).join('');
 
       const catRows = (!isDept && q.budgetItems && q.budgetItems.length)
         ? '<div class="cat-split">' + q.budgetItems.map(function (r) {
@@ -234,6 +331,22 @@
                 (r.overBudget ? ' · 超 ¥' + UI.money(r.over) : '') + '</div>' +
             '</div>';
           }).join('') + '</div>'
+        : '';
+
+      const revenueContracts = (isRevenue && !q.error)
+        ? (function () {
+            const sums = domain.contractSummary(state).filter(function (c) { return distinctSuppliers.indexOf(c.supplier) >= 0; });
+            if (!sums.length) return '';
+            return '<div class="cat-split">' + sums.map(function (c) {
+              const pct = c.total > 0 ? Math.min(100, Math.round(c.used / c.total * 100)) : 0;
+              return '<div class="cat-line">' +
+                '<div class="between"><span class="cat-name">' + UI.esc(c.supplier) + ' 合同额度</span>' +
+                  '<span class="cat-amt">剩余 ¥' + UI.money(c.remaining) + '</span></div>' +
+                '<div class="bar" style="height:4px"><i style="width:' + pct + '%"></i></div>' +
+                '<div class="tiny muted mt4">合同总额 ¥' + UI.money(c.total) + ' · 已用 ¥' + UI.money(c.used) + ' · 本单从中扣除</div>' +
+              '</div>';
+            }).join('') + '</div>';
+          })()
         : '';
 
       const contractRows = (isDept && q.contractRows && q.contractRows.length)
@@ -251,13 +364,14 @@
 
       host.innerHTML =
         '<div class="between" style="margin-bottom:4px"><span class="section-title">商品明细</span>' +
-          '<span class="tiny muted">' + items.length + ' 种 / ' + items.reduce(function (s, x) { return s + x.qty; }, 0) + ' 件</span></div>' +
-        lines +
+          '<span class="tiny muted">' + lines.length + ' 行 / ' + lines.reduce(function (s, x) { return s + x.qty; }, 0) + ' 件</span></div>' +
+        lineHtml +
         catRows +
+        revenueContracts +
         contractRows +
         '<div class="divider"></div>' +
         '<div class="kv"><span class="k">订单金额</span><span class="v num money" style="font-size:18px">¥' + UI.money(q.total) + '</span></div>' +
-        (!isDept
+        (!isDept && !isRevenue
           ? '<div class="kv"><span class="k">科目可用额度</span><span class="v num">¥' + UI.money(q.available) + '<span class="tiny muted">（房间数 × 科目系数）</span></span></div>' +
             (showInternal
               ? '<div class="kv"><span class="k">可核定上限</span><span class="v num">¥' + UI.money(q.maxSupport) + '<span class="tiny muted">（门店额度 + 机动池）</span></span></div>'
@@ -287,6 +401,8 @@
           : '');
       const chk = host.querySelector('#chk-split-contract');
       if (chk) chk.onchange = function () { form.splitByContract = !!chk.checked; };
+
+      bindLineTools(host);
     }
 
     const destOptions = isDept
@@ -676,7 +792,7 @@
                   address: f.address,
                   receiver: f.receiver,
                   phone: f.phone,
-                  items: items,
+                  items: lines,
                   customs: customs
                 }]
               });
@@ -689,7 +805,7 @@
               return BIZ.domain.createStoreOrder(st, ses, {
                 store: destStore,
                 details: f,
-                items: items,
+                items: lines,
                 customs: customs,
                 splitByContract: form.splitByContract
               });

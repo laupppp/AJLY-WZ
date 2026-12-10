@@ -16,7 +16,7 @@
 
     // 账号权限维护仅系统管理员（刘鹏）可见；服务端另有强校验，前端仅做入口隐藏
     const isAdmin = me && me.id === 'LiuPeng';
-    const TABS_ALL = ['catalog', 'contracts', 'rules', 'addresses'].concat(isAdmin ? ['accounts'] : []);
+    const TABS_ALL = ['catalog', 'contracts', 'rules', 'addresses', 'notify'].concat(isAdmin ? ['accounts'] : []);
     let tab = TABS_ALL.indexOf(r.query.tab) >= 0 ? r.query.tab : 'catalog';
     let filter = 'all';
     let keyword = '';
@@ -33,6 +33,7 @@
           '<button data-tab="contracts"' + (tab === 'contracts' ? ' class="on"' : '') + '>供应商合同上限</button>' +
           '<button data-tab="rules"' + (tab === 'rules' ? ' class="on"' : '') + '>审批规则配置</button>' +
           '<button data-tab="addresses"' + (tab === 'addresses' ? ' class="on"' : '') + '>收货地址维护</button>' +
+          '<button data-tab="notify"' + (tab === 'notify' ? ' class="on"' : '') + '>供应商通知</button>' +
           (isAdmin ? '<button data-tab="accounts"' + (tab === 'accounts' ? ' class="on"' : '') + '>账号权限维护</button>' : '') +
         '</div>';
 
@@ -40,6 +41,7 @@
       if (tab === 'catalog') bodyHtml = renderCatalog();
       else if (tab === 'contracts') bodyHtml = renderContracts();
       else if (tab === 'addresses') bodyHtml = renderAddresses();
+      else if (tab === 'notify') bodyHtml = renderNotify();
       else if (tab === 'accounts') bodyHtml = renderAccounts();
       else bodyHtml = renderRules();
 
@@ -74,6 +76,105 @@
             if (msgEl) msgEl.textContent = '导入失败：' + e.message;
           }).then(function () { impBtn.disabled = false; });
         };
+      }
+
+      if (tab === 'notify') {
+        function loadNotify() {
+          if (notifyData && mailCfg) return; // 已加载，避免 render 后重复拉取造成循环
+          if (!window.Remote || !Remote.adminRequest) {
+            const m = root.querySelector('#mail-msg'); if (m) m.textContent = '演示模式不支持邮件通知';
+            return;
+          }
+          Promise.all([
+            Remote.adminRequest('/api/suppliers'),
+            Remote.adminRequest('/api/mail/config')
+          ]).then(function (res) {
+            notifyData = res[0];
+            mailCfg = res[1];
+            const curTab = tab;
+            if (curTab === 'notify') { render(); }
+          }).catch(function (e) {
+            const m = root.querySelector('#mail-msg'); if (m) m.textContent = '加载失败：' + e.message;
+          });
+        }
+        loadNotify();
+
+        function msg(id, text) { const el = root.querySelector(id); if (el) el.textContent = text; }
+        function val(id) { const el = root.querySelector(id); return el ? el.value.trim() : ''; }
+
+        const saveMail = root.querySelector('#mail-save');
+        if (saveMail) saveMail.onclick = function () {
+          const body = {
+            host: val('#mail-host'), port: Number(val('#mail-port')) || 465,
+            user: val('#mail-user'), fromName: val('#mail-name')
+          };
+          const pass = val('#mail-pass'); if (pass) body.pass = pass;
+          if (!body.user) { msg('#mail-msg', '请填写发件邮箱'); return; }
+          saveMail.disabled = true; msg('#mail-msg', '保存中...');
+          Remote.adminRequest('/api/mail/config', body).then(function (r) {
+            msg('#mail-msg', r.configured ? '已保存并启用' : '已保存（授权码待填）');
+            mailCfg = Object.assign({}, mailCfg, { host: body.host, port: body.port, user: body.user, fromName: body.fromName, configured: r.configured });
+          }).catch(function (e) { msg('#mail-msg', '保存失败：' + e.message); }).then(function () { saveMail.disabled = false; });
+        };
+
+        const verifyBtn = root.querySelector('#mail-verify');
+        if (verifyBtn) verifyBtn.onclick = function () {
+          verifyBtn.disabled = true; msg('#mail-msg', '连接测试中...');
+          Remote.adminRequest('/api/mail/verify', {}).then(function (r) {
+            msg('#mail-msg', '连接成功：' + r.user);
+          }).catch(function (e) { msg('#mail-msg', '连接失败：' + e.message); }).then(function () { verifyBtn.disabled = false; });
+        };
+
+        const testBtn = root.querySelector('#mail-test-send');
+        if (testBtn) testBtn.onclick = function () {
+          const to = val('#mail-test-to');
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { msg('#mail-msg', '请填写正确的测试收件邮箱'); return; }
+          testBtn.disabled = true; msg('#mail-msg', '发送中...');
+          Remote.adminRequest('/api/mail/send-test', { to: to }).then(function () {
+            msg('#mail-msg', '测试邮件已发送');
+          }).catch(function (e) { msg('#mail-msg', '发送失败：' + e.message); }).then(function () { testBtn.disabled = false; });
+        };
+
+        const supSave = root.querySelector('#sup-save');
+        if (supSave) supSave.onclick = function () {
+          const supplier = val('#sup-select');
+          const email = val('#sup-email');
+          if (!supplier || !email) { msg('#sup-msg', '请选择供应商并填写邮箱'); return; }
+          supSave.disabled = true;
+          Remote.adminRequest('/api/suppliers', {
+            supplier: supplier, email: email, contact: val('#sup-contact'), enabled: true
+          }).then(function () {
+            msg('#sup-msg', '已保存 ' + supplier + ' 的收件邮箱');
+            notifyData = null; render();
+          }).catch(function (e) { msg('#sup-msg', '保存失败：' + e.message); }).then(function () { supSave.disabled = false; });
+        };
+
+        root.querySelectorAll('[data-edit-supplier]').forEach(function (btn) {
+          btn.onclick = function () {
+            const name = btn.getAttribute('data-edit-supplier');
+            const rec = (notifyData.suppliers || []).find(function (s) { return s.supplier === name; });
+            if (!rec) return;
+            const sel = root.querySelector('#sup-select');
+            if (sel) {
+              if (!Array.prototype.some.call(sel.options, function (o) { return o.value === rec.supplier; })) {
+                const opt = document.createElement('option'); opt.value = rec.supplier; opt.textContent = rec.supplier; sel.appendChild(opt);
+              }
+              sel.value = rec.supplier;
+            }
+            const em = root.querySelector('#sup-email'); if (em) em.value = rec.email;
+            const ct = root.querySelector('#sup-contact'); if (ct) ct.value = rec.contact || '';
+            msg('#sup-msg', '已载入 ' + name + '，修改后点保存');
+          };
+        });
+        root.querySelectorAll('[data-del-supplier]').forEach(function (btn) {
+          btn.onclick = function () {
+            const name = btn.getAttribute('data-del-supplier');
+            if (!window.confirm('删除「' + name + '」的收件邮箱？')) return;
+            Remote.adminRequest('/api/suppliers/delete', { supplier: name }).then(function () {
+              notifyData = null; render();
+            }).catch(function (e) { msg('#sup-msg', '删除失败：' + e.message); });
+          };
+        });
       }
 
       if (tab === 'catalog') {
@@ -241,6 +342,49 @@
       const hasSup = sups.indexOf(curSup) >= 0;
       let curScope = existing && existing.purchaseScope === 'central' ? 'central' : 'all';
 
+      // 下单选项维度（颜色 / 花色 / 尺码），从商品当前配置复制一份用于编辑
+      let optGroups = (existing && Array.isArray(existing.optionGroups) ? existing.optionGroups : []).map(function (g) {
+        return {
+          key: g.key || '', label: g.label || '', required: g.required !== false,
+          values: Array.isArray(g.values) ? g.values.slice() : [], hint: g.hint || ''
+        };
+      });
+      function optGroupsHtml() {
+        if (!optGroups.length) {
+          return '<div class="tiny muted" id="m-opt-empty">未配置选项，门店下单时直接填数量</div>';
+        }
+        return optGroups.map(function (g, i) {
+          return '<div class="opt-row" data-opt-i="' + i + '" style="border:1px solid var(--line-2);border-radius:10px;padding:9px;margin-bottom:8px">' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">选项名<span class="req">*</span></div>' +
+                '<input class="input" data-opt-label="' + i + '" maxlength="20" value="' + UI.esc(g.label) + '" placeholder="颜色 / 花色 / 尺码"></div>' +
+              '<div class="field"><div class="label">标识（英文）<span class="req">*</span></div>' +
+                '<input class="input mono" data-opt-key="' + i + '" maxlength="20" value="' + UI.esc(g.key) + '" placeholder="color / pattern / size"></div>' +
+            '</div>' +
+            '<div class="field"><div class="label">可选值（逗号分隔，留空则门店手填）</div>' +
+              '<input class="input" data-opt-values="' + i + '" value="' + UI.esc(g.values.join('，')) + '" placeholder="灰色，米白，雾蓝"></div>' +
+            '<div class="field"><div class="label">提示语（选填）</div>' +
+              '<input class="input" data-opt-hint="' + i + '" maxlength="80" value="' + UI.esc(g.hint) + '" placeholder="合同约定 2-3 种颜色可选"></div>' +
+            '<button type="button" class="btn ghost xs" data-opt-del="' + i + '">删除这个选项</button>' +
+          '</div>';
+        }).join('');
+      }
+      function readOptGroups(bodyEl) {
+        const out = [];
+        bodyEl.querySelectorAll('[data-opt-i]').forEach(function (row) {
+          const i = row.dataset.optI;
+          const label = (row.querySelector('[data-opt-label="' + i + '"]').value || '').trim();
+          const key = (row.querySelector('[data-opt-key="' + i + '"]').value || '').trim();
+          const raw = (row.querySelector('[data-opt-values="' + i + '"]').value || '').trim();
+          const values = raw ? raw.split(/[,，、;；\s]+/).map(function (v) { return v.trim(); }).filter(Boolean) : [];
+          out.push({
+            key: key, label: label, required: true, values: values,
+            hint: (row.querySelector('[data-opt-hint="' + i + '"]').value || '').trim()
+          });
+        });
+        return out;
+      }
+
       const body =
         '<div class="field-row">' +
           '<div class="field"><div class="label">物资编号' + (isEdit ? '' : '（选填）') + '</div>' +
@@ -293,6 +437,11 @@
         '</div>' +
         '<div class="field"><div class="label">备注说明</div>' +
           '<input class="input" id="m-note" maxlength="200" value="' + UI.esc(existing ? (existing.note || '') : '') + '" placeholder="适用场景、最小起订或安装说明"></div>' +
+        '<div class="field"><div class="label">下单选项（颜色 / 花色 / 尺码）</div>' +
+          '<div class="tiny muted" style="margin-bottom:6px">配置后门店结算时必须选择；同一商品可选多种，结算时拆成多行。可选值留空表示色卡未维护，门店下单时手填。</div>' +
+          '<div id="m-opts">' + optGroupsHtml() + '</div>' +
+          '<button type="button" class="btn ghost xs mt8" id="m-opt-add">＋ 添加一个选项维度</button>' +
+        '</div>' +
         '<label class="check"><input type="checkbox" id="m-enabled"' + (!existing || existing.enabled !== false ? ' checked' : '') + '><span>立即上架（允许对应权限角色下单）</span></label>';
 
       UI.sheet({
@@ -304,6 +453,11 @@
           { label: isEdit ? '保存修改' : '确认新增', cls: 'primary', onClick: function (_close, bodyEl) {
               const supSel = bodyEl.querySelector('#m-sup').value;
               const supplier = supSel === '__custom__' ? bodyEl.querySelector('#m-sup-custom').value.trim() : supSel;
+              const groups = readOptGroups(bodyEl);
+              if (groups.some(function (g) { return !g.label || !g.key; })) {
+                UI.toast('选项名和标识都要填写，不需要就删掉该选项', 'error', 2800);
+                return false;
+              }
               try {
                 App.mutate(function (st, ses) {
                   return domain.saveCatalogItem(st, ses, {
@@ -318,7 +472,8 @@
                     spec: bodyEl.querySelector('#m-spec').value.trim(),
                     supplier: supplier,
                     note: bodyEl.querySelector('#m-note').value.trim(),
-                    enabled: bodyEl.querySelector('#m-enabled').checked
+                    enabled: bodyEl.querySelector('#m-enabled').checked,
+                    optionGroups: groups
                   });
                 });
                 UI.toast(isEdit ? '物资信息已更新' : '已新增物资', 'good');
@@ -331,6 +486,29 @@
         ],
         mount: function (bodyEl) {
           const scopeWrap = bodyEl.querySelector('#m-scope-cards');
+          // 下单选项：增删维度、输入同步
+          const optWrap = bodyEl.querySelector('#m-opts');
+          const optAdd = bodyEl.querySelector('#m-opt-add');
+          const syncOpts = function () { optGroups = readOptGroups(bodyEl); };
+          const redrawOpts = function () { if (optWrap) optWrap.innerHTML = optGroupsHtml(); };
+          if (optAdd) {
+            optAdd.onclick = function () {
+              syncOpts();
+              if (optGroups.length >= 4) { UI.toast('最多 4 个选项维度', 'error'); return; }
+              optGroups.push({ key: '', label: '', required: true, values: [], hint: '' });
+              redrawOpts();
+            };
+          }
+          if (optWrap) {
+            optWrap.addEventListener('click', function (ev) {
+              const del = ev.target.closest('[data-opt-del]');
+              if (!del) return;
+              syncOpts();
+              optGroups.splice(Number(del.dataset.optDel), 1);
+              redrawOpts();
+            });
+            optWrap.addEventListener('change', syncOpts);
+          }
           if (scopeWrap) {
             scopeWrap.addEventListener('click', function (ev) {
               const cardEl = ev.target.closest('[data-scope]');
@@ -592,6 +770,85 @@
       }
       if (cur || row.length) { row.push(cur); rows.push(row); }
       return rows.filter(function (r) { return r.some(function (c) { return String(c).trim(); }); });
+    }
+
+    // 供应商下单邮件通知：邮箱台账 + 邮件配置 + 发信记录
+    let notifyData = null;
+    let mailCfg = null;
+    function renderNotify() {
+      const suppliers = (notifyData && notifyData.suppliers) || [];
+      const logs = (notifyData && notifyData.logs) || [];
+      const rows = suppliers.length ? suppliers.map(function (s) {
+        return '<tr>' +
+          '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + UI.esc(s.supplier) + '</td>' +
+          '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + UI.esc(s.email || '—') + '</td>' +
+          '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + UI.esc(s.contact || '—') + '</td>' +
+          '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + (s.enabled ? '<span class="pill good">启用</span>' : '<span class="pill">停用</span>') + '</td>' +
+          '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2);white-space:nowrap">' +
+            '<button class="btn ghost sm" data-edit-supplier="' + UI.esc(s.supplier) + '">编辑</button> ' +
+            '<button class="btn ghost sm" data-del-supplier="' + UI.esc(s.supplier) + '">删除</button>' +
+          '</td></tr>';
+      }).join('') : '<tr><td colspan="5" class="tiny muted" style="padding:14px;text-align:center">还没有配置供应商邮箱，点下方按钮添加</td></tr>';
+
+      const logRows = logs.length ? logs.slice(0, 20).map(function (l) {
+        const tone = l.status === 'ok' ? 'good' : (l.status === 'error' ? 'bad' : '');
+        return '<div style="padding:6px 0;border-bottom:.5px solid var(--line-2);font-size:12px">' +
+          '<span class="pill ' + tone + '">' + UI.esc(l.status) + '</span> ' +
+          UI.esc(l.orderId) + ' · ' + UI.esc(l.supplier) + ' · ' + UI.esc(l.at || '') +
+          (l.error ? '<div class="tiny muted">' + UI.esc(l.error) + '</div>' : '') +
+          '</div>';
+      }).join('') : '<div class="tiny muted">暂无发信记录</div>';
+
+      const configured = mailCfg && mailCfg.configured;
+      const supplierOptions = (function () {
+        const names = [];
+        (BIZ.catalog.CATALOG || []).forEach(function (p) {
+          if (p.supplier && names.indexOf(p.supplier) < 0) names.push(p.supplier);
+        });
+        return names.map(function (n) { return '<option value="' + UI.esc(n) + '">' + UI.esc(n) + '</option>'; }).join('');
+      })();
+
+      return '<div class="card card-pad mb12">' +
+          '<div class="section-title mb8">邮件发送设置</div>' +
+          '<div class="tiny muted" style="line-height:1.7">订单审批通过、转入供应商待接单时，系统自动发邮件通知对应供应商，并附上印刷品画面源文件。' +
+            '供应商收到后线下备货，中台在系统里代登记接单与发货。当前状态：<b>' + (configured ? '已配置' : '未配置') + '</b>' +
+            (configured ? '（发件 ' + UI.esc(mailCfg.user || '') + ' · ' + UI.esc(mailCfg.host || '') + '）' : '') + '</div>' +
+          '<div class="field-row mt8">' +
+            '<div class="field"><div class="label">SMTP 服务器</div><input class="input" id="mail-host" placeholder="smtp.exmail.qq.com" value="' + UI.esc(mailCfg && mailCfg.host || 'smtp.exmail.qq.com') + '"></div>' +
+            '<div class="field"><div class="label">端口</div><input class="input" id="mail-port" type="number" value="' + UI.esc(mailCfg && mailCfg.port || 465) + '"></div>' +
+          '</div>' +
+          '<div class="field-row mt8">' +
+            '<div class="field"><div class="label">发件邮箱</div><input class="input" id="mail-user" placeholder="purchase@公司.com" value="' + UI.esc(mailCfg && mailCfg.user || '') + '"></div>' +
+            '<div class="field"><div class="label">授权码' + (configured ? '（留空表示不修改）' : '') + '</div><input class="input" id="mail-pass" type="password" placeholder="SMTP 授权码"></div>' +
+          '</div>' +
+          '<div class="field mt8"><div class="label">发件人显示名</div><input class="input" id="mail-name" value="' + UI.esc(mailCfg && mailCfg.fromName || '安居乐寓物资采购') + '"></div>' +
+          '<div class="row mt12" style="gap:8px;flex-wrap:wrap">' +
+            '<button class="btn primary" type="button" id="mail-save">保存邮件设置</button>' +
+            '<button class="btn ghost" type="button" id="mail-verify">测试连接</button>' +
+            '<input class="input" id="mail-test-to" placeholder="测试收件邮箱" style="max-width:220px">' +
+            '<button class="btn ghost" type="button" id="mail-test-send">发测试邮件</button>' +
+            '<span class="tiny muted" id="mail-msg"></span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card card-pad mb12">' +
+          '<div class="section-title mb8">供应商收件邮箱</div>' +
+          '<div class="tiny muted">下单通知按供应商抬头分别发送。请填写各供应商的接单邮箱，可填多个（逗号分隔）；不填或停用的供应商不会收到邮件。</div>' +
+          '<table style="width:100%;margin-top:10px;font-size:13px">' +
+            '<thead><tr><th style="text-align:left;padding:6px 8px">供应商</th><th style="text-align:left;padding:6px 8px">收件邮箱</th>' +
+            '<th style="text-align:left;padding:6px 8px">联系人</th><th style="text-align:left;padding:6px 8px">状态</th><th style="padding:6px 8px">操作</th></tr></thead>' +
+            '<tbody>' + rows + '</tbody></table>' +
+          '<div class="row mt12" style="gap:8px;flex-wrap:wrap;align-items:end">' +
+            '<div class="field" style="flex:1;min-width:150px"><div class="label">供应商</div>' +
+              '<select class="input" id="sup-select">' + supplierOptions + '</select></div>' +
+            '<div class="field" style="flex:2;min-width:180px"><div class="label">收件邮箱</div><input class="input" id="sup-email" placeholder="多个用逗号分隔"></div>' +
+            '<div class="field" style="flex:1;min-width:110px"><div class="label">联系人</div><input class="input" id="sup-contact" placeholder="选填"></div>' +
+            '<button class="btn primary" type="button" id="sup-save">保存</button>' +
+          '</div>' +
+          '<div class="tiny muted mt8" id="sup-msg"></div>' +
+        '</div>' +
+        '<div class="card card-pad">' +
+          '<div class="section-title mb8">近期发信记录</div>' + logRows +
+        '</div>';
     }
 
     function renderAddresses() {

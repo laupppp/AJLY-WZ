@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>安居乐寓物资采购管理系统 · 系统说明文档</title>
+<style>
+:root{
+  --bg:#f6f7fb; --panel:#fff; --ink:#1b2233; --muted:#68718a; --line:#e6e9f2; --line2:#eef1f7;
+  --brand:#2f6fed; --brand-soft:#eaf1ff; --soc:#1c7ed6; --cs:#0f766e; --mk:#5f3dc4;
+  --good:#0f9d58; --warn:#e8871a; --bad:#d64545; --info:#2f6fed;
+  --radius:14px; --shadow:0 2px 14px rgba(30,45,80,.06);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--brand);text-decoration:none}
+code{font-family:"SFMono-Regular",Consolas,monospace;background:#f0f2f8;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:.9em;color:#33405f;word-break:break-all}
+
+/* layout */
+.layout{display:flex;min-height:100vh}
+.side{width:246px;flex:0 0 246px;position:sticky;top:0;height:100vh;overflow:auto;background:#111a2e;color:#c9d3ea;padding:22px 0}
+.side .logo{padding:0 22px 18px;border-bottom:1px solid rgba(255,255,255,.09);margin-bottom:12px}
+.side .logo b{display:block;color:#fff;font-size:16px;line-height:1.4}
+.side .logo span{font-size:11.5px;color:#8fa0c4;letter-spacing:.5px}
+.side nav a{display:block;padding:7px 22px;font-size:13.2px;color:#aeb9d4;border-left:3px solid transparent;transition:.15s}
+.side nav a:hover{background:rgba(255,255,255,.06);color:#fff}
+.side nav a.on{background:rgba(47,111,237,.18);border-left-color:#5b8dff;color:#fff;font-weight:600}
+.side nav .grp{padding:14px 22px 4px;font-size:11px;color:#6f81a8;letter-spacing:1px}
+.main{flex:1;min-width:0;padding:0 34px 80px;max-width:1100px;margin:0 auto}
+
+/* hero */
+.hero{padding:44px 0 26px}
+.hero .kick{display:inline-block;font-size:12px;letter-spacing:2px;color:var(--brand);background:var(--brand-soft);padding:4px 12px;border-radius:999px;font-weight:700}
+.hero h1{font-size:31px;line-height:1.3;margin:14px 0 8px;letter-spacing:-.5px}
+.hero p{color:var(--muted);margin:0;max-width:760px;font-size:15.5px}
+.status{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.status .s{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 16px;box-shadow:var(--shadow);min-width:132px}
+.status .s b{display:block;font-size:19px;color:var(--ink)}
+.status .s span{font-size:11.5px;color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.dot.g{background:var(--good)} .dot.a{background:var(--warn)} .dot.b{background:var(--bad)}
+
+/* section */
+section{padding:26px 0;border-top:1px solid var(--line)}
+section:first-of-type{border-top:none}
+h2{font-size:21px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+h2 .num{font-size:12px;color:#fff;background:var(--brand);width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+h2 .en{font-size:11px;color:#9aa4bd;font-weight:500;letter-spacing:1px}
+.lead{color:var(--muted);margin:2px 0 18px;font-size:14px}
+h3{font-size:16px;margin:22px 0 10px;padding-left:10px;border-left:3px solid var(--brand)}
+p{margin:8px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);margin:12px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:840px){.g2,.g3,.g4{grid-template-columns:1fr}}
+
+/* table */
+table{width:100%;border-collapse:collapse;font-size:13.6px;margin:12px 0;background:var(--panel);border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+th{background:#f3f5fb;text-align:left;font-weight:700;color:#33405f;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line2);vertical-align:top}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fafbff}
+.small td,.small th{padding:7px 10px;font-size:12.6px}
+
+/* pills */
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.p-blue{background:#eaf1ff;color:#2f6fed} .p-green{background:#e7f7ee;color:#0f9d58}
+.p-orange{background:#fff2e2;color:#d97706} .p-red{background:#fdeaea;color:#d64545}
+.p-purple{background:#f1ebff;color:#5f3dc4} .p-gray{background:#eef1f7;color:#68718a}
+
+/* flow */
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin:14px 0}
+.flow .node{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:12.6px;box-shadow:var(--shadow);min-width:96px;text-align:center}
+.flow .node b{display:block;font-size:13px}
+.flow .node small{color:var(--muted);font-size:10.6px}
+.flow .arw{display:flex;align-items:center;color:#9aa4bd;font-size:15px}
+.chain{background:linear-gradient(180deg,#fff,#fafbff);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.chain .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.chain .row:last-child{border-bottom:none}
+.chain .tag{font-size:11.5px;font-weight:700;color:#fff;background:var(--brand);border-radius:6px;padding:2px 8px;min-width:74px;text-align:center}
+.chain .tag.g{background:var(--good)} .chain .tag.o{background:var(--warn)} .chain .tag.p{background:var(--mk)}
+
+/* callouts */
+.note{border-radius:10px;padding:12px 16px;margin:14px 0;font-size:13.6px;border:1px solid}
+.note b{display:block;margin-bottom:3px}
+.note.tip{background:#eef6ff;border-color:#cfe0ff;color:#1c4f9e}
+.note.warn{background:#fff8ec;border-color:#ffe0b0;color:#8a5a06}
+.note.risk{background:#fdf0f0;border-color:#f6cccc;color:#9b2f2f}
+.note.ok{background:#eefaf2;border-color:#c8ecd7;color:#0b6b3d}
+
+/* misc */
+ul.clean{margin:8px 0;padding-left:20px} ul.clean li{margin:5px 0}
+.file{font-family:Consolas,monospace;font-size:12.4px;background:#f0f2f8;border-radius:5px;padding:1px 6px}
+.kbd{font-size:12px;color:#fff;background:#3b475f;border-radius:5px;padding:2px 8px;font-family:Consolas,monospace}
+.toc-mini{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:14px 0;column-count:2;column-gap:28px;font-size:13px}
+.toc-mini a{display:block;padding:3px 0;break-inside:avoid}
+@media(max-width:700px){.toc-mini{column-count:1}}
+footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;text-align:center}
+.top-btn{position:fixed;right:22px;bottom:22px;width:42px;height:42px;border-radius:50%;background:var(--brand);color:#fff;border:none;font-size:18px;cursor:pointer;box-shadow:0 6px 18px rgba(47,111,237,.35);display:none}
+@media(max-width:920px){.side{display:none}.main{padding:0 18px 60px}.hero h1{font-size:25px}}
+@media print{.side,.top-btn{display:none}.main{max-width:none;padding:0}section{break-inside:avoid}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="side">
+  <div class="logo"><b>安居乐寓 · 采购系统</b><span>SYSTEM HANDBOOK · 2026.12</span></div>
+  <nav id="nav">
+    <div class="grp">概览</div>
+    <a href="#s1">1 · 系统是什么</a>
+    <a href="#s2">2 · 角色与权限</a>
+    <a href="#s3">3 · 业务流程全链路</a>
+    <div class="grp">功能</div>
+    <a href="#s4">4 · 功能模块详解</a>
+    <a href="#s5">5 · 预算与合同额度</a>
+    <a href="#s6">6 · 地址与印刷品特色</a>
+    <div class="grp">技术与运维</div>
+    <a href="#s7">7 · 技术架构</a>
+    <a href="#s8">8 · 接口与数据</a>
+    <a href="#s9">9 · 部署与日常运维</a>
+    <a href="#s10">10 · 企业微信接入</a>
+    <div class="grp">附录</div>
+    <a href="#s11">11 · 常见问题与风险</a>
+    <a href="#s12">12 · 命令速查</a>
+  </nav>
+</aside>
+
+<main class="main">
+  <div class="hero">
+    <span class="kick">内部物资采购 · 全流程线上化</span>
+    <h1>安居乐寓物资采购管理系统<br>系统说明文档</h1>
+    <p>覆盖门店选品下单、内部审批、供应商接单配送、门店拍照验收、结算金额双方确认，到统一对账锁定的完整闭环。本说明书面向业务、管理与运维人员，一份讲清系统"是什么、谁能用、怎么走、怎么搭、怎么养"。</p>
+    <div class="status">
+      <div class="s"><b><span class="dot g"></span>试用中</b><span>Windows 单机共享版</span></div>
+      <div class="s"><b>5 类角色</b><span>店长/战区/中台/部门/供应商</span></div>
+      <div class="s"><b>278 项</b><span>物资目录</span></div>
+      <div class="s"><b>68 项</b><span>自动化测试全通过</span></div>
+      <div class="s"><b><span class="dot a"></span>未正式上线</b><span>企微审批待完善</span></div>
+    </div>
+  </div>
+
+  <div class="toc-mini">
+    <a href="#s1">1 · 系统是什么</a><a href="#s2">2 · 角色与权限</a><a href="#s3">3 · 业务流程全链路</a>
+    <a href="#s4">4 · 功能模块详解</a><a href="#s5">5 · 预算与合同额度</a><a href="#s6">6 · 地址与印刷品特色</a>
+    <a href="#s7">7 · 技术架构</a><a href="#s8">8 · 接口与数据</a><a href="#s9">9 · 部署与日常运维</a>
+    <a href="#s10">10 · 企业微信接入</a><a href="#s11">11 · 常见问题与风险</a><a href="#s12">12 · 命令速查</a>
+  </div>
+
+  <!-- 1 -->
+  <section id="s1">
+    <h2><span class="num">1</span>系统是什么 <span class="en">OVERVIEW</span></h2>
+    <p class="lead">一句话：把过去靠微信、Excel、电话串起来的采购流程，搬到一个谁都能打开、数据只有一份的系统里。</p>
+    <div class="grid g2">
+      <div class="card">
+        <h3 style="margin-top:0">解决什么问题</h3>
+        <ul class="clean">
+          <li><b>流程有痕</b>：谁下的单、谁审的、谁发的货、谁验的收，全程留痕可追溯。</li>
+          <li><b>预算可控</b>：每家店、每个费用科目剩多少钱，下单时实时试算，超了就拦。</li>
+          <li><b>角色清晰</b>：店长、战区、中台、供应商各看各的，看不到不该看的数字。</li>
+          <li><b>结算闭环</b>：金额由门店和供应商双方确认，避免"账对不上"扯皮。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">两种形态，一套规则</h3>
+        <p>系统有 <b>H5 版</b>（浏览器打开，挂企业微信自建应用）和 <b>微信小程序版</b>（同源业务规则）两种使用形态。</p>
+        <p>关键设计：<b>业务规则只有一份</b>——状态机、金额分级、预算、权限都写在一套源码里，打包给 H5 用。所以小程序改了规则，重新构建后 H5 自动跟随，不会出现"两边算法不一样"的问题。</p>
+        <div class="note tip" style="margin-bottom:0"><b>面向谁</b>内部门店/战区/中台/职能部门 + 外部供应商（独立受限账号）。当前以 H5 为主推形态。</div>
+      </div>
+    </div>
+    <div class="note ok"><b>当前进度</b>系统已完成主体功能并投入内部试用：账号与权限体系、地址通讯录、印刷品定制上传、门店信息分层收敛、5 项体验优化均已上线；代码已提交并推送到仓库。企业微信原生审批暂缓，先用系统内审批顶着。</div>
+  </section>
+
+  <!-- 2 -->
+  <section id="s2">
+    <h2><span class="num">2</span>角色与权限 <span class="en">ROLES &amp; PERMISSIONS</span></h2>
+    <p class="lead">系统把人分成 5 类角色，每类角色能做什么、能看到什么，都提前定死，前端隐藏入口、服务端再兜底校验一次。</p>
+    <table>
+      <thead><tr><th style="width:110px">角色</th><th>主要职责</th><th>能看到的数据范围</th><th style="width:120px">标识</th></tr></thead>
+      <tbody>
+        <tr><td><b>门店店长</b></td><td>选货下单、草稿、撤销、收货验收、填写结算金额</td><td>仅自己授权的门店，只看本店预算剩余</td><td><span class="pill p-blue">store</span></td></tr>
+        <tr><td><b>战区负责人</b></td><td>本战区门店单审核（必要性/合规性）、500–2000 元金额审批、看统计</td><td>本战区门店的单</td><td><span class="pill p-orange">region</span></td></tr>
+        <tr><td><b>运营管理部（中台）</b></td><td>中台操作台、预算核定、部门确认、超 2000 元审批、对账、账号维护</td><td>全部，含完整合同/机动池等内部口径</td><td><span class="pill p-purple">central</span></td></tr>
+        <tr><td><b>职能部门</b></td><td>部门采购、验收、填写结算金额</td><td>本部门的采购批次</td><td><span class="pill p-green">department</span></td></tr>
+        <tr><td><b>供应商</b></td><td>接单/拒单、分批发货登记、确认结算金额、对账确认</td><td>仅自己抬头合同相关的单，看不到别家</td><td><span class="pill p-gray">supplier</span></td></tr>
+      </tbody>
+    </table>
+
+    <h3>授权怎么管：台账为主，企微为辅</h3>
+    <div class="grid g2">
+      <div class="card">
+        <p style="margin-top:0"><b>两个来源，分工不同：</b></p>
+        <ul class="clean">
+          <li><span class="file">店长门店台账.xlsx</span>：决定这个人<b>管哪几家店、什么角色、什么状态</b>——<b>授权以它为准</b>。</li>
+          <li><b>企业微信通讯录</b>：只用来核对<b>人还在不在公司、姓名/userid 对不对</b>，做提醒，不决定权限。</li>
+        </ul>
+        <p style="margin-bottom:0">两者冲突时以台账为准，但拿差异去核企微，确认不是信息过期。</p>
+      </div>
+      <div class="card">
+        <p style="margin-top:0"><b>几个关键约定：</b></p>
+        <ul class="clean" style="margin-bottom:0">
+          <li><b>多店店长</b>：额度挂在<b>门店</b>名下，不挂在人身上；换人只改负责范围，额度不动。</li>
+          <li><b>运营官</b>：按"店长角色 + 整战区门店授权"实现，避免大范围改代码里的角色判断。</li>
+          <li><b>代管/产假</b>：临时授权带到期日，到期撤销，不写进本职范围。</li>
+          <li><b>账号维护</b>：界面化的日常维护只开放给刘鹏一人。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note tip"><b>安全边界</b>前端的权限只负责"藏入口"，真正的拦截在服务端：供应商查不到别家订单、门店看不到别店预算、金额审批跳不过级——这些在服务端按角色重放业务规则时再次校验。</div>
+  </section>
+
+  <!-- 3 -->
+  <section id="s3">
+    <h2><span class="num">3</span>业务流程全链路 <span class="en">WORKFLOW</span></h2>
+    <p class="lead">一张订单从生成到锁定，要经过下单 → 审批 → 配送 → 验收 → 结算 → 对账六个阶段。每单最多两步审批，不做无意义的重复点击。</p>
+    <div class="chain">
+      <div class="row"><span class="tag">下单</span><span>门店/部门选货结算 → 提交，进入 <code>order-review</code> 待战区审核</span></div>
+      <div class="row"><span class="tag g">审批</span><span>战区审核合规性；按金额与预算分流：≤500 直发 / 500–2000 战区一步终审 / &gt;2000 中台金额审批 / 超预算中台一步核定</span></div>
+      <div class="row"><span class="tag o">配送</span><span>供应商接单 → 备货 <code>preparing</code> → 发货 <code>delivering</code></span></div>
+      <div class="row"><span class="tag p">验收</span><span>门店逐品填合格数量、拍照留证；全部验收完成 → 待结算，部分验收 → 可短收结案</span></div>
+      <div class="row"><span class="tag">结算</span><span>门店填报结算金额（与实收不符须写原因）→ 供应商确认 → <code>accepted</code> 待对账</span></div>
+      <div class="row"><span class="tag g">对账</span><span>中台统一对账 → 生成对账单并锁定 → <code>done</code>，预算按最终结算金额核销</span></div>
+    </div>
+
+    <h3>审批分流规则（优化后：最多两步）</h3>
+    <table class="small">
+      <thead><tr><th>情形</th><th>审批路径</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>预算内 · ≤500 元</td><td>战区审核 → 供应商</td><td>可开启"小额免审直发"</td></tr>
+        <tr><td>预算内 · 500–2000 元</td><td>战区一步终审（合规+金额合并）→ 供应商</td><td>同一人只点一次</td></tr>
+        <tr><td>预算内 · &gt;2000 元</td><td>战区审核 → 中台金额审批 → 供应商</td><td>两级</td></tr>
+        <tr><td>超预算（可核定上限内）</td><td>战区审核 → 中台一步核定预算兼金额审批 → 供应商</td><td>下单须写 ≥4 字超预算说明</td></tr>
+        <tr><td>超「科目可用 + 机动池」上限</td><td><span class="pill p-red">直接拦截</span></td><td>无法提交，需拆分或转专项采购</td></tr>
+      </tbody>
+    </table>
+    <div class="note warn"><b>防拆单</b>默认开启 3 天窗口：按"同门店 + 同费用科目"的最近累计金额 + 本单金额一起参与定档，防止拆成多笔小单绕过审批。不同科目互不干扰，窗口天数中台可调（1–31 天）。</div>
+    <div class="note tip"><b>门店看到的话术是"人话"</b>门店结算页只显示本店各科目预算剩余、本单金额和审批路径，不再出现机动池金额、审批金额阈值、防拆单累计、框架合同与供应商名单——这些是中台核账口径，中台登录仍看完整明细。业务计算与拦截规则一行未改。</div>
+  </section>
+
+  <!-- 4 -->
+  <section id="s4">
+    <h2><span class="num">4</span>功能模块详解 <span class="en">MODULES</span></h2>
+    <p class="lead">按使用顺序串一遍每个模块能干什么。页面随角色变化，不同人打开同一个系统看到的入口不同。</p>
+    <div class="grid g2">
+      <div class="card"><h3 style="margin-top:0">① 选货下单</h3><p>左侧分类 + 搜索 + 常买清单，278 项物资按三大类归集。选货页顶部实时显示本店各科目预算条：超出直接红字提示"需拆分下单或写超预算说明"，接近 90% 提前提醒。<b>超预算提醒前置</b>，不用等到结算页才发现。</p></div>
+      <div class="card"><h3 style="margin-top:0">② 结算确认</h3><p>填收货人/电话/地址（可从通讯录选）、期望到货、印刷品定制信息，系统试算预算与审批档位。含多供应商合同商品时可勾选"按合同自动拆单"，拆成各自独立的订单分别审批、验货、结算。</p></div>
+      <div class="card"><h3 style="margin-top:0">③ 审批台</h3><p>战区审核、预算核定、金额审批集中处理。支持<b>驳回必填原因</b>、<b>审批时微调数量</b>（自动重算总价与档位）、<b>预算内一键批量通过</b>。卡片直显分科目申购额与余额、超预算说明。</p></div>
+      <div class="card"><h3 style="margin-top:0">④ 供应商工作台</h3><p>待接单 / 异常 / 待发货 / 配送中 / 结算确认 / 已完成分档。接单、登记发货（运单号）、处理验收异常、确认结算。顶部卡片显示<b>自己那份合同的总额、已占用、剩余与使用率</b>，看不到别家合同。</p></div>
+      <div class="card"><h3 style="margin-top:0">⑤ 收货验收</h3><p>门店逐品填合格数量、拍照留证。全部验收完进入结算；部分验收可等待下一批，或走"短收结案"按实收数量核销、释放在途预算。验收异常会自动推进供应商工作台"异常"页签。</p></div>
+      <div class="card"><h3 style="margin-top:0">⑥ 结算与对账</h3><p>结算金额由门店填报、供应商确认；有差异须写原因。多供应商订单须<b>全部供应商确认</b>整单才进入待对账。中台在统计看板生成对账单，支持差异重发/作废、导出 CSV 与打印带签章栏的对账单。</p></div>
+      <div class="card"><h3 style="margin-top:0">⑦ 统计看板</h3><p>预算 / 战区金额 / 部门 / 供应商 / 合同与预算 多维报表，按确认后的实付金额（含折让）核算，保证与对账分毫不差。支持导出 Excel 兼容 CSV。</p></div>
+      <div class="card"><h3 style="margin-top:0">⑧ 中台操作台</h3><p>四个页签：<b>物资目录管理</b>（增删改、上下架、采购范围、导出 JSON）、<b>合同上限</b>（查看/新增/调整）、<b>审批规则配置</b>（阈值、防拆单、免审开关）、<b>账号权限维护</b>（仅刘鹏）。另有<b>收货地址维护</b>页签做批量导入。</p></div>
+    </div>
+    <div class="note tip"><b>订单列表筛选</b>可按状态标签、金额区间（500 以下 / 500–2000 / 2000 以上）、门店快速找单，与搜索框叠加使用，纯前端过滤、不改权限。</div>
+  </section>
+
+  <!-- 5 -->
+  <section id="s5">
+    <h2><span class="num">5</span>预算与合同额度 <span class="en">BUDGET &amp; CONTRACT</span></h2>
+    <p class="lead">两套额度口径：门店按"预算"管，部门/中台自采按"合同总额"管。别混在一起看。</p>
+    <table>
+      <thead><tr><th style="width:150px">采购主体</th><th>约束口径</th><th>规则说明</th></tr></thead>
+      <tbody>
+        <tr><td><b>门店采购</b></td><td>房间数 × 科目系数</td><td>分 <b>社群费 / 客户维护费 / 营销费</b> 三科目独立记账（当前每店 1000 间 × 10 元 = 每科目 ¥10,000，每店 ¥30,000）。一张单可跨科目分别占用；不够时中台从机动池按科目追加或门店间同科目调剂。</td></tr>
+        <tr><td><b>职能部门 / 中台自采</b></td><td>供应商合同总额上限</td><td>不设部门预算。下单时校验"该供应商全部有效订单累计（已结算按结算金额）+ 本单 ≤ 合同总额"，超出即拦截。</td></tr>
+      </tbody>
+    </table>
+    <div class="grid g3">
+      <div class="card"><b style="color:var(--soc)">社群活动物资</b><p style="margin:6px 0 0;font-size:13px;color:var(--muted)">运营物资合同 · 社群费预算<br>色标 #1c7ed6</p></div>
+      <div class="card"><b style="color:var(--cs)">客诉维护物资</b><p style="margin:6px 0 0;font-size:13px;color:var(--muted)">运营物资合同 · 客诉费预算<br>色标 #0f766e</p></div>
+      <div class="card"><b style="color:var(--mk)">印刷品物料</b><p style="margin:6px 0 0;font-size:13px;color:var(--muted)">印刷品物料合同 · 营销费预算<br>色标 #5f3dc4</p></div>
+    </div>
+    <div class="note warn"><b>预算按结算金额核销</b>结算折让后，系统按确认后的最终金额等比例回写到各费用科目，及时释放折让差额对应的预算占用，避免"账已结、额度还占着"。</div>
+  </section>
+
+  <!-- 6 -->
+  <section id="s6">
+    <h2><span class="num">6</span>地址通讯录与印刷品定制 <span class="en">FEATURES</span></h2>
+    <p class="lead">两块最贴近日常使用的增强：收货信息像电商一样可复用，印刷品画面文件能在线上传下载。</p>
+
+    <h3>① 电商式收货地址通讯录</h3>
+    <div class="grid g2">
+      <div class="card">
+        <p style="margin-top:0"><b>结算页能做什么</b></p>
+        <ul class="clean" style="margin-bottom:0">
+          <li>从"常用收货地址"直接选联系人、电话、地址，不用每次手填。</li>
+          <li>新增/编辑/删除自己的地址、设默认地址，下单时勾选"保存到常用通讯录"。</li>
+          <li>地址可挂<b>归属门店</b>：切换收货门店时自动带出这家店的地址；手动改过就不再覆盖。</li>
+          <li>有默认地址时，打开结算页自动回填。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <p style="margin-top:0"><b>数据与权限</b></p>
+        <ul class="clean" style="margin-bottom:0">
+          <li>共享模式下存服务端 SQLite 的 <span class="file">address_book</span> 表，全站一份；演示模式暂存浏览器本地。</li>
+          <li><b>个人地址</b>只有本人可见可维护；<b>共享收货点</b>全员可用，只有中台能建改删。</li>
+          <li>供应商角色看不到也维护不了地址通讯录。</li>
+          <li>中台可在控制台从 Excel 复制整块单元格粘贴导入（最多 500 条，重复自动跳过）。</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>② 印刷品物料画面定制</h3>
+    <div class="card">
+      <p style="margin-top:0">印刷品保持目录固定价不动，只增加"制作参数"：下单时每类印刷品必须填<b>画面尺寸</b>、上传至少 1 个<b>画面预览图</b>和 1 个<b>制作源文件</b>，缺项无法提交。供应商接单卡片可直接在线看预览图、下载源文件。</p>
+      <ul class="clean">
+        <li><b>格式白名单</b>：预览图 JPG/PNG/PDF；源文件 AI/PSD/PDF/TIFF。单个文件上限 200MB。</li>
+        <li><b>存储与鉴权</b>：文件走独立二进制上传接口（绕开普通提交的体积上限），订单只存文件引用；下载时按订单可见性鉴权，无令牌返回 401。</li>
+        <li><b>随单备份</b>：画面文件随日常备份一起走；AI 文件强制以附件方式下载。</li>
+      </ul>
+      <div class="note warn" style="margin-bottom:0"><b>制作提醒</b>AI 文件建议文字转曲、图片嵌入，或附一份 PDF，避免供应商电脑缺字体导致画面跑版。</div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section id="s7">
+    <h2><span class="num">7</span>技术架构 <span class="en">ARCHITECTURE</span></h2>
+    <p class="lead">对业务人员：这段知道"为什么会这样"即可；对运维/接手的人：这段是改代码的地图。</p>
+    <div class="flow">
+      <div class="node"><b>浏览器 / 企微</b><small>H5 页面</small></div><div class="arw">→</div>
+      <div class="node"><b>server/app.js</b><small>同源托管 + API</small></div><div class="arw">→</div>
+      <div class="node"><b>业务规则重放</b><small>按真实身份校验</small></div><div class="arw">→</div>
+      <div class="node"><b>SQLite</b><small>全站一份数据</small></div>
+    </div>
+    <table class="small">
+      <thead><tr><th style="width:190px">组成</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><b>前端形态</b></td><td>纯静态 H5：无框架、无构建、无 npm 依赖；IIFE + 全局对象 + 模板字符串渲染。移动优先（390px），≥900px 自动切桌面布局。</td></tr>
+        <tr><td><b>业务规则源</b></td><td><span class="file">miniprogram/utils/domain.js</span>（状态机/预算/结算）、<span class="file">perm.js</span>（权限）、<span class="file">format.js</span>（文案金额），以及 <span class="file">data/*.js</span>（目录/分类/种子/预算）。</td></tr>
+        <tr><td><b>构建产物</b></td><td><span class="file">h5/js/biz.js</span> 由上述源码打包而来，<b>切勿手改</b>，下次构建会被覆盖。改业务规则 → 改源码 → 跑 <code>npm run h5:build</code> → H5 自动跟随。</td></tr>
+        <tr><td><b>界面代码</b></td><td><span class="file">h5/js/pages/*.js</span> 负责展示与交互；改界面不需要动业务规则，但要跑 <code>npm run h5:standalone</code> 更新单文件版。</td></tr>
+        <tr><td><b>服务端</b></td><td><span class="file">server/app.js</span> 用 Node 内置 <code>node:sqlite</code>，不装数据库软件；同源托管 H5 与 <code>/api/*</code>，无需跨域配置。</td></tr>
+        <tr><td><b>并发控制</b></td><td><code>revision</code> 乐观锁防并发覆盖；写动作失败整体回滚并返回权威 state。默认 4 秒轮询同步，A 下单 B 立刻看得到。</td></tr>
+        <tr><td><b>身份</b></td><td>令牌/session 登录，前端不能自行切角色；服务端用令牌对应的真实身份重放业务动作，权限在服务端兜底。</td></tr>
+      </tbody>
+    </table>
+    <div class="note tip"><b>改哪里、跑什么</b>改业务规则 → 改 <span class="file">miniprogram/utils|data</span> → <code>npm run h5:build</code>；改界面 → 改 <span class="file">h5/js/pages/*.js</span> → <code>npm run h5:standalone</code>；改配置 → 只改 <span class="file">h5/js/config.js</span>。发布前跑 <code>npm test</code> 一键校验产物、语法与单元测试。</div>
+  </section>
+
+  <!-- 8 -->
+  <section id="s8">
+    <h2><span class="num">8</span>接口与数据 <span class="en">API &amp; DATA</span></h2>
+    <p class="lead">代码在仓库里，数据在仓库外——这是刻意的隔离，避免把账号、令牌、备份误传到 GitHub。</p>
+    <h3>主要接口</h3>
+    <table class="small">
+      <thead><tr><th style="width:210px">接口</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>/api/health</code></td><td>健康检查，返回运行状态与版本号</td></tr>
+        <tr><td><code>/api/login</code> · <code>/api/logout</code></td><td>账号密码登录、退出使会话失效</td></tr>
+        <tr><td><code>/api/account</code> · <code>/api/state</code></td><td>当前身份资料、可见数据快照</td></tr>
+        <tr><td><code>/api/action</code></td><td>所有业务动作统一入口（下单/审批/验收/结算/对账等），服务端按角色重放</td></tr>
+        <tr><td><code>/api/admin/accounts</code> · <code>/api/admin/account</code></td><td>账号权限维护（仅刘鹏）</td></tr>
+        <tr><td><code>/api/addresses</code> 系列</td><td>地址通讯录增删改查、默认、批量导入</td></tr>
+        <tr><td><code>/api/upload</code> · <code>/api/file</code></td><td>印刷品画面文件二进制上传 / 鉴权下载</td></tr>
+        <tr><td><code>/api/auth/wecom/callback</code></td><td>企业微信扫码登录回调</td></tr>
+      </tbody>
+    </table>
+    <h3>数据存储位置</h3>
+    <div class="grid g2">
+      <div class="card">
+        <p style="margin-top:0"><b>代码仓库</b> <span class="file">D:\AJLY-WZ</span></p>
+        <p style="margin-bottom:0;font-size:13.5px">前端、服务端源码、测试、文档。Git 管理，已提交推送。</p>
+      </div>
+      <div class="card">
+        <p style="margin-top:0"><b>共享数据目录</b> <span class="file">D:\ajly-shared-data</span></p>
+        <p style="margin-bottom:0;font-size:13.5px">数据库、账号、授权、令牌、上传文件、备份。<b>不在 git 里</b>。</p>
+      </div>
+    </div>
+    <table class="small">
+      <thead><tr><th>文件 / 目录</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><span class="file">shared.sqlite</span></td><td>全部业务数据唯一权威副本。分表存订单、对账、审计、会话、登录尝试、地址簿等</td></tr>
+        <tr><td><span class="file">accounts.json</span> / <span class="file">grants.json</span></td><td>账号与授权台账，决定谁能登录、管哪些门店</td></tr>
+        <tr><td><span class="file">accounts.txt</span></td><td>可分发给门店的账号清单（保密）</td></tr>
+        <tr><td><span class="file">wecom-members.json</span></td><td>企微成员快照，用于扫码绑定与在岗核对</td></tr>
+        <tr><td><span class="file">uploads\</span></td><td>印刷品画面源文件，按上传编号分目录</td></tr>
+        <tr><td><span class="file">shared-backup-*.sqlite</span> / <span class="file">uploads-backup-*</span></td><td>每日在线备份与文件备份（保留最近若干份）</td></tr>
+        <tr><td><span class="file">店长门店台账.xlsx</span> 等</td><td>权限维护台账、企微名单等操作文档</td></tr>
+      </tbody>
+    </table>
+    <div class="note risk"><b>保密提醒</b>账号清单、令牌、企微凭证、Secret 都是敏感信息，只给本人，不要发群；明文密码不落盘。本说明书刻意不含任何密码、令牌或密钥值。</div>
+  </section>
+
+  <!-- 9 -->
+  <section id="s9">
+    <h2><span class="num">9</span>部署与日常运维 <span class="en">OPS</span></h2>
+    <p class="lead">当前跑在一台 Windows 电脑上，7×24 常开，门店通过内网/VPN/穿透访问同一个地址。</p>
+    <div class="grid g2">
+      <div class="card">
+        <h3 style="margin-top:0">运行环境</h3>
+        <ul class="clean" style="margin-bottom:0">
+          <li><b>Node.js</b> 24 LTS 及以上（服务端直接用内置 <code>node:sqlite</code>，22.13 以下会报错）。</li>
+          <li><b>监听</b> <code>0.0.0.0:3012</code>，浏览器访问 <code>http://服务器IP:3012/</code>。</li>
+          <li><b>代码</b> <span class="file">D:\AJLY-WZ</span>；<b>数据</b> <span class="file">D:\ajly-shared-data</span>。</li>
+          <li>更新流程：改完代码推仓库 → 服务器上 <code>git pull</code> → 重启服务。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">计划任务</h3>
+        <ul class="clean" style="margin-bottom:0">
+          <li><b>AJLY 共享采购服务</b>：开机 30 秒后启动，失败自动重启。</li>
+          <li><b>每日备份</b>：每天 02:00 在线备份（校验完整性）。</li>
+          <li>电源选项设为"从不睡眠"，电脑保持登录状态。</li>
+          <li>重启命令见下方"命令速查"。</li>
+        </ul>
+      </div>
+    </div>
+    <h3>远程访问方式</h3>
+    <table class="small">
+      <thead><tr><th style="width:130px">方式</th><th>特点</th></tr></thead>
+      <tbody>
+        <tr><td>公司 VPN</td><td>目前主要方式。IT 需放行服务器地址与端口；个别账号/VPN 分流配置会影响访问。</td></tr>
+        <tr><td>组网工具</td><td>Tailscale / EasyTier 等组加密虚拟内网，不暴露公网、无需域名备案，最稳。</td></tr>
+        <tr><td>内网穿透</td><td>花生壳/Cpolar 等映射成 HTTPS 地址，门店零安装，体验最好；免费档有实名与流量限制。</td></tr>
+      </tbody>
+    </table>
+    <div class="note warn"><b>企业微信工作台主页</b>配置为 <code>https://purchase.szajly.com</code>（注意是 .com）。此前可信域名校验一直没通过，扫码登录改走 IT 中转站方案，不依赖可信域名验证。</div>
+    <h3>日常维护速查</h3>
+    <table class="small">
+      <thead><tr><th style="width:170px">事情</th><th>怎么做</th></tr></thead>
+      <tbody>
+        <tr><td>看服务是否正常</td><td>访问 <code>/api/health</code>，返回 <code>{"ok":true,"revision":N}</code></td></tr>
+        <tr><td>手动备份</td><td><code>npm run shared:backup</code></td></tr>
+        <tr><td>换电脑 / 迁移</td><td>整个 <span class="file">ajly-shared-data</span> 目录拷过去即可</td></tr>
+        <tr><td>改权限后生效</td><td>同步台账 → 重启"AJLY 共享采购服务"计划任务</td></tr>
+        <tr><td>账号增删改</td><td>中台操作台"账号权限维护"页签（刘鹏），或台账 + 同步脚本</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 10 -->
+  <section id="s10">
+    <h2><span class="num">10</span>企业微信接入现状 <span class="en">WECOM</span></h2>
+    <p class="lead">企微接入分三块：扫码登录（已通）、通讯录核对（已通）、原生审批（暂缓）。别把它们混为一谈。</p>
+    <div class="grid g3">
+      <div class="card"><h3 style="margin-top:0"><span class="pill p-green">已通</span> 扫码登录</h3><p style="font-size:13.5px">走 IT 中转站 OAuth：企微内点开 → 换取身份 → 系统按 userid 匹配账号。不依赖可信域名验证。Mac 端曾因到中转服务器网络不通而失败，属网络问题非系统问题。</p></div>
+      <div class="card"><h3 style="margin-top:0"><span class="pill p-green">已通</span> 通讯录核对</h3><p style="font-size:13.5px">按已知 userid 逐个查企微成员，核对在岗状态与姓名。权限判定仍以台账为准，企微只做提醒；部门字段为空时改用逐个成员查询。</p></div>
+      <div class="card"><h3 style="margin-top:0"><span class="pill p-orange">暂缓</span> 原生审批</h3><p style="font-size:13.5px">凭证已配齐、可信 IP 已放行，但模板 ID 接口判为非法、自建应用未授权为"审批可调用接口的应用"。按用户决定先挂起，审批动作仍在系统内走。</p></div>
+    </div>
+    <div class="note tip"><b>供应商账号隔离</b>供应商使用独立的受限企微账号接单，只能进供应商工作台、只看自己合同相关的单；内部员工与供应商账号在可见范围上分开，靠后端下发角色区分。</div>
+    <div class="note warn"><b>后续接审批要做的</b>① 从企微管理后台"应用管理 → 审批 → 模板编辑页"重新取正确的 template_id；② 在"审批 → API → 可调用接口的应用"里加入对应 AgentId，并把提单人纳入可见范围。两项完成后即可把订单接到审批模板并回写状态。凭证存放在仓库外数据目录，不进 git。</div>
+  </section>
+
+  <!-- 11 -->
+  <section id="s11">
+    <h2><span class="num">11</span>常见问题与风险 <span class="en">FAQ &amp; RISKS</span></h2>
+    <div class="grid g2">
+      <div class="card">
+        <h3 style="margin-top:0">常见问题</h3>
+        <p style="font-size:13.6px"><b>Q：一个店长管多家店，这单算哪家？</b><br>A：由店长在"收货门店"下拉自己选，只扣选中门店额度。系统保证选的是他管的店，保证不了与实际送货一致——靠收货验收把关。</p>
+        <p style="font-size:13.6px"><b>Q：换店长了额度要改吗？</b><br>A：不用。额度挂门店名下，换人只改台账负责范围再同步，历史订单照样查得到，新人自动接手待办。</p>
+        <p style="font-size:13.6px"><b>Q：小程序改了，H5 会跟着变吗？</b><br>A：业务规则会（重跑构建即可），界面不会（要手工同步）。</p>
+        <p style="font-size:13.6px"><b>Q：扫码登不上？</b><br>A：先看是不是旧链接/登录态过期（重新发起），再查是不是到中转服务器的网络不通。</p>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">必须说清的风险</h3>
+        <ul class="clean" style="font-size:13.6px;margin-bottom:0">
+          <li><b>这是试点，不是生产系统。</b>电脑断电/休眠/重启系统就断，没有监控、没有异地备份、没有 UPS。</li>
+          <li><b>只有本机备份。</b>硬盘坏了就没了，建议每周把备份拷到 U 盘或网盘。</li>
+          <li><b>真实业务数据走公网要审批。</b>穿透流量经第三方节点，采购金额/供应商/门店信息对外可见，上线前过信息安全。</li>
+          <li><b>演示数据不能直接用。</b>单价是预算指导价、合同额度是虚构值，正式下单前必须换成中标合同价与真实合同。</li>
+          <li><b>账号令牌保密。</b>拿到令牌的人就能以该身份操作，一人一令牌，单独发、不发群。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 -->
+  <section id="s12">
+    <h2><span class="num">12</span>命令速查 <span class="en">CHEATSHEET</span></h2>
+    <p class="lead">在项目根目录 <span class="file">D:\AJLY-WZ</span> 下执行。</p>
+    <table class="small">
+      <thead><tr><th style="width:250px">命令</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>npm test</code></td><td>一键校验产物一致、语法、全部单元测试（68 项）</td></tr>
+        <tr><td><code>npm run h5:build</code></td><td>改了业务规则后重建 <span class="file">biz.js</span></td></tr>
+        <tr><td><code>npm run h5:standalone</code></td><td>改了页面后重建单文件版</td></tr>
+        <tr><td><code>npm run h5:check</code></td><td>检查产物是否过期（发布前卡一道）</td></tr>
+        <tr><td><code>npm run shared:start</code></td><td>启动共享服务</td></tr>
+        <tr><td><code>npm run shared:backup</code></td><td>手动在线备份</td></tr>
+      </tbody>
+    </table>
+    <p style="font-size:13.5px"><b>重启服务（管理员 PowerShell）：</b></p>
+    <p><code class="kbd">Stop-ScheduledTask -TaskName 'AJLY 共享采购服务'; Start-ScheduledTask -TaskName 'AJLY 共享采购服务'</code></p>
+    <p style="font-size:13.5px"><b>同步权限台账：</b></p>
+    <p><code class="kbd">python server/roster-ledger.py</code> 先看差异，确认后加 <code>--apply</code> 应用，再重启服务。</p>
+    <div class="note ok"><b>文档维护</b>本说明书对应系统当前试用版本。系统迭代后，业务规则见 <span class="file">README.md</span>，交接约定见 <span class="file">HANDOFF_CHATGPT.md</span>，中台操作细则见 <span class="file">docs/OPTIMIZATION_GUIDE.md</span>，部署细节见 <span class="file">docs/SHARED_TRIAL_WINDOWS.md</span>。</div>
+  </section>
+
+  <footer>安居乐寓物资采购管理系统 · 系统说明文档 · 生成于 2026-12-07 · 内部资料，请勿外传</footer>
+</main>
+</div>
+<button class="top-btn" id="topBtn" title="回到顶部">↑</button>
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('#nav a'));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'))}).filter(Boolean);
+  function onScroll(){
+    var y=window.scrollY+140, cur=secs[0];
+    secs.forEach(function(s){ if(s.offsetTop<=y) cur=s; });
+    links.forEach(function(a){ a.classList.toggle('on', a.getAttribute('href')==='#'+(cur&&cur.id)); });
+    document.getElementById('topBtn').style.display = window.scrollY>400?'block':'none';
+  }
+  window.addEventListener('scroll',onScroll,{passive:true}); onScroll();
+  document.getElementById('topBtn').onclick=function(){window.scrollTo({top:0,behavior:'smooth'})};
+})();
+</script>
+</body>
+</html>

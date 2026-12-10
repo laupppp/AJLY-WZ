@@ -44,7 +44,7 @@
         '<div class="tiny muted mb4">全部商品明细（共 ' + (o.items || []).length + ' 项）</div>' +
         (o.items || []).map(function (x) {
           const lineAmt = Math.round(Number(x.price || 0) * Number(x.qty || 0) * 100) / 100;
-          return '<div class="item-line"><span class="nm">' + UI.esc(x.name) +
+          return '<div class="item-line"><span class="nm">' + UI.esc(BIZ.domain.lineDisplayName(x)) +
             '<small>' + UI.esc(x.spec || '规格以合同为准') + ' · ' + UI.esc(x.supplier || '') + '</small></span>' +
             '<span class="qty">¥' + UI.money(x.price) + '×' + x.qty + '</span>' +
             '<span class="amt">¥' + UI.money(lineAmt) + '</span></div>';
@@ -66,19 +66,23 @@
       }).join(' ');
       const itemCount = (o.items || []).length;
       const isOpen = !!expanded[o.id];
+      const isRevenue = domain.isRevenueOrder(o);
+      const tierLabel = isRevenue ? '增值服务 · 创收采购（不占预算）' : (BIZ.fmt.TIER_LABEL[o.tier] || '');
 
       return '<div class="card card-pad" style="margin-bottom:9px" data-order="' + UI.esc(o.id) + '">' +
         '<div class="between"><a class="order-id tbl-link" href="#/order/' + UI.esc(o.id) + '">' + UI.esc(o.id) + ' ›</a>' + UI.statusPill(o.status) + '</div>' +
         '<div class="order-meta">' + UI.esc(o.purchaseType === 'department' ? ('部门采购 · ' + o.department) : o.store) +
           ' · ' + UI.esc(o.manager || '') + ' · ' + UI.esc(BIZ.fmt.shortTime(o.createdAt)) + '</div>' +
-        '<div class="order-items">' + UI.esc((o.items || []).slice(0, 3).map(function (x) { return x.name + '×' + x.qty; }).join('、')) +
+        '<div class="order-items">' + UI.esc((o.items || []).slice(0, 3).map(function (x) { return BIZ.domain.lineDisplayName(x) + '×' + x.qty; }).join('、')) +
           (itemCount > 3 ? ' 等 ' + itemCount + ' 项' : '') + '</div>' +
         '<div class="mt4"><button class="btn-inline" type="button" data-toggle-detail="' + UI.esc(o.id) + '" data-label="查看全部 ' + itemCount + ' 项明细">' +
           (isOpen ? '收起明细 ▴' : ('查看全部 ' + itemCount + ' 项明细 ▾')) + '</button></div>' +
         orderItemsDetailHtml(o) +
         (splitTagsHtml ? '<div class="tag-line mt4">' + splitTagsHtml + '</div>' : '') +
-        (o.overReason ? '<div class="tiny mt4" style="color:var(--warn)">超预算说明：' + UI.esc(o.overReason) + '</div>' : '') +
-        '<div class="between mt8"><span class="pill line">' + UI.esc(BIZ.fmt.TIER_LABEL[o.tier] || '') +
+        (isRevenue
+          ? '<div class="tiny mt4" style="color:var(--ok)">增值服务采购：门店采购后自行售卖创收，不占用门店预算；仅中台指定审批人处理。</div>'
+          : (o.overReason ? '<div class="tiny mt4" style="color:var(--warn)">超预算说明：' + UI.esc(o.overReason) + '</div>' : '')) +
+        '<div class="between mt8"><span class="pill line">' + UI.esc(tierLabel) +
           (o.splitUpgraded ? ' · 累计防拆单' : '') + '</span>' +
           '<span class="order-amt">¥' + UI.money(o.total) + '</span></div>' +
         (g && g.needed > 0
@@ -105,7 +109,7 @@
               '<span class="money">¥' + UI.money(o.total) + '</span></div>' +
             '<div class="tiny muted mt4">收货人：' + UI.esc(o.receiver || '-') + (o.phone ? ' · ' + UI.esc(o.phone) : '') + ' · 地址：' + UI.esc(o.address || '-') + '</div>' +
             (o.items || []).map(function (x) {
-              return '<div class="item-line"><span class="nm">' + UI.esc(x.name) +
+              return '<div class="item-line"><span class="nm">' + UI.esc(BIZ.domain.lineDisplayName(x)) +
                 '<small>' + UI.esc(x.spec || '') + ' · ' + UI.esc(x.supplier || '') + '</small></span>' +
                 '<span class="qty">×' + x.qty + '</span>' +
                 '<span class="amt">¥' + UI.money(Number(x.price || 0) * Number(x.qty || 0)) + '</span></div>';
@@ -210,9 +214,9 @@
       const body = '<div class="note-box mb12">可在审批通过前直接下调或修改各项商品数量（无需整单驳回重下），系统将自动重算订单金额与预算占用。</div>' +
         (order.items || []).map(function (it) {
           return '<div class="between" style="padding:8px 0;border-bottom:1px solid var(--line)">' +
-            '<div><div class="strong">' + UI.esc(it.name) + '</div>' +
+            '<div><div class="strong">' + UI.esc(BIZ.domain.lineDisplayName(it)) + '</div>' +
               '<div class="tiny muted">¥' + UI.money(it.price) + ' / ' + UI.esc(it.unit || '件') + ' · 原申购 ' + it.qty + '</div></div>' +
-            '<input class="input" type="number" min="1" max="9999" data-adj-id="' + UI.esc(it.id) + '" value="' + it.qty + '" style="width:86px;text-align:center">' +
+            '<input class="input" type="number" min="1" max="9999" data-adj-id="' + UI.esc(BIZ.domain.itemLineKey(it)) + '" value="' + it.qty + '" style="width:86px;text-align:center">' +
           '</div>';
         }).join('') +
         '<div class="field mt12"><div class="label">审批意见（选填）</div>' +

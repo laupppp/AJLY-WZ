@@ -50,9 +50,19 @@ const CATEGORY_MAP = {
 };
 const FALLBACK = 'customer';
 
-// 接受商品（含 category / budgetItem / supplier）或订单行，返回科目 key
+// 增值服务是创收项目，不归任何支出预算科目；必须显式识别，避免落到 FALLBACK 客诉预算
+const REVENUE_CATEGORY = '增值服务';
+const NO_BUDGET = '';
+function isRevenue(thing) {
+  if (!thing) return false;
+  if (thing.businessType === 'revenue' || thing.category === REVENUE_CATEGORY) return true;
+  return false;
+}
+
+// 接受商品（含 category / budgetItem / supplier）或订单行，返回科目 key；增值服务返回空
 function itemOf(thing) {
   if (!thing) return FALLBACK;
+  if (isRevenue(thing)) return NO_BUDGET;
   if (thing.budgetItem && NAME[thing.budgetItem]) return thing.budgetItem;
   const cat = thing.category || '';
   if (CATEGORY_MAP[cat]) return CATEGORY_MAP[cat];
@@ -135,8 +145,8 @@ module.exports = {
   ITEMS: ITEMS, KEYS: KEYS,
   NAME: NAME, SHORT: SHORT, DESC: DESC, TONE: TONE,
   COEF_DEFAULT: COEF_DEFAULT, DEFAULT_ROOMS: DEFAULT_ROOMS, DEFAULT_BASE_USED: DEFAULT_BASE_USED,
-  CATEGORY_MAP: CATEGORY_MAP, FALLBACK: FALLBACK,
-  itemOf: itemOf, itemName: itemName,
+  CATEGORY_MAP: CATEGORY_MAP, FALLBACK: FALLBACK, REVENUE_CATEGORY: REVENUE_CATEGORY, NO_BUDGET: NO_BUDGET,
+  isRevenue: isRevenue, itemOf: itemOf, itemName: itemName,
   normalize: normalize,
   roomsOf: roomsOf, coefOf: coefOf, overrideOf: overrideOf, adjustOf: adjustOf,
   budgetBaseOf: budgetBaseOf, budgetOf: budgetOf, basisOf: basisOf,
