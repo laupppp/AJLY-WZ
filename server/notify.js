@@ -154,6 +154,7 @@ async function notifySupplierOrder(DB, DATA, orderId, event, force) {
         attachments: attachments
       });
       suppliers.logSend(DB, { orderId: orderId, event: ev, supplier: supplier, to: recipient.to, subject: subject, status: 'ok' });
+      if (ev === 'supplier') markOrderMailSent(DB, orderId);
       results.push({ supplier: supplier, ok: true, to: recipient.to, attachments: attachments.length });
     } catch (e) {
       suppliers.logSend(DB, { orderId: orderId, event: ev, supplier: supplier, to: recipient.to, subject: subject, status: 'error', error: e.message });
@@ -344,16 +345,22 @@ function buildDigestBody(supplier, orders, attachCount, contact, skippedCount, d
   return text.join('\n');
 }
 
+function markOrderMailSent(DB, orderId) {
+  try {
+    const row = DB.prepare('SELECT body FROM orders WHERE id = ?').get(orderId);
+    if (!row) return;
+    const o = JSON.parse(row.body);
+    o.mailSentAt = o.mailSentAt || new Date().toISOString();
+    DB.prepare('UPDATE orders SET body = ? WHERE id = ?').run(JSON.stringify(o), orderId);
+  } catch (e) { /* ignore in unit tests */ }
+}
+
 async function notifySupplierDailyDigest(DB, DATA, opts) {
   const o = opts || {};
-  const windowHours = Number(o.windowHours) > 0 ? Number(o.windowHours) : 24;
   const force = !!o.force;
-  const cutoff = Date.now() - windowHours * 3600 * 1000;
   const activeStatuses = ['supplier', 'preparing', 'delivering', 'delivered', 'partial'];
   const orders = loadOrders(DB).filter(function (ord) {
     if (activeStatuses.indexOf(ord.status) < 0) return false;
-    const t = Date.parse(ord.stageStartedAt || ord.createdAt || '');
-    if (isFinite(t) && t < cutoff) return false;
     if (!force && suppliers.alreadySent(DB, ord.id, 'supplier')) return false;
     return true;
   });
@@ -410,6 +417,7 @@ async function notifySupplierDailyDigest(DB, DATA, opts) {
       });
       supOrders.forEach(function (ord) {
         suppliers.logSend(DB, { orderId: ord.id, event: 'supplier', supplier: supplier, to: recipient.to, subject: subject, status: 'ok' });
+        markOrderMailSent(DB, ord.id);
       });
       results.push({ supplier: supplier, ok: true, to: recipient.to, count: supOrders.length });
     } catch (e) {

@@ -239,7 +239,7 @@
       '<div class="budget-top"><span class="budget-store">' + UI.esc(b.store) + '</span>' +
       '<span class="budget-num">¥' + UI.money(b.used) + ' / ¥' + UI.money(b.budget) + '</span></div>' +
       '<div class="bar"><i class="' + tone + '" style="width:' + b.usedPct + '%"></i></div>' +
-      '<div class="bar-legend"><span>' + b.rooms + ' 间房</span><span>在途 ¥' + UI.money(b.occupied) + '</span><span>已验收 ¥' + UI.money(b.spent) + '</span>' +
+      '<div class="bar-legend"><span>' + b.rooms + ' 间房</span><span>已下单占用 ¥' + UI.money(b.occupied) + '</span>' +
       '<span style="margin-left:auto">占用 ' + b.usedPct + '%</span></div>' +
       (items ? '<div class="budget-items">' + items + '</div>' : '') +
     '</div>';

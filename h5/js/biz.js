@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-10T17:13:24.913Z
+ * 生成时间：2026-12-10T17:40:56.781Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：597f9d8b8acd28fd
+ * 源文件指纹：42bfc6c55981394c
  */
 (function (global) {
   var defs = {};
@@ -2339,6 +2339,7 @@ function cancelOrder(state, session, orderId) {
   if (!order) throw new Error('找不到这笔订单，请刷新后重试');
   if (order.submittedBy && order.submittedBy !== session.id) throw new Error('只能撤销本人提交的测试订单');
   if (order.status === 'cancelled') throw new Error('订单已经撤销');
+  if (order.mailSentAt) throw new Error('该订单已通过邮件发给供应商，不能自行撤销，请联系运营管理部关闭订单');
 
   if (session.role === 'store') {
     if (order.purchaseType === 'department') throw new Error('部门采购单请由提交部门撤销');

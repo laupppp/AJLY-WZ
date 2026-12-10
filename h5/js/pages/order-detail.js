@@ -27,6 +27,7 @@
     // 门店单先经战区审核，该阶段也应允许提交人撤销（与小程序一致）
     const canCancel = (me.role === 'store' || me.role === 'department') &&
       order.submittedBy === me.id &&
+      !order.mailSentAt &&
       ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
     const canClose = me.role === 'central' && ['supplier', 'preparing'].indexOf(order.status) >= 0;
     const canSupply = me.role === 'supplier' && !!(order.supplierRecords || {})[me.supplier];

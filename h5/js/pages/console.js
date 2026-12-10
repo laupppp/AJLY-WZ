@@ -951,7 +951,7 @@
           '<div class="field"><div class="label">每日自动汇总发送时间（0–23 点，默认 16 点）</div>' +
             '<input class="input" id="r-mail-digest-hour" type="number" min="0" max="23" step="1" value="' + (ac.supplierMailDigestHour !== undefined ? ac.supplierMailDigestHour : 16) + '">' +
             (window.AJLY_REMOTE && window.AJLY_REMOTE.enabled
-              ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即发送前 24 小时汇总邮件</button>'
+              ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>'
               : '') +
           '</div>' +
           '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +

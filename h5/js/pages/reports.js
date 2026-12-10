@@ -134,9 +134,27 @@
 
       const sumF = function (f) { return (cb.budgetItems || []).reduce(function (s, x) { return s + Number(x[f] || 0); }, 0); };
 
+      const monthSet = {};
+      (state.orders || []).forEach(function (o) {
+        const m = String(o.createdAt || '').slice(0, 7);
+        if (/^\d{4}-\d{2}$/.test(m)) monthSet[m] = 1;
+      });
+      const months = Object.keys(monthSet).sort().reverse();
+      const curMonth = new Date().toISOString().slice(0, 7);
+      const defaultMonth = monthSet[curMonth] ? curMonth : 'all';
+      const monthOptions = '<option value="all"' + (defaultMonth === 'all' ? ' selected' : '') + '>全部月份</option>' +
+        months.map(function (m) {
+          return '<option value="' + m + '"' + (defaultMonth === m ? ' selected' : '') + '>' + m + '</option>';
+        }).join('');
+
       return '<div class="card card-pad mb12">' +
           '<div class="between mb8"><span class="section-title">框架合同执行总览</span>' +
-            (me.role === 'central' ? '<a class="pill" href="#/console?tab=contracts">中台维护合同 →</a>' : '') + '</div>' +
+            '<div class="row" style="gap:8px;align-items:center">' +
+              (me.role === 'central'
+                ? '<select class="input" id="cb-export-month" style="width:auto;height:30px;padding:0 8px;font-size:12px">' + monthOptions + '</select>'
+                : '') +
+              (me.role === 'central' ? '<a class="pill" href="#/console?tab=contracts">中台维护合同 →</a>' : '') +
+            '</div></div>' +
           '<div class="zone-card" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' + contractCards + '</div>' +
         '</div>' +
         '<div class="card card-pad">' +
@@ -146,7 +164,7 @@
             '<button class="btn ghost xs" id="btn-export-cb">' + UI.icon('download', 'xs') + ' 导出CSV</button>' +
           '</div>' +
           '<div class="table-scroll"><table class="tbl"><thead><tr>' +
-            '<th>预算科目 / 对应合同</th><th class="r">门店核定额度</th><th class="r">期初已用</th><th class="r">在途占用</th>' +
+            '<th>预算科目 / 对应合同</th><th class="r">门店核定额度</th><th class="r">期初已用</th><th class="r">已下单占用</th>' +
             '<th class="r">门店已结算</th><th class="r">部门采购</th><th class="r">累计占用</th><th class="r">门店可用</th>' +
           '</tr></thead><tbody>' + rows +
           '<tr class="tot"><td>合计</td>' +
@@ -386,9 +404,12 @@
           btn.onclick = function () {
             const cid = btn.dataset.exportContract;
             const csup = btn.dataset.contractSupplier;
+            const monthSel = host.querySelector('#cb-export-month');
+            const monthVal = monthSel ? monthSel.value : 'all';
             const rows = [];
             (state.orders || []).forEach(function (o) {
               if (['cancelled', 'rejected'].indexOf(o.status) >= 0) return;
+              if (monthVal !== 'all' && String(o.createdAt || '').slice(0, 7) !== monthVal) return;
               (o.items || []).forEach(function (it) {
                 if (it.supplier !== csup && o.contractRef !== cid) return;
                 const qty = Number(it.qty || 0);
@@ -415,9 +436,9 @@
                 ]);
               });
             });
-            if (!rows.length) { UI.toast('该合同暂无有效下单明细', 'warn'); return; }
+            if (!rows.length) { UI.toast('该合同在所选月份暂无有效下单明细', 'warn'); return; }
             UI.exportCSV(
-              '合同下单明细_' + cid + '_' + new Date().toISOString().slice(0, 10) + '.csv',
+              '合同下单明细_' + cid + '_' + (monthVal === 'all' ? '全部' : monthVal) + '.csv',
               ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '单价(元)', '下单金额(元)', '收货人', '联系电话', '收货地址', '备注'],
               rows
             );

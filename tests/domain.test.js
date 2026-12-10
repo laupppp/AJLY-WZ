@@ -822,3 +822,16 @@ test('19. 邮件协同模式（免供应商登录）：直接验收自动确认�
   assert.equal(recon.emailConfirmed, true);
   assert.equal(recon.emailConfirmNote, '供应商邮件回复确认无误');
 });
+
+test('20. 已通过邮件发给供应商的订单禁止门店自行撤销', () => {
+  const st = clone(SEED_STATE);
+  st.orders = [];
+  const order = domain.createStoreOrder(st, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 1 }],
+    details: { address: '萃云阁店', receiver: '店长', phone: '13800138000' }
+  }).order;
+  approveToSupplier(st, order);
+  order.mailSentAt = new Date().toISOString();
+  assert.throws(() => domain.cancelOrder(st, S, order.id), /已通过邮件发给供应商/);
+});

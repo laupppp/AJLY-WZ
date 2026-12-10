@@ -1820,6 +1820,7 @@ function cancelOrder(state, session, orderId) {
   if (!order) throw new Error('找不到这笔订单，请刷新后重试');
   if (order.submittedBy && order.submittedBy !== session.id) throw new Error('只能撤销本人提交的测试订单');
   if (order.status === 'cancelled') throw new Error('订单已经撤销');
+  if (order.mailSentAt) throw new Error('该订单已通过邮件发给供应商，不能自行撤销，请联系运营管理部关闭订单');
 
   if (session.role === 'store') {
     if (order.purchaseType === 'department') throw new Error('部门采购单请由提交部门撤销');
