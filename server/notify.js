@@ -113,7 +113,7 @@ function buildBody(order, supplier, lines, attachCount, contact, skippedCount) {
   if (skippedCount > 0) text.push('另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，请登录采购系统订单详情页下载。');
   if (order.note) text.push('备注：' + order.note);
   text.push('');
-  text.push('请在采购系统中完成接单与发货登记。如有疑问请联系运营管理部。');
+  text.push('请在收到邮件后安排备货发货，如有疑问或需确认请直接回复邮件或联系运营管理部。');
   return text.join('\n');
 }
 
@@ -171,12 +171,130 @@ function loadOrders(DB) {
   return DB.prepare('SELECT body FROM orders').all().map(function (r) { return JSON.parse(r.body); });
 }
 
+/* 订单取消通知：已发给供应商的订单被取消时发邮件告知 */
+function buildCancelBody(order, supplier, lines, contact, reason) {
+  const text = [];
+  text.push((contact ? contact + '，您好：' : '您好：'));
+  text.push('');
+  text.push('以下采购订单已取消，请停止备货/发货。如已发出请及时联系运营管理部沟通处理。');
+  text.push('');
+  text.push('订单号：' + order.id);
+  text.push('收货门店：' + (order.store || order.department || '-'));
+  if (reason) text.push('取消原因：' + reason);
+  text.push('');
+  text.push('涉及明细：');
+  lines.forEach(function (l, i) {
+    text.push('  ' + (i + 1) + '. ' + l.name + ' ' + (l.spec ? '（' + l.spec + '）' : '') + ' × ' + l.qty + l.unit);
+  });
+  text.push('');
+  text.push('如有疑问请直接回复邮件或联系运营管理部。');
+  return text.join('\n');
+}
+
+async function notifySupplierCancel(DB, DATA, orderId, reason) {
+  const orders = loadOrders(DB);
+  const order = orders.find(function (o) { return o.id === orderId; });
+  if (!order) return { ok: true, skipped: true, reason: '订单不存在' };
+  const ev = 'cancel';
+  if (suppliers.alreadySent(DB, orderId, ev)) {
+    return { ok: true, skipped: true, reason: '已发送过取消通知' };
+  }
+  const names = suppliersOf(order);
+  if (!names.length) return { ok: true, skipped: true, reason: '订单无供应商信息' };
+  const results = [];
+  for (const supplier of names) {
+    const recipient = suppliers.recipientFor(DB, supplier);
+    if (!recipient || !recipient.to.length) {
+      suppliers.logSend(DB, { orderId: orderId, event: ev, supplier: supplier, to: [], subject: '', status: 'skipped', error: '未配置收件邮箱' });
+      results.push({ supplier: supplier, ok: false, error: '未配置收件邮箱' });
+      continue;
+    }
+    const lines = linesOf(order, supplier);
+    const subject = '【采购订单取消通知】' + order.id + ' · ' + supplier;
+    const body = buildCancelBody(order, supplier, lines, recipient.contact, reason);
+    try {
+      await mailer.send(DATA, {
+        to: recipient.to,
+        cc: recipient.cc,
+        subject: subject,
+        text: body
+      });
+      suppliers.logSend(DB, { orderId: orderId, event: ev, supplier: supplier, to: recipient.to, subject: subject, status: 'ok' });
+      results.push({ supplier: supplier, ok: true, to: recipient.to });
+    } catch (e) {
+      suppliers.logSend(DB, { orderId: orderId, event: ev, supplier: supplier, to: recipient.to, subject: subject, status: 'error', error: e.message });
+      results.push({ supplier: supplier, ok: false, error: e.message });
+    }
+  }
+  return { ok: true, results: results };
+}
+
+function buildReconCsv(recon) {
+  const rows = [['订单号', '门店/部门', '物资名称', '规格', '数量', '单价', '金额']];
+  (recon.lines || []).forEach(function (l) {
+    rows.push([
+      l.order || '',
+      l.store || '',
+      l.name || '',
+      l.spec || '',
+      l.n !== undefined ? l.n : '',
+      l.price !== undefined ? money(l.price) : '',
+      money(l.amount)
+    ]);
+  });
+  const csv = rows.map(function (r) {
+    return r.map(function (cell) {
+      const s = String(cell === undefined || cell === null ? '' : cell);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',');
+  }).join('\r\n');
+  return Buffer.from('\uFEFF' + csv, 'utf8');
+}
+
+async function notifySupplierRecon(DB, DATA, recon) {
+  if (!recon || !recon.id) throw new Error('缺少对账单信息');
+  const recipient = suppliers.recipientFor(DB, recon.supplier);
+  if (!recipient || !recipient.to.length) {
+    throw new Error('供应商「' + recon.supplier + '」未配置收件邮箱');
+  }
+  const subject = '【采购对账单】' + recon.id + ' · ' + recon.supplier;
+  const text = [
+    (recipient.contact ? recipient.contact + '，您好：' : '您好：'),
+    '',
+    '现附上本期采购对账单明细，请查收核对：',
+    '对账单号：' + recon.id,
+    '对账周期：' + (recon.period || '-'),
+    '明细条数：' + (recon.lines ? recon.lines.length : 0) + ' 条',
+    '对账总额：¥' + money(recon.total),
+    '',
+    '详细明细见附件 CSV 表格。核对无误请直接回复邮件确认，如有差异请回复说明。'
+  ].join('\n');
+  const csvBuf = buildReconCsv(recon);
+  await mailer.send(DATA, {
+    to: recipient.to,
+    cc: recipient.cc,
+    subject: subject,
+    text: text,
+    attachments: [{
+      filename: recon.id + '-' + String(recon.supplier || '对账单').replace(/[\\/:*?"<>|\r\n]/g, '_') + '.csv',
+      content: csvBuf,
+      contentType: 'text/csv; charset=utf-8'
+    }]
+  });
+  suppliers.logSend(DB, { orderId: recon.id, event: 'recon', supplier: recon.supplier, to: recipient.to, subject: subject, status: 'ok' });
+  return { ok: true, to: recipient.to, reconId: recon.id };
+}
+
 module.exports = {
   esc: esc,
   suppliersOf: suppliersOf,
   linesOf: linesOf,
   attachmentsFor: attachmentsFor,
   buildBody: buildBody,
+  buildCancelBody: buildCancelBody,
+  buildReconCsv: buildReconCsv,
   notifySupplierOrder: notifySupplierOrder,
+  notifySupplierCancel: notifySupplierCancel,
+  notifySupplierRecon: notifySupplierRecon,
   setOrdersLoader: setOrdersLoader
 };

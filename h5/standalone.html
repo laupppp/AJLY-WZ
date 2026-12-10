@@ -1046,9 +1046,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-10T15:19:59.811Z
+ * 生成时间：2026-12-10T16:31:59.955Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：e6fae57059ebdaea
+ * 源文件指纹：852ee9745393f9b7
  */
 (function (global) {
   var defs = {};
@@ -1350,7 +1350,8 @@ const APPROVAL_DEFAULT = {
   regionMax: 2000,       // 战区终审上限（元）：超过即需运营管理部金额审批
   splitGuard: true,      // 防拆单：按「近 N 天同门店同科目累计金额」定档
   splitDays: 3,          // 防拆单统计窗口（天）
-  autoSkipReview: false  // 小额且预算内的单是否免战区审核直接发送供应商（默认关闭）
+  autoSkipReview: false, // 小额且预算内的单是否免战区审核直接发送供应商（默认关闭）
+  supplierEmailMode: false // 邮件协同模式（免供应商登录）：门店可直接验收已发单订单，对账单可邮件确认后直接锁定
 };
 
 const APPROVAL_LIMITS = {
@@ -2099,6 +2100,7 @@ function approvalConfigOf(state) {
     splitGuard: raw.splitGuard === undefined ? APPROVAL_DEFAULT.splitGuard : !!raw.splitGuard,
     splitDays: Math.max(1, Math.min(31, splitDays)),
     autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview,
+    supplierEmailMode: raw.supplierEmailMode === undefined ? APPROVAL_DEFAULT.supplierEmailMode : !!raw.supplierEmailMode,
     revenueApprover: revenueApproverOf(state)
   };
 }
@@ -2125,6 +2127,7 @@ function saveApprovalConfig(state, session, payload) {
     splitGuard: p.splitGuard === undefined ? cur.splitGuard : !!p.splitGuard,
     splitDays: splitDays,
     autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview,
+    supplierEmailMode: p.supplierEmailMode === undefined ? cur.supplierEmailMode : !!p.supplierEmailMode,
     revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover
   };
   const now = new Date().toISOString();
@@ -3661,10 +3664,43 @@ function acceptDelivery(state, session, payload) {
   } else if (session.role !== 'store' || session.stores.indexOf(order.store) < 0) {
     throw new Error('请由收货门店的授权人员验收');
   }
-  if (['order-review', 'preparing', 'supplier', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done', 'cancelled', 'rejected'].indexOf(order.status) >= 0) {
+  const emailMode = approvalConfigOf(state).supplierEmailMode;
+  const blockedStatuses = emailMode
+    ? ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done', 'cancelled', 'rejected']
+    : ['order-review', 'preparing', 'supplier', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done', 'cancelled', 'rejected'];
+  if (blockedStatuses.indexOf(order.status) >= 0) {
     throw new Error('订单尚未交付或已取消');
   }
   if (!payload.supplier) throw new Error('缺少供应商');
+  if (emailMode && (payload.directAccept === true || !payload.batchNo || Number(payload.batchNo) === 0)) {
+    order.supplierRecords = order.supplierRecords || {};
+    let subRec = order.supplierRecords[payload.supplier];
+    if (!subRec) {
+      subRec = { status: 'pending', deliveries: [] };
+      order.supplierRecords[payload.supplier] = subRec;
+    }
+    if (!Array.isArray(subRec.deliveries)) subRec.deliveries = [];
+    const ownItems = (order.items || []).filter(function (x) {
+      return x.supplier === payload.supplier && Number(x.qty || 0) > Number(x.accepted || 0);
+    });
+    if (!ownItems.length) throw new Error('该供应商没有待验收商品');
+    const batchItems = ownItems.map(function (x) {
+      const rem = Number(x.qty || 0) - Number(x.accepted || 0);
+      x.deliveredQty = Math.max(Number(x.deliveredQty || 0), Number(x.qty || 0));
+      return { id: x.id, lineKey: itemLineKey(x), name: x.name, qty: rem };
+    });
+    const newBatchNo = subRec.deliveries.length + 1;
+    subRec.deliveries.push({
+      batchNo: newBatchNo,
+      method: '邮件协同直接收货',
+      tracking: String(payload.tracking || '').trim(),
+      at: new Date().toISOString(),
+      lines: batchItems,
+      acceptedByItem: {}
+    });
+    subRec.delivered = true;
+    payload.batchNo = newBatchNo;
+  }
   if (!Number.isSafeInteger(payload.batchNo) || payload.batchNo < 1) throw new Error('请选择配送批次');
   if (['pass', 'issue'].indexOf(payload.result) < 0) throw new Error('请选择验收结果');
   // 照片留证为默认要求；仅当页面已确认当前环境无法调用相机/相册时，允许显式降级
@@ -3710,13 +3746,40 @@ function acceptDelivery(state, session, payload) {
       avail.batch.acceptedByItem[line.lineKey] = Number(avail.batch.acceptedByItem[line.lineKey] || 0) + line.qty;
     });
     const complete = order.items.every(function (x) { return Number(x.accepted || 0) === x.qty; });
-    // 全部验收完成即进入「结算金额确认」：门店填报 → 供应商确认 → 待对账
-    order.status = complete ? 'settle-pending' : 'partial';
-    if (complete) {
-      order.settlement = order.settlement || {};
-      order.settlement.status = 'pending-store';
-      order.settlement.itemsAmount = acceptedAmountOf(order);
-      order.settlement.readyAt = now;
+    if (complete && emailMode) {
+      const orderSuppliers = [];
+      (order.items || []).forEach(function (x) {
+        if (x.supplier && orderSuppliers.indexOf(x.supplier) < 0) orderSuppliers.push(x.supplier);
+      });
+      const confirmedBySuppliers = {};
+      orderSuppliers.forEach(function (s) { confirmedBySuppliers[s] = now; });
+      const amt = acceptedAmountOf(order);
+      order.status = 'accepted';
+      order.settlement = {
+        status: 'confirmed',
+        amount: amt,
+        itemsAmount: amt,
+        diff: 0,
+        reason: '邮件协同模式按实收自动确认结算',
+        by: session.id,
+        byName: session.name,
+        round: 1,
+        submittedAt: now,
+        confirmedAt: now,
+        readyAt: now,
+        suppliers: orderSuppliers,
+        confirmedBySuppliers: confirmedBySuppliers,
+        disputes: []
+      };
+    } else {
+      // 全部验收完成即进入「结算金额确认」：门店填报 → 供应商确认 → 待对账
+      order.status = complete ? 'settle-pending' : 'partial';
+      if (complete) {
+        order.settlement = order.settlement || {};
+        order.settlement.status = 'pending-store';
+        order.settlement.itemsAmount = acceptedAmountOf(order);
+        order.settlement.readyAt = now;
+      }
     }
     // 验收即代表到货：该供应商全部验收完成后，供应商侧记录才进入「已完成」
     const subRec = (order.supplierRecords || {})[payload.supplier];
@@ -3990,9 +4053,14 @@ function submitSettlement(state, session, payload) {
   if (reason.length > 200) throw new Error('差异原因不得超过200字');
 
   const now = new Date().toISOString();
+  const emailMode = approvalConfigOf(state).supplierEmailMode;
   const round = ((order.settlement && order.settlement.round) || 0) + 1;
+  const confirmedBySuppliers = {};
+  if (emailMode) {
+    orderSuppliers.forEach(function (s) { confirmedBySuppliers[s] = now; });
+  }
   order.settlement = {
-    status: 'pending-supplier',
+    status: emailMode ? 'confirmed' : 'pending-supplier',
     amount: amount,
     itemsAmount: itemsAmount,
     diff: diff,
@@ -4003,13 +4071,14 @@ function submitSettlement(state, session, payload) {
     byRole: actor,
     round: round,
     submittedAt: now,
+    confirmedAt: emailMode ? now : undefined,
     readyAt: (order.settlement && order.settlement.readyAt) || now,
     suppliers: orderSuppliers,
-    confirmedBySuppliers: {},
+    confirmedBySuppliers: confirmedBySuppliers,
     disputes: (order.settlement && order.settlement.disputes) || []
   };
   const from = order.status;
-  order.status = 'settle-supplier';
+  order.status = emailMode ? 'accepted' : 'settle-supplier';
   order.stageStartedAt = now;
   return {
     order: order,
@@ -4174,7 +4243,10 @@ function reconAction(state, session, payload) {
   const rec = (state.recons || []).filter(function (x) { return x.id === id; })[0];
   if (!rec) throw new Error('找不到对账单');
   if (!isCentralAct && rec.supplier !== session.supplier) throw new Error('不能处理其他供应商的对账单');
-  if (action === 'lock' && rec.status !== 'supplier-confirmed') throw new Error('必须由供应商先确认对账单');
+  const emailMode = approvalConfigOf(state).supplierEmailMode;
+  if (action === 'lock' && rec.status !== 'supplier-confirmed' && !(emailMode && rec.status === 'supplier-pending')) {
+    throw new Error('必须由供应商先确认对账单');
+  }
   if (!isCentralAct && rec.status !== 'supplier-pending') throw new Error('对账单当前不能重复确认或提出差异');
   if (action === 'reopen' && rec.status !== 'disputed') throw new Error('仅存在差异的对账单可重新发起');
   if (action === 'void' && ['disputed', 'supplier-pending'].indexOf(rec.status) < 0) throw new Error('仅未确认或有差异的对账单可作废');
@@ -4230,6 +4302,11 @@ function reconAction(state, session, payload) {
     rec.status = 'supplier-confirmed';
     rec.supplierConfirmedAt = now;
   } else {
+    if (prevStatus === 'supplier-pending') {
+      rec.emailConfirmed = true;
+      rec.emailConfirmNote = note || '供应商邮件确认无误';
+      rec.confirmedAt = rec.confirmedAt || now;
+    }
     rec.status = 'locked';
     rec.lockedAt = now;
     rec.lockedBy = session.id;
@@ -4731,10 +4808,13 @@ function canAcceptOrder(order, session) {
 // 避免首页徽标把"送到门店的部门单"算给采购部门，点进去却是空列表
 function pendingAcceptOrders(state, session) {
   if (!session || ['store', 'department', 'central'].indexOf(session.role) < 0) return [];
+  const emailMode = approvalConfigOf(state).supplierEmailMode;
+  const statuses = emailMode ? ['supplier', 'preparing', 'delivering', 'delivered', 'partial'] : ['delivering', 'delivered', 'partial'];
   return visibleOrders(state, session).filter(function (o) {
-    if (['delivering', 'delivered', 'partial'].indexOf(o.status) < 0) return false;
+    if (statuses.indexOf(o.status) < 0) return false;
     if (!canAcceptOrder(o, session)) return false;
     return (o.items || []).some(function (x) {
+      if (emailMode) return Number(x.qty || 0) > Number(x.accepted || 0);
       return Number(x.deliveredQty || 0) > Number(x.accepted || 0);
     });
   });
@@ -4789,10 +4869,7 @@ function actionCount(state, session) {
     return ack + pendingSettleOrders(state, session).length;
   }
   if (session.role === 'store' || session.role === 'department') {
-    const accept = visibleOrders(state, session).filter(function (o) {
-      return ['delivered', 'partial', 'delivering'].indexOf(o.status) >= 0;
-    }).length;
-    return accept + pendingSettleOrders(state, session).length;
+    return pendingAcceptOrders(state, session).length + pendingSettleOrders(state, session).length;
   }
   return 0;
 }
@@ -8208,9 +8285,12 @@ module.exports = {
     }
 
     const pendingApprovals = domain.pendingApprovals(state, me).some(function (o) { return o.id === order.id; });
+    const emailMode = domain.approvalConfigOf(state).supplierEmailMode;
     const canAccept = domain.canAcceptOrder(order, me) &&
-      ['delivering', 'delivered', 'partial'].indexOf(order.status) >= 0 &&
-      (order.items || []).some(function (x) { return Number(x.deliveredQty || 0) > Number(x.accepted || 0); });
+      (emailMode ? ['supplier', 'preparing', 'delivering', 'delivered', 'partial'] : ['delivering', 'delivered', 'partial']).indexOf(order.status) >= 0 &&
+      (order.items || []).some(function (x) {
+        return emailMode ? Number(x.qty || 0) > Number(x.accepted || 0) : Number(x.deliveredQty || 0) > Number(x.accepted || 0);
+      });
     // 门店单先经战区审核，该阶段也应允许提交人撤销（与小程序一致）
     const canCancel = (me.role === 'store' || me.role === 'department') &&
       order.submittedBy === me.id &&
@@ -9563,17 +9643,34 @@ module.exports = {
     }
 
     const list = domain.pendingAcceptOrders(state, me);
+    const emailMode = domain.approvalConfigOf(state).supplierEmailMode;
     const groups = [];
 
     list.forEach(function (order) {
       Object.keys(order.supplierRecords || {}).forEach(function (supplier) {
         const rec = order.supplierRecords[supplier];
-        (rec.deliveries || []).forEach(function (d) {
-          let avail;
-          try { avail = domain.batchAvailability(order, supplier, d.batchNo); } catch (e) { return; }
-          const total = Object.keys(avail.remaining).reduce(function (s, k) { return s + avail.remaining[k]; }, 0);
-          if (total > 0) groups.push({ order: order, supplier: supplier, delivery: d, remaining: avail.remaining, total: total });
-        });
+        const ds = rec.deliveries || [];
+        if (ds.length) {
+          ds.forEach(function (d) {
+            let avail;
+            try { avail = domain.batchAvailability(order, supplier, d.batchNo); } catch (e) { return; }
+            const total = Object.keys(avail.remaining).reduce(function (s, k) { return s + avail.remaining[k]; }, 0);
+            if (total > 0) groups.push({ order: order, supplier: supplier, delivery: d, remaining: avail.remaining, total: total });
+          });
+        } else if (emailMode) {
+          const ownLeft = (order.items || []).filter(function (x) {
+            return x.supplier === supplier && Number(x.qty || 0) > Number(x.accepted || 0);
+          });
+          if (ownLeft.length) {
+            const total = ownLeft.reduce(function (s, x) { return s + (Number(x.qty || 0) - Number(x.accepted || 0)); }, 0);
+            groups.push({
+              order: order,
+              supplier: supplier,
+              delivery: { batchNo: 0, shipping: { method: '邮件协同直接收货' }, lines: ownLeft.map(function (x) { return { name: x.name, qty: Number(x.qty || 0) - Number(x.accepted || 0) }; }) },
+              total: total
+            });
+          }
+        }
       });
     });
 
@@ -9627,16 +9724,31 @@ module.exports = {
       return;
     }
     const deliveries = rec.deliveries || [];
-    if (!deliveries.length) {
+    const emailMode = domain.approvalConfigOf(state).supplierEmailMode;
+    const isDirect = emailMode && !deliveries.length;
+    if (!deliveries.length && !isDirect) {
       root.innerHTML = UI.empty('🚚', '该供应商还没有发货记录', '');
       return;
     }
 
-    let batchNo = Number(r.query.batch || deliveries[deliveries.length - 1].batchNo);
-    let delivery = deliveries.filter(function (d) { return d.batchNo === batchNo; })[0] || deliveries[deliveries.length - 1];
+    let batchNo = isDirect ? 0 : Number(r.query.batch || deliveries[deliveries.length - 1].batchNo);
+    let delivery = isDirect
+      ? { batchNo: 0, shipping: { method: '邮件协同直接收货' } }
+      : (deliveries.filter(function (d) { return d.batchNo === batchNo; })[0] || deliveries[deliveries.length - 1]);
     batchNo = delivery.batchNo;
 
-    let avail = domain.batchAvailability(order, supplier, batchNo);
+    let avail;
+    if (isDirect) {
+      const rem = {};
+      (order.items || []).forEach(function (x) {
+        if (x.supplier === supplier && Number(x.qty || 0) > Number(x.accepted || 0)) {
+          rem[BIZ.domain.itemLineKey(x)] = Number(x.qty || 0) - Number(x.accepted || 0);
+        }
+      });
+      avail = { remaining: rem };
+    } else {
+      avail = domain.batchAvailability(order, supplier, batchNo);
+    }
     let photo = '';
     let result = 'pass';
 
@@ -9781,6 +9893,7 @@ module.exports = {
               orderId: order.id,
               supplier: supplier,
               batchNo: batchNo,
+              directAccept: isDirect,
               result: result,
               lines: lines,
               specChecked: specChecked,
@@ -10156,10 +10269,13 @@ module.exports = {
                         '<button class="btn primary xs" data-confirm="' + UI.esc(rec.id) + '">确认</button></span>'
                       : me.role === 'central' && rec.status === 'supplier-confirmed'
                         ? '<button class="btn primary xs" data-lock="' + UI.esc(rec.id) + '">锁定对账单</button>'
-                        : me.role === 'central' && rec.status === 'disputed'
-                          ? '<button class="btn soft xs" data-reopen-recon="' + UI.esc(rec.id) + '">核对重发</button>' +
-                            '<button class="btn danger xs" data-void-recon="' + UI.esc(rec.id) + '">作废</button>'
-                          : '') +
+                        : me.role === 'central' && rec.status === 'supplier-pending' && domain.approvalConfigOf(state).supplierEmailMode
+                          ? (window.AJLY_REMOTE && window.AJLY_REMOTE.enabled ? '<button class="btn ghost xs" data-mail-recon="' + UI.esc(rec.id) + '">邮件发对账单</button>' : '') +
+                            '<button class="btn primary xs" data-lock="' + UI.esc(rec.id) + '">邮件已确认 · 直接锁定</button>'
+                          : me.role === 'central' && rec.status === 'disputed'
+                            ? '<button class="btn soft xs" data-reopen-recon="' + UI.esc(rec.id) + '">核对重发</button>' +
+                              '<button class="btn danger xs" data-void-recon="' + UI.esc(rec.id) + '">作废</button>'
+                            : '') +
                   '</div>' +
                 '</div>' +
                 '<div class="ap-detail" style="display:' + (isOpen ? 'block' : 'none') + '">' +
@@ -10262,6 +10378,24 @@ module.exports = {
           UI.toast('已确认对账单', 'good');
           renderBody();
         } catch (err) { UI.toast(err.message, 'error', 2600); }
+        return;
+      }
+
+      const mailReconBtn = e.target.closest('[data-mail-recon]');
+      if (mailReconBtn) {
+        const rid = mailReconBtn.dataset.mailRecon;
+        mailReconBtn.disabled = true;
+        fetch('/api/mail/recon', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reconId: rid })
+        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+          .then(function (res) {
+            if (!res.ok) throw new Error((res.d && res.d.error) || '发送失败');
+            UI.toast('对账单已邮件发送给供应商', 'good');
+          })
+          .catch(function (err) { UI.toast(err.message, 'error', 2800); })
+          .finally(function () { mailReconBtn.disabled = false; });
         return;
       }
 
@@ -11792,6 +11926,11 @@ module.exports = {
               '<div class="tiny muted">开启后，预算内且 ≤ 小额上限的订单提交即直发供应商（战区仅事后抽查，谨慎开启）</div></div>' +
             '<input type="checkbox" id="r-auto-skip"' + (ac.autoSkipReview ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
           '</div>' +
+          '<div class="switch-row">' +
+            '<div><div class="strong small">邮件协同模式（免供应商登录）</div>' +
+              '<div class="tiny muted">开启后，门店可直接验收已发单订单并自动确认结算，中台可邮件发对账单后直接锁定</div></div>' +
+            '<input type="checkbox" id="r-supplier-email-mode"' + (ac.supplierEmailMode ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
+          '</div>' +
           '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
         '</div>' +
 
@@ -11946,7 +12085,8 @@ module.exports = {
               regionMax: Number(root.querySelector('#r-region').value),
               splitGuard: root.querySelector('#r-split-guard').checked,
               splitDays: Number(root.querySelector('#r-split-days').value),
-              autoSkipReview: root.querySelector('#r-auto-skip').checked
+              autoSkipReview: root.querySelector('#r-auto-skip').checked,
+              supplierEmailMode: root.querySelector('#r-supplier-email-mode').checked
             });
           });
           UI.toast('审批规则已保存并即时生效', 'good');

@@ -17,17 +17,34 @@
     }
 
     const list = domain.pendingAcceptOrders(state, me);
+    const emailMode = domain.approvalConfigOf(state).supplierEmailMode;
     const groups = [];
 
     list.forEach(function (order) {
       Object.keys(order.supplierRecords || {}).forEach(function (supplier) {
         const rec = order.supplierRecords[supplier];
-        (rec.deliveries || []).forEach(function (d) {
-          let avail;
-          try { avail = domain.batchAvailability(order, supplier, d.batchNo); } catch (e) { return; }
-          const total = Object.keys(avail.remaining).reduce(function (s, k) { return s + avail.remaining[k]; }, 0);
-          if (total > 0) groups.push({ order: order, supplier: supplier, delivery: d, remaining: avail.remaining, total: total });
-        });
+        const ds = rec.deliveries || [];
+        if (ds.length) {
+          ds.forEach(function (d) {
+            let avail;
+            try { avail = domain.batchAvailability(order, supplier, d.batchNo); } catch (e) { return; }
+            const total = Object.keys(avail.remaining).reduce(function (s, k) { return s + avail.remaining[k]; }, 0);
+            if (total > 0) groups.push({ order: order, supplier: supplier, delivery: d, remaining: avail.remaining, total: total });
+          });
+        } else if (emailMode) {
+          const ownLeft = (order.items || []).filter(function (x) {
+            return x.supplier === supplier && Number(x.qty || 0) > Number(x.accepted || 0);
+          });
+          if (ownLeft.length) {
+            const total = ownLeft.reduce(function (s, x) { return s + (Number(x.qty || 0) - Number(x.accepted || 0)); }, 0);
+            groups.push({
+              order: order,
+              supplier: supplier,
+              delivery: { batchNo: 0, shipping: { method: '邮件协同直接收货' }, lines: ownLeft.map(function (x) { return { name: x.name, qty: Number(x.qty || 0) - Number(x.accepted || 0) }; }) },
+              total: total
+            });
+          }
+        }
       });
     });
 
@@ -81,16 +98,31 @@
       return;
     }
     const deliveries = rec.deliveries || [];
-    if (!deliveries.length) {
+    const emailMode = domain.approvalConfigOf(state).supplierEmailMode;
+    const isDirect = emailMode && !deliveries.length;
+    if (!deliveries.length && !isDirect) {
       root.innerHTML = UI.empty('🚚', '该供应商还没有发货记录', '');
       return;
     }
 
-    let batchNo = Number(r.query.batch || deliveries[deliveries.length - 1].batchNo);
-    let delivery = deliveries.filter(function (d) { return d.batchNo === batchNo; })[0] || deliveries[deliveries.length - 1];
+    let batchNo = isDirect ? 0 : Number(r.query.batch || deliveries[deliveries.length - 1].batchNo);
+    let delivery = isDirect
+      ? { batchNo: 0, shipping: { method: '邮件协同直接收货' } }
+      : (deliveries.filter(function (d) { return d.batchNo === batchNo; })[0] || deliveries[deliveries.length - 1]);
     batchNo = delivery.batchNo;
 
-    let avail = domain.batchAvailability(order, supplier, batchNo);
+    let avail;
+    if (isDirect) {
+      const rem = {};
+      (order.items || []).forEach(function (x) {
+        if (x.supplier === supplier && Number(x.qty || 0) > Number(x.accepted || 0)) {
+          rem[BIZ.domain.itemLineKey(x)] = Number(x.qty || 0) - Number(x.accepted || 0);
+        }
+      });
+      avail = { remaining: rem };
+    } else {
+      avail = domain.batchAvailability(order, supplier, batchNo);
+    }
     let photo = '';
     let result = 'pass';
 
@@ -235,6 +267,7 @@
               orderId: order.id,
               supplier: supplier,
               batchNo: batchNo,
+              directAccept: isDirect,
               result: result,
               lines: lines,
               specChecked: specChecked,

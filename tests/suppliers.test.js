@@ -84,3 +84,24 @@ test('6. 通知内容：供应商拆分明细与文案', () => {
   assert.match(body, /¥320\.00/);
   assert.match(body, /源文件已随邮件附上/);
 });
+
+test('7. 取消通知正文与对账单 CSV 附件生成', () => {
+  const cancelText = notify.buildCancelBody(
+    { id: 'SQ-9999', store: '萃云阁店' },
+    '运营物资供应商（演示）',
+    [{ name: '抽纸', spec: '200抽', unit: '箱', qty: 3 }],
+    '张经理',
+    '门店重复下单'
+  );
+  assert.ok(cancelText.includes('已取消'));
+  assert.ok(cancelText.includes('门店重复下单'));
+  assert.ok(cancelText.includes('抽纸'));
+
+  const csvBuf = notify.buildReconCsv({
+    id: 'DZ-202601',
+    lines: [{ order: 'SQ-9999', store: '萃云阁店', name: '抽纸', spec: '200抽', n: 3, price: 25, amount: 75 }]
+  });
+  const csvStr = csvBuf.toString('utf8');
+  assert.ok(csvStr.startsWith('\uFEFF订单号,门店/部门'));
+  assert.ok(csvStr.includes('SQ-9999,萃云阁店,抽纸,200抽,3,25.00,75.00'));
+});

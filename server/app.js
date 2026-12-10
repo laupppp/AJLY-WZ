@@ -416,6 +416,20 @@ function replay(body, actor) {
     });
   }
 
+  // 已发给供应商的订单被取消时，异步发取消邮件通知供应商
+  const SUPPLIER_ACTIVE_STATUSES = ['supplier', 'preparing', 'delivering', 'delivered', 'partial'];
+  const justCancelled = state.orders.filter(function (o) {
+    const prev = beforeStatus.get(o.id);
+    return prev && SUPPLIER_ACTIVE_STATUSES.indexOf(prev) >= 0 && o.status === 'cancelled';
+  }).map(function (o) { return o.id; });
+  if (justCancelled.length) {
+    setImmediate(function () {
+      justCancelled.forEach(function (id) {
+        notify.notifySupplierCancel(DB, DATA, id).catch(function () { /* 通知失败不影响订单 */ });
+      });
+    });
+  }
+
   return { state: scope.visibleState(state, actor) };
 }
 
@@ -758,6 +772,20 @@ async function handler(req, res) {
     catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
     try {
       const r = await notify.notifySupplierOrder(DB, DATA, String(body.orderId || ''), String(body.event || 'supplier'), true);
+      return send(res, 200, r);
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/mail/recon' && req.method === 'POST') {
+    if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可发送对账单邮件' });
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    const reconId = String(body.reconId || '');
+    const recon = (load().recons || []).find(function (x) { return x.id === reconId; });
+    if (!recon) return send(res, 404, { error: '找不到对账单：' + reconId });
+    try {
+      const r = await notify.notifySupplierRecon(DB, DATA, recon);
+      addressAudit('mail.recon', { by: actor.id, reconId: reconId, supplier: recon.supplier });
       return send(res, 200, r);
     } catch (e) { return send(res, 400, { error: e.message }); }
   }

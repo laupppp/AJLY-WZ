@@ -782,3 +782,43 @@ test('19. 社区活动供应商按人数档位定价，现场执行无需物流�
     result:'pass', lines:[{id:variants[0].id,qty:1}],photoPath:'activity-photo.jpg',specChecked:true});
   assert.equal(order.items[0].accepted,1);
 });
+
+test('19. 邮件协同模式（免供应商登录）：直接验收自动确认结算，并可从待确认直接锁定对账单', () => {
+  const st = clone(SEED_STATE);
+  st.orders = [];
+  st.recons = [];
+  domain.saveApprovalConfig(st, C, { supplierEmailMode: true });
+  assert.equal(domain.approvalConfigOf(st).supplierEmailMode, true);
+
+  const order = domain.createStoreOrder(st, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 2 }],
+    details: { address: '萃云阁店', receiver: '店长', phone: '13800138000' }
+  }).order;
+  approveToSupplier(st, order);
+  assert.equal(order.status, 'supplier');
+  assert.equal(domain.pendingAcceptOrders(st, S).some((o) => o.id === order.id), true);
+
+  // 无需供应商接单与登记发货，门店直接验收
+  domain.acceptDelivery(st, S, {
+    orderId: order.id,
+    supplier: SUP1.supplier,
+    batchNo: 0,
+    directAccept: true,
+    result: 'pass',
+    lines: [{ id: 'OP-001', qty: 2 }],
+    photoPath: 'demo.jpg',
+    specChecked: true
+  });
+  assert.equal(order.status, 'accepted');
+  assert.equal(order.settlement.status, 'confirmed');
+  assert.equal(order.settlement.amount, 250);
+
+  // 中台生成对账单后可直接锁定（无需供应商线上先点确认）
+  const recon = domain.createReconciliation(st, C, { supplier: SUP1.supplier, period: '2026-12' }).recon;
+  assert.equal(recon.status, 'supplier-pending');
+  domain.reconAction(st, C, { reconId: recon.id, action: 'lock', note: '供应商邮件回复确认无误' });
+  assert.equal(recon.status, 'locked');
+  assert.equal(recon.emailConfirmed, true);
+  assert.equal(recon.emailConfirmNote, '供应商邮件回复确认无误');
+});

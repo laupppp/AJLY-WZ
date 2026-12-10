@@ -7,7 +7,8 @@ const APPROVAL_DEFAULT = {
   regionMax: 2000,       // 战区终审上限（元）：超过即需运营管理部金额审批
   splitGuard: true,      // 防拆单：按「近 N 天同门店同科目累计金额」定档
   splitDays: 3,          // 防拆单统计窗口（天）
-  autoSkipReview: false  // 小额且预算内的单是否免战区审核直接发送供应商（默认关闭）
+  autoSkipReview: false, // 小额且预算内的单是否免战区审核直接发送供应商（默认关闭）
+  supplierEmailMode: false // 邮件协同模式（免供应商登录）：门店可直接验收已发单订单，对账单可邮件确认后直接锁定
 };
 
 const APPROVAL_LIMITS = {

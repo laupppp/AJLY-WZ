@@ -938,6 +938,11 @@
               '<div class="tiny muted">开启后，预算内且 ≤ 小额上限的订单提交即直发供应商（战区仅事后抽查，谨慎开启）</div></div>' +
             '<input type="checkbox" id="r-auto-skip"' + (ac.autoSkipReview ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
           '</div>' +
+          '<div class="switch-row">' +
+            '<div><div class="strong small">邮件协同模式（免供应商登录）</div>' +
+              '<div class="tiny muted">开启后，门店可直接验收已发单订单并自动确认结算，中台可邮件发对账单后直接锁定</div></div>' +
+            '<input type="checkbox" id="r-supplier-email-mode"' + (ac.supplierEmailMode ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
+          '</div>' +
           '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
         '</div>' +
 
@@ -1092,7 +1097,8 @@
               regionMax: Number(root.querySelector('#r-region').value),
               splitGuard: root.querySelector('#r-split-guard').checked,
               splitDays: Number(root.querySelector('#r-split-days').value),
-              autoSkipReview: root.querySelector('#r-auto-skip').checked
+              autoSkipReview: root.querySelector('#r-auto-skip').checked,
+              supplierEmailMode: root.querySelector('#r-supplier-email-mode').checked
             });
           });
           UI.toast('审批规则已保存并即时生效', 'good');
