@@ -23,12 +23,7 @@
     }
 
     const pendingApprovals = domain.pendingApprovals(state, me).some(function (o) { return o.id === order.id; });
-    const emailMode = domain.approvalConfigOf(state).supplierEmailMode;
-    const canAccept = domain.canAcceptOrder(order, me) &&
-      (emailMode ? ['supplier', 'preparing', 'delivering', 'delivered', 'partial'] : ['delivering', 'delivered', 'partial']).indexOf(order.status) >= 0 &&
-      (order.items || []).some(function (x) {
-        return emailMode ? Number(x.qty || 0) > Number(x.accepted || 0) : Number(x.deliveredQty || 0) > Number(x.accepted || 0);
-      });
+    const canAccept = false;
     // 门店单先经战区审核，该阶段也应允许提交人撤销（与小程序一致）
     const canCancel = (me.role === 'store' || me.role === 'department') &&
       order.submittedBy === me.id &&

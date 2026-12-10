@@ -112,7 +112,6 @@
           '<div class="zb-amt">¥' + UI.money(c.used) + ' <small class="tiny muted" style="font-weight:500">/ ¥' + UI.money(c.total) + '</small></div>' +
           '<div class="bar" style="height:5px;margin-top:6px"><i class="' + pctTone + '" style="width:' + c.usedPct + '%"></i></div>' +
           '<div class="zb-sub mt4">门店 ¥' + UI.money(c.storeUsed) + ' · 部门 ¥' + UI.money(c.deptUsed) + ' · 余 ¥' + UI.money(c.remaining) + '</div>' +
-          '<div class="zb-sub">已验收结算 ¥' + UI.money(c.accepted) + ' · 已锁定对账 ¥' + UI.money(c.reconciled) + '</div>' +
           (me.role === 'central'
             ? '<button class="btn ghost xs mt8" data-export-contract="' + UI.esc(c.id) + '" data-contract-supplier="' + UI.esc(c.supplier) + '">' +
                 UI.icon('download', 'xs') + ' 导出该合同下单明细</button>'
@@ -210,24 +209,21 @@
         '<div class="zone-card mb12">' + zones.map(function (z) {
           return '<div class="zone-box"><div class="zb-name">' + UI.esc(z.key) + '</div>' +
             '<div class="zb-amt">¥' + UI.money(z.requested) + '</div>' +
-            '<div class="zb-sub">' + z.stores + ' 家门店 · ' + z.orders + ' 单 · 已验收 ' + z.rate + '%</div>' +
+            '<div class="zb-sub">' + z.stores + ' 家门店 · ' + z.orders + ' 单</div>' +
             '<div class="bar" style="height:4px;margin-top:6px"><i class="' + tone(z.usedPct) + '" style="width:' + z.usedPct + '%"></i></div>' +
             '<div class="zb-sub">预算占用 ' + z.usedPct + '%（¥' + UI.money(z.usedBudget) + ' / ¥' + UI.money(z.budget) + '）</div>' +
           '</div>';
         }).join('') + '</div>' +
         '<div class="table-scroll"><table class="tbl"><thead><tr>' +
-          '<th>战区</th><th class="r">门店</th><th class="r">订单</th><th class="r">申请</th>' +
-          '<th class="r">已验收</th><th class="r">待验收</th><th class="r">已对账</th>' +
+          '<th>战区</th><th class="r">门店</th><th class="r">订单</th><th class="r">下单金额</th>' +
         '</tr></thead><tbody>' +
         zones.map(function (z) {
           return '<tr><td><span class="strong">' + UI.esc(z.key) + '</span></td>' +
             '<td class="r">' + z.stores + '</td><td class="r">' + z.orders + '</td>' +
-            '<td class="r">' + UI.money(z.requested) + '</td><td class="r">' + UI.money(z.accepted) + '</td>' +
-            '<td class="r">' + UI.money(z.pending) + '</td><td class="r">' + UI.money(z.reconciled) + '</td></tr>';
+            '<td class="r">' + UI.money(z.requested) + '</td></tr>';
         }).join('') +
         '<tr class="tot"><td>合计</td><td class="r">' + sum('stores') + '</td><td class="r">' + sum('orders') + '</td>' +
-          '<td class="r">' + UI.money(sum('requested')) + '</td><td class="r">' + UI.money(sum('accepted')) + '</td>' +
-          '<td class="r">' + UI.money(sum('pending')) + '</td><td class="r">' + UI.money(sum('reconciled')) + '</td></tr>' +
+          '<td class="r">' + UI.money(sum('requested')) + '</td></tr>' +
         '</tbody></table></div>' +
         '<div class="note-box mt12">门店单按收货门店所属战区汇总；部门采购单在「部门」页单独统计，不计入战区金额。预算占用按各门店三科目额度合计计算。</div>' +
       '</div>';
@@ -238,12 +234,11 @@
       return '<div class="card card-pad mt12">' +
         '<div class="section-title mb8">部门采购统计</div>' +
         '<div class="table-scroll"><table class="tbl"><thead><tr>' +
-          '<th>部门</th><th class="r">批次</th><th class="r">申请</th><th class="r">已验收</th><th class="r">已对账</th>' +
+          '<th>部门</th><th class="r">批次</th><th class="r">下单金额</th>' +
         '</tr></thead><tbody>' +
         depts.filter(function (d) { return d.orders > 0; }).map(function (d) {
           return '<tr><td>' + UI.esc(d.department) + '</td><td class="r">' + d.orders + '</td>' +
-            '<td class="r">' + UI.money(d.requested) + '</td><td class="r">' + UI.money(d.accepted) + '</td>' +
-            '<td class="r">' + UI.money(d.reconciled) + '</td></tr>';
+            '<td class="r">' + UI.money(d.requested) + '</td></tr>';
         }).join('') +
         '</tbody></table></div></div>';
     }
@@ -253,12 +248,11 @@
         '<div class="section-title mb8">供应商金额统计</div>' +
         (report.bySupplier.length
           ? '<div class="table-scroll"><table class="tbl"><thead><tr>' +
-              '<th>供应商</th><th class="r">订单</th><th class="r">申请</th><th class="r">已验收</th><th class="r">已对账</th>' +
+              '<th>供应商</th><th class="r">订单</th><th class="r">下单金额</th>' +
             '</tr></thead><tbody>' +
             report.bySupplier.map(function (s) {
               return '<tr><td>' + UI.esc(s.key) + '</td><td class="r">' + s.orders + '</td>' +
-                '<td class="r">' + UI.money(s.requested) + '</td><td class="r">' + UI.money(s.accepted) + '</td>' +
-                '<td class="r">' + UI.money(s.reconciled) + '</td></tr>';
+                '<td class="r">' + UI.money(s.requested) + '</td></tr>';
             }).join('') +
             '</tbody></table></div>'
           : UI.empty('🧾', '暂无供应商数据', '')) +
@@ -398,7 +392,6 @@
               (o.items || []).forEach(function (it) {
                 if (it.supplier !== csup && o.contractRef !== cid) return;
                 const qty = Number(it.qty || 0);
-                const acc = Number(it.accepted || 0);
                 const price = Number(it.price || 0);
                 rows.push([
                   o.id,
@@ -413,10 +406,8 @@
                   [it.spec, it.optionsText].filter(Boolean).join('；'),
                   it.unit || '',
                   qty,
-                  acc,
                   price.toFixed(2),
                   (qty * price).toFixed(2),
-                  (acc * price).toFixed(2),
                   o.receiver || '',
                   o.phone || '',
                   o.address || '',
@@ -427,7 +418,7 @@
             if (!rows.length) { UI.toast('该合同暂无有效下单明细', 'warn'); return; }
             UI.exportCSV(
               '合同下单明细_' + cid + '_' + new Date().toISOString().slice(0, 10) + '.csv',
-              ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '已验收数量', '单价(元)', '下单金额(元)', '实收金额(元)', '收货人', '联系电话', '收货地址', '备注'],
+              ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '单价(元)', '下单金额(元)', '收货人', '联系电话', '收货地址', '备注'],
               rows
             );
           };

@@ -82,11 +82,8 @@
     const st = Store.loadState();
     const counts = badgeCounts(me, st);
 
-    const tabKeys = perm.tabs(me).map(function (t) { return t.key; });
+    const tabKeys = perm.tabs(me).map(function (t) { return t.key; }).filter(function (k) { return k !== 'accept'; });
     const extra = [];
-    if (me.role === 'store' || me.role === 'department') {
-      if (tabKeys.indexOf('accept') < 0) extra.push('accept');
-    }
     if (me.role === 'central') { extra.push('console'); extra.push('recon'); extra.push('budget'); }
     const sideKeys = tabKeys.concat(extra);
 

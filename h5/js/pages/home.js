@@ -111,14 +111,7 @@
         };
       });
     } else if (me.role === 'store' || me.role === 'department') {
-      todos = accepts.slice(0, 3).map(function (o) {
-        return {
-          icon: 'camera', tone: 'good',
-          title: o.id + ' 待验收',
-          sub: (o.store || '') + ' · ¥' + UI.money(o.total),
-          hash: '/accept'
-        };
-      });
+      todos = [];
     } else {
       todos = orders.filter(function (o) {
         const rec = (o.supplierRecords || {})[me.supplier];
