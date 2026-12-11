@@ -113,7 +113,10 @@ function fingerprint(sources) {
   const ids = Object.keys(sources).sort();
   const h = crypto.createHash('sha1');
   ids.forEach(function (id) {
-    h.update(id + '\u0000' + sources[id] + '\u0000');
+    // Windows 下 core.autocrlf=true 会把源文件检出成 CRLF，统一按 LF 计算，
+    // 保证不同平台/行尾配置算出的指纹一致，避免同步代码后误报「产物已过期」。
+    const src = sources[id].replace(/\r\n/g, '\n');
+    h.update(id + '\u0000' + src + '\u0000');
   });
   return h.digest('hex').slice(0, 16);
 }

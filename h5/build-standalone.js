@@ -58,7 +58,10 @@ if (CHECK) {
     console.error('✗ ' + shown + ' 不存在（先跑 node h5/build-standalone.js）');
     process.exit(1);
   }
-  if (fs.readFileSync(OUT, 'utf8') === html) {
+  // Windows 下 core.autocrlf=true 会把产物检出成 CRLF，而内联拼接用的是 LF，
+  // 比较时统一归一化行尾，避免同步代码后误报「单文件版已过期」。
+  const normalize = function (s) { return s.replace(/\r\n/g, '\n'); };
+  if (normalize(fs.readFileSync(OUT, 'utf8')) === normalize(html)) {
     console.log(shown + ' 与源文件一致（' + kb + ' KB，内联 ' + count + ' 个脚本）');
     process.exit(0);
   }
