@@ -31,9 +31,197 @@
     tabs.push({ key: 'supplier', label: '供应商' });
     if (me.role === 'central' || me.role === 'supplier') tabs.push({ key: 'recon', label: '对账' });
 
-    let tab = r.query.tab && tabs.some(function (t) { return t.key === r.query.tab; }) ? r.query.tab : tabs[0].key;
-    if (me.role === 'supplier' && r.query.tab !== 'supplier') tab = r.query.tab === 'recon' ? 'recon' : tabs[0].key;
+    // 数据总览放在第一位作为默认首页；供应商默认仍落在供应商/对账页
+    tabs.unshift({ key: 'overview', label: '数据总览' });
+    let tab = r.query.tab && tabs.some(function (t) { return t.key === r.query.tab; }) ? r.query.tab : 'overview';
+    if (me.role === 'supplier' && r.query.tab !== 'supplier') tab = r.query.tab === 'recon' ? 'recon' : 'supplier';
     const openRecons = {};
+
+    /* ---------------- 可视化图表工具（纯 SVG/CSS，零依赖） ---------------- */
+    const PALETTE = {
+      community: 'var(--cat-community)', customer: 'var(--cat-customer)', marketing: 'var(--cat-marketing)',
+      brand: 'var(--brand)', good: 'var(--good)', warn: 'var(--warn)', violet: 'var(--violet)', info: 'var(--info)'
+    };
+    const STATUS_COLORS = {
+      'supplier': '#94a3b8', 'preparing': '#38bdf8', 'delivering': '#6366f1',
+      'delivered': '#0ea5e9', 'partial': '#f59e0b', 'done': 'var(--good)',
+      'settle-supplier': '#8b5cf6', 'settled': 'var(--good)',
+      'order-review': '#f59e0b', 'budget-region': '#f59e0b', 'budget-central': '#f97316',
+      'amount-approval': '#f97316', 'central-approval': '#f97316', 'revenue-approval': '#f97316',
+      'dept-approval': '#f97316', 'rejected': 'var(--bad)', 'cancelled': '#9ca3af'
+    };
+    function fmtK(n) {
+      n = Number(n || 0);
+      return n >= 10000 ? (n / 10000).toFixed(n % 10000 === 0 ? 0 : 1) + '万' : UI.money(n);
+    }
+    // 环形进度图：value/total，中心显示百分比
+    function donut(value, total, color) {
+      const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(value / total * 100))) : 0;
+      const R = 52, C = 2 * Math.PI * R;
+      const off = C * (1 - pct / 100);
+      return '<div class="donut-wrap">' +
+        '<svg viewBox="0 0 120 120" class="donut">' +
+          '<circle cx="60" cy="60" r="' + R + '" class="donut-track"></circle>' +
+          '<circle cx="60" cy="60" r="' + R + '" class="donut-fill" style="stroke:' + (color || PALETTE.brand) + ';stroke-dasharray:' + C.toFixed(1) + ';stroke-dashoffset:' + off.toFixed(1) + '"></circle>' +
+        '</svg>' +
+        '<div class="donut-center"><b>' + pct + '%</b><span>已使用</span></div>' +
+      '</div>';
+    }
+    // 横向条形：label + 金额 + 占比条
+    function hbar(label, value, max, color, sub) {
+      const pct = max > 0 ? Math.max(0, Math.min(100, Math.round(value / max * 100))) : 0;
+      return '<div class="ch-row">' +
+        '<div class="ch-row-top"><span class="ch-label">' + UI.esc(label) + '</span>' +
+          '<span class="ch-value">¥' + UI.money(value) + '</span></div>' +
+        '<div class="ch-track"><i style="width:' + pct + '%;background:' + (color || PALETTE.brand) + '"></i></div>' +
+        (sub ? '<div class="ch-sub">' + UI.esc(sub) + '</div>' : '') +
+      '</div>';
+    }
+    // 迷你柱状趋势图（近 N 期金额）
+    function trendBars(points, color) {
+      if (!points.length) return '<div class="ch-empty">暂无趋势数据</div>';
+      const max = Math.max.apply(null, points.map(function (p) { return p.value; })) || 1;
+      return '<div class="trend-bars">' + points.map(function (p) {
+        const h = Math.max(4, Math.round(p.value / max * 100));
+        return '<div class="tb-col" title="' + UI.esc(p.label) + '：¥' + UI.money(p.value) + '">' +
+          '<div class="tb-bar" style="height:' + h + '%;background:' + (color || PALETTE.brand) + '"></div>' +
+          '<div class="tb-label">' + UI.esc(p.label) + '</div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    function overviewPanel() {
+      const orders = domain.visibleOrders(state, me);
+      const valid = orders.filter(function (o) { return ['rejected', 'cancelled'].indexOf(o.status) < 0; });
+      const t = report.totals || {};
+      const totalOrders = valid.length;
+      const totalReq = valid.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+      const doneOrders = valid.filter(function (o) { return o.status === 'done' || o.status === 'settled'; }).length;
+      const inFlight = valid.filter(function (o) { return ['supplier', 'preparing', 'delivering', 'delivered', 'partial'].indexOf(o.status) >= 0; }).length;
+
+      // 预算合计（对当前身份可见的门店）
+      const bTotal = budgets.reduce(function (s, b) { return s + Number(b.budget || 0); }, 0);
+      const bUsed = budgets.reduce(function (s, b) { return s + Number(b.used || 0); }, 0);
+
+      // 三大科目（取 budgets[0].items 的 key/name）
+      const subjectKeys = (budgets[0] && budgets[0].items || []).map(function (i) { return i.key; });
+      const subjectNames = (budgets[0] && budgets[0].items || []).map(function (i) { return i.name; });
+      const subjects = subjectKeys.map(function (k, i) {
+        const used = budgets.reduce(function (s, b) {
+          const it = (b.items || []).filter(function (x) { return x.key === k; })[0];
+          return s + (it ? Number(it.used || 0) : 0);
+        }, 0);
+        const budget = budgets.reduce(function (s, b) {
+          const it = (b.items || []).filter(function (x) { return x.key === k; })[0];
+          return s + (it ? Number(it.budget || 0) : 0);
+        }, 0);
+        return { key: k, name: subjectNames[i] || k, used: used, budget: budget };
+      }).filter(function (x) { return x.budget > 0; });
+      const subjectMax = Math.max.apply(null, subjects.map(function (x) { return x.budget; })) || 1;
+
+      // 战区金额（门店单，按战区）
+      const zoneAgg = {};
+      valid.forEach(function (o) {
+        if (o.purchaseType === 'department') return;
+        const k = o.zone || '未归属';
+        if (!zoneAgg[k]) zoneAgg[k] = { key: k, amount: 0, orders: 0 };
+        zoneAgg[k].amount += Number(o.total || 0);
+        zoneAgg[k].orders++;
+      });
+      const zones = Object.keys(zoneAgg).map(function (k) { return zoneAgg[k]; })
+        .sort(function (a, b) { return b.amount - a.amount; });
+      const zoneMax = Math.max.apply(null, zones.map(function (z) { return z.amount; })) || 1;
+
+      // 订单状态分布
+      const statusAgg = {};
+      valid.forEach(function (o) {
+        const k = o.status || 'unknown';
+        if (!statusAgg[k]) statusAgg[k] = { key: k, n: 0, amount: 0 };
+        statusAgg[k].n++;
+        statusAgg[k].amount += Number(o.total || 0);
+      });
+      const statusList = Object.keys(statusAgg).map(function (k) {
+        return Object.assign({ label: BIZ.fmt.statusLabel(k) || k, color: STATUS_COLORS[k] || PALETTE.info }, statusAgg[k]);
+      }).sort(function (a, b) { return b.n - a.n; });
+      const statusMax = Math.max.apply(null, statusList.map(function (s) { return s.n; })) || 1;
+
+      // 月度下单趋势（最近 6 个有数据的月份）
+      const monthAgg = {};
+      valid.forEach(function (o) {
+        const m = String(o.createdAt || o.created || '').slice(0, 7);
+        if (!m) return;
+        if (!monthAgg[m]) monthAgg[m] = { key: m, amount: 0 };
+        monthAgg[m].amount += Number(o.total || 0);
+      });
+      const months = Object.keys(monthAgg).sort().slice(-6).map(function (m) {
+        return { label: m.slice(5) + '月', value: monthAgg[m].amount };
+      });
+
+      const kpis = [
+        { label: '下单总额', value: '¥' + UI.money(totalReq), sub: totalOrders + ' 笔有效订单', color: PALETTE.brand, icon: 'box' },
+        { label: '预算占用', value: '¥' + UI.money(bUsed), sub: bTotal > 0 ? '占总额度 ' + Math.round(bUsed / bTotal * 100) + '%' : '暂无预算', color: PALETTE.warn, icon: 'chart' },
+        { label: '已完成', value: doneOrders + ' 单', sub: '已收货 / 已结算', color: PALETTE.good, icon: 'check' },
+        { label: '进行中', value: inFlight + ' 单', sub: '待发货 / 配送中', color: PALETTE.violet, icon: 'truck' }
+      ];
+
+      return '<div class="ov">' +
+        '<div class="ov-kpis">' + kpis.map(function (k) {
+          return '<div class="ov-kpi"><div class="ov-kpi-top"><span>' + k.label + '</span>' +
+            '<span class="ov-kpi-ic" style="color:' + k.color + '">' + UI.icon(k.icon, 'sm') + '</span></div>' +
+            '<div class="ov-kpi-val" style="color:' + k.color + '">' + k.value + '</div>' +
+            '<div class="ov-kpi-sub">' + UI.esc(k.sub) + '</div></div>';
+        }).join('') + '</div>' +
+
+        '<div class="ov-grid">' +
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">预算执行率 <span class="ov-hint">' + budgets.length + ' 家门店</span></div>' +
+            '<div class="ov-donut-row">' + donut(bUsed, bTotal, PALETTE.brand) +
+              '<div class="ov-legend">' +
+                '<div><i style="background:' + PALETTE.brand + '"></i>已占用 <b>¥' + UI.money(bUsed) + '</b></div>' +
+                '<div><i style="background:#eef2f7"></i>可用 <b>¥' + UI.money(Math.max(0, bTotal - bUsed)) + '</b></div>' +
+                '<div class="ov-legend-total">总额度 ¥' + UI.money(bTotal) + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">月度下单趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' +
+            trendBars(months, PALETTE.brand) +
+          '</div>' +
+
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">预算科目占用 <span class="ov-hint">按科目</span></div>' +
+            (subjects.length ? subjects.map(function (s) {
+              return hbar(s.name, s.used, subjectMax, PALETTE[s.key] || PALETTE.brand,
+                '预算 ¥' + UI.money(s.budget) + ' · 占用 ' + (s.budget > 0 ? Math.round(s.used / s.budget * 100) : 0) + '%');
+            }).join('') : '<div class="ch-empty">暂无预算科目数据</div>') +
+          '</div>' +
+
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">战区下单金额 <span class="ov-hint">' + zones.length + ' 个战区</span></div>' +
+            (zones.length ? zones.map(function (z) {
+              return hbar(z.key, z.amount, zoneMax, PALETTE.brand, z.orders + ' 笔订单');
+            }).join('') : '<div class="ch-empty">暂无战区数据</div>') +
+          '</div>' +
+
+          '<div class="ov-card ov-wide">' +
+            '<div class="ov-card-h">订单状态分布 <span class="ov-hint">' + totalOrders + ' 笔订单</span></div>' +
+            '<div class="ov-status">' + statusList.map(function (s) {
+              const pct = Math.round(s.n / totalOrders * 100);
+              return '<div class="os-item">' +
+                '<div class="os-dot" style="background:' + s.color + '"></div>' +
+                '<div class="os-name">' + UI.esc(s.label) + '</div>' +
+                '<div class="os-bar"><i style="width:' + Math.round(s.n / statusMax * 100) + '%;background:' + s.color + '"></i></div>' +
+                '<div class="os-num">' + s.n + ' <span>单</span></div>' +
+                '<div class="os-amt">¥' + UI.money(s.amount) + '</div>' +
+              '</div>';
+            }).join('') + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="note-box mt12">数据总览按当前身份可见范围统计（部门采购单不计入战区金额）。下方各标签页提供合同、预算与对账的明细表格与导出。</div>' +
+      '</div>';
+    }
 
     function budgetTable() {
       if (!budgets.length) return UI.empty('📊', '当前身份无预算视图', '');
@@ -377,7 +565,8 @@
     function renderBody() {
       refreshData();
       const host = root.querySelector('#report-body');
-      if (tab === 'budget') host.innerHTML = budgetTable();
+      if (tab === 'overview') host.innerHTML = overviewPanel();
+      else if (tab === 'budget') host.innerHTML = budgetTable();
       else if (tab === 'contract') host.innerHTML = contractTable();
       else if (tab === 'zone') host.innerHTML = zoneTable() + deptTable();
       else if (tab === 'dept') host.innerHTML = deptTable() || UI.empty('🏢', '暂无部门采购数据', '');

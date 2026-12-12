@@ -259,20 +259,30 @@
    * 再异步提交给服务端用真实身份重放；服务端返回权威 state 覆盖本地。
    * 页面调用的签名和返回值完全不变，所以 16 个页面无需改动。
    */
-  function mutate(fn) {
+  function mutate(fn, opts) {
+    opts = opts || {};
     const st = Store.loadState();
     const me = Session.current();
     const R = window.Remote;
-    const before = (R && R.enabled) ? JSON.stringify(st) : '';
+    const shared = !!(R && R.enabled);
+    const before = shared ? JSON.stringify(st) : '';
     const out = (R && R.record) ? R.record(st, fn, me) : { result: fn(st, me), calls: [] };
     const result = out.result;
     Store.saveState(st);
-    if (result) {
+    // confirmFlow：共享模式下审计以服务端权威结果为准，本地不预写，
+    // 避免服务端拒绝后留下"确认收货"这类假流水（老调用不受影响）。
+    if (result && (!opts.confirmFlow || !shared)) {
       if (result.audit) Store.appendAudit([result.audit]);
       if (result.audits) Store.appendAudit(result.audits);
     }
     renderChrome();
-    if (R && R.commit) R.commit(out.calls, before);
+    if (R && R.commit) {
+      R.commit(out.calls, before, opts);
+    } else if (opts.confirmFlow) {
+      // demo 模式无服务端：本地执行即成功
+      if (opts.onDone) opts.onDone(null);
+      App.reload();
+    }
     return result;
   }
 

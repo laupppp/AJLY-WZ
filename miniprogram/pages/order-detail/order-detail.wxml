@@ -27,7 +27,6 @@
     <view class="kv"><text class="k">采购用途</text><text class="v">{{order.purpose}}</text></view>
     <view class="kv"><text class="k">收货地址</text><text class="v">{{order.address}}</text></view>
     <view class="kv"><text class="k">收货人</text><text class="v">{{order.receiver}}</text></view>
-    <view class="kv"><text class="k">期望交付</text><text class="v">{{order.due}}</text></view>
     <view class="kv" wx:if="{{order.note}}"><text class="k">备注</text><text class="v">{{order.note}}</text></view>
   </view>
 

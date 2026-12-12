@@ -425,6 +425,12 @@ body[data-page="login"] .topbar { display: none; }
 .step-btn .ic { width: 14px; height: 14px; stroke-width: 2.2; }
 .step-qty { min-width: 18px; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .step-qty.zero { display: none; }
+/* 数量可直接填写：目录步进器、采购清单弹层与结算页行级共用 */
+.step-qty-input, .qty-input { box-sizing: border-box; height: 26px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0 3px; }
+.step-qty-input { width: 46px; font-size: 13px; }
+.qty-input { width: 52px; font-size: 11.5px; color: var(--ink-2); }
+.step-qty-input:focus, .qty-input:focus { outline: none; border-color: var(--brand-2); }
+.qty-edit { width: 60px; flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 
 .more { width: 100%; margin: 10px 0 6px; padding: 11px; border-radius: 12px; background: #fff; border: 1px dashed var(--line); color: var(--muted); font-size: 12px; }
 
@@ -945,6 +951,68 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
 }
 
 
+/* ---------------- 数据总览可视化图表 ---------------- */
+.ov { padding-bottom: 4px; }
+.ov-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.ov-kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; position: relative; overflow: hidden; }
+.ov-kpi::after { content: ''; position: absolute; right: -18px; top: -18px; width: 60px; height: 60px; border-radius: 50%; background: currentColor; opacity: .04; }
+.ov-kpi-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.ov-kpi-ic { display: inline-flex; opacity: .9; }
+.ov-kpi-val { font-size: clamp(18px, 2.4vw, 26px); font-weight: 800; letter-spacing: -.5px; margin-top: 6px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.ov-kpi-sub { font-size: 10.5px; color: var(--muted-2); margin-top: 4px; }
+.ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ov-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-height: 150px; }
+.ov-wide { grid-column: 1 / -1; }
+.ov-card-h { font-size: 13px; font-weight: 700; color: var(--ink); display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+.ov-hint { font-size: 10.5px; font-weight: 400; color: var(--muted-2); }
+.ov-donut-row { display: flex; align-items: center; gap: 20px; }
+.donut-wrap { position: relative; width: 120px; height: 120px; flex: 0 0 auto; }
+.donut { width: 120px; height: 120px; transform: rotate(-90deg); }
+.donut-track { fill: none; stroke: #eef2f7; stroke-width: 11; }
+.donut-fill { fill: none; stroke-width: 11; stroke-linecap: round; transition: stroke-dashoffset .5s ease; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.donut-center b { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.donut-center span { font-size: 10px; color: var(--muted-2); margin-top: 3px; }
+.ov-legend { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ov-legend > div { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.ov-legend i { width: 9px; height: 9px; border-radius: 3px; flex: 0 0 auto; }
+.ov-legend b { color: var(--ink); font-variant-numeric: tabular-nums; margin-left: auto; }
+.ov-legend .ov-legend-total { border-top: 1px dashed var(--line); padding-top: 7px; color: var(--muted-2); font-size: 10.5px; }
+
+.ch-row { margin-bottom: 11px; }
+.ch-row:last-child { margin-bottom: 0; }
+.ch-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ch-label { font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.ch-value { font-size: 12px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ch-track { height: 8px; border-radius: 999px; background: #eef2f7; overflow: hidden; margin-top: 5px; }
+.ch-track i { display: block; height: 100%; border-radius: 999px; transition: width .5s ease; }
+.ch-sub { font-size: 10px; color: var(--muted-2); margin-top: 3px; }
+.ch-empty { font-size: 12px; color: var(--muted-2); text-align: center; padding: 24px 0; }
+
+.trend-bars { display: flex; align-items: flex-end; gap: 6px; height: 108px; padding-top: 8px; }
+.tb-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px; }
+.tb-bar { width: 100%; max-width: 34px; border-radius: 5px 5px 0 0; opacity: .88; min-height: 4px; transition: height .5s ease; }
+.tb-label { font-size: 10px; color: var(--muted-2); white-space: nowrap; }
+
+.ov-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 22px; }
+.os-item { display: grid; grid-template-columns: 10px minmax(60px, 1fr) minmax(40px, 80px) auto auto; align-items: center; gap: 8px; }
+.os-dot { width: 9px; height: 9px; border-radius: 50%; }
+.os-name { font-size: 11.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-bar { height: 6px; border-radius: 999px; background: #eef2f7; overflow: hidden; }
+.os-bar i { display: block; height: 100%; border-radius: 999px; }
+.os-num { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.os-num span { font-size: 10px; font-weight: 400; color: var(--muted-2); }
+.os-amt { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+
+@media (max-width: 720px) {
+  .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ov-grid { grid-template-columns: 1fr; gap: 10px; }
+  .ov-card { min-height: 0; padding: 13px 13px; }
+  .ov-donut-row { gap: 14px; }
+  .donut-wrap, .donut { width: 104px; height: 104px; }
+  .ov-status { grid-template-columns: 1fr; gap: 9px; }
+}
+
 </style>
 </head>
 <body>
@@ -1049,7 +1117,7 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T10:35:39.927Z
+ * 生成时间：2026-12-12T17:25:00.648Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
  * 源文件指纹：ba5e12c0a66d0d88
  */
@@ -5689,7 +5757,8 @@ module.exports = {
   }
 
   /* ---------- 3. 提交动作 ---------- */
-  function commit(calls, beforeSnapshot) {
+  function commit(calls, beforeSnapshot, opts) {
+    opts = opts || {};
     if (!ENABLED || !calls || !calls.length) return;
     busy = true;
     const st = (global.Store && Store.loadState()) || {};
@@ -5707,14 +5776,26 @@ module.exports = {
     }).then(function (data) {
       if (data.state) applyState(data.state);
       if (data.error) {
-        toast(data.error, 'warn');
+        // confirmFlow：把失败交给页面处理，不再显示"先成功后失败"的假提示
+        if (opts.confirmFlow) {
+          if (opts.onDone) opts.onDone(data.error);
+        } else {
+          toast(data.error, 'warn');
+        }
+      } else if (opts.confirmFlow && opts.onDone) {
+        opts.onDone(null);
       }
       // 成功或拒绝后都用服务端权威 state 重绘，保证各端一致
       if (global.App && App.reload) App.reload();
     }).catch(function (err) {
       // 服务端不可达：撤销本次乐观修改，避免本地与服务端长期分叉
       try { applyState(JSON.parse(beforeSnapshot)); } catch (e) { /* ignore */ }
-      toast('连不上服务端，本次操作已撤销：' + (err.message || '网络错误'), 'warn');
+      const msg = '连不上服务端，本次操作已撤销：' + (err.message || '网络错误');
+      if (opts.confirmFlow) {
+        if (opts.onDone) opts.onDone(msg);
+      } else {
+        toast(msg, 'warn');
+      }
       if (global.App && App.reload) App.reload();
     }).then(function () { busy = false; });
   }
@@ -7153,7 +7234,7 @@ module.exports = {
             '<div class="prod-act">' +
               (qty
                 ? '<div class="stepper"><button class="step-btn" data-minus="' + UI.esc(p.id) + '">' + UI.icon('minus') + '</button>' +
-                  '<span class="step-qty">' + qty + '</span>' +
+                  '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + UI.esc(p.id) + '" value="' + qty + '" aria-label="数量，可直接填写">' +
                   '<button class="step-btn" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button></div>'
                 : '<button class="step-btn add" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button>') +
             '</div>' +
@@ -7266,12 +7347,12 @@ module.exports = {
         const has = act.querySelector('.stepper');
         if (qty && !has) {
           act.innerHTML = '<div class="stepper"><button class="step-btn" data-minus="' + id + '">' + UI.icon('minus') + '</button>' +
-            '<span class="step-qty">' + qty + '</span>' +
+            '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + id + '" value="' + qty + '" aria-label="数量，可直接填写">' +
             '<button class="step-btn" data-plus="' + id + '">' + UI.icon('plus') + '</button></div>';
         } else if (!qty && has) {
           act.innerHTML = '<button class="step-btn add" data-plus="' + id + '">' + UI.icon('plus') + '</button>';
         } else if (has) {
-          act.querySelector('.step-qty').textContent = qty;
+          act.querySelector('.step-qty-input').value = qty;
         }
       });
     }
@@ -7316,6 +7397,25 @@ module.exports = {
       if (counter) { /* 数量变化不影响条目数 */ }
     }
 
+    // 直接填数字：复用 changeQty 的物料类型冲突、9999 上限与持久化逻辑。
+    // 填 0 / 清空表示移除该商品；冲突弹窗取消时把输入框恢复为清单真实值。
+    function applyQtyInput(el, onApplied) {
+      const id = el.dataset.setqty || el.dataset.sheetQty;
+      if (!id || !PMAP[id]) return;
+      const cur = cart.lines[id] || 0;
+      const raw = String(el.value === undefined ? '' : el.value).trim();
+      const next = Number(raw);
+      if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(next) || next > 9999) {
+        UI.toast('数量需为 1 至 9999 的整数', 'error', 2400);
+        el.value = cur || '';
+        return;
+      }
+      if (next === cur) { el.value = cur; return; }
+      changeQty(id, next - cur);
+      renderCart();
+      if (onApplied) onApplied();
+    }
+
     function openCart() {
       if (!totals().qty) return;
 
@@ -7327,7 +7427,7 @@ module.exports = {
             return '<div class="ship-line"><span class="nm">' + UI.esc(x.product.name) +
               '<small>¥' + UI.money2(x.product.price) + ' / ' + UI.esc(x.product.unit || '件') + '</small></span>' +
               '<button class="step-btn" data-sheet-minus="' + UI.esc(x.id) + '">' + UI.icon('minus') + '</button>' +
-              '<span class="step-qty">' + x.qty + '</span>' +
+              '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-sheet-qty="' + UI.esc(x.id) + '" value="' + x.qty + '" aria-label="数量，可直接填写">' +
               '<button class="step-btn" data-sheet-plus="' + UI.esc(x.id) + '">' + UI.icon('plus') + '</button></div>';
           }).join('') + '</div>';
       }
@@ -7354,6 +7454,16 @@ module.exports = {
             if (!totals().qty) { s.close(); return; }
             bodyEl.innerHTML = bodyHtml();
             s.setSub('合计 ¥' + UI.money2(totals().amount));
+          });
+          // 数量可直接填写，回车或失焦后刷新清单与合计
+          bodyEl.addEventListener('change', function (e) {
+            const el = e.target.closest('[data-sheet-qty]');
+            if (!el) return;
+            applyQtyInput(el, function () {
+              if (!totals().qty) { s.close(); return; }
+              bodyEl.innerHTML = bodyHtml();
+              s.setSub('合计 ¥' + UI.money2(totals().amount));
+            });
           });
         }
       });
@@ -7435,6 +7545,12 @@ module.exports = {
       if (minus) {
         changeQty(minus.dataset.minus, -1);
       }
+    });
+
+    // 商品列表里的数量输入框：直接填数字，回车或失焦后生效
+    root.addEventListener('change', function (e) {
+      const el = e.target.closest('[data-setqty]');
+      if (el) applyQtyInput(el);
     });
 
     const input = root.querySelector('#q');
@@ -7794,6 +7910,23 @@ module.exports = {
           renderQuote();
         };
       });
+      // 数量可直接填写：回车或失焦时提交，避免每敲一个字符就重绘明细区抢走焦点
+      host.querySelectorAll('[data-lqty]').forEach(function (el) {
+        el.onchange = function () {
+          const ln = lineOf(el.dataset.lqty);
+          if (!ln) return;
+          const raw = String(el.value || '').trim();
+          const next = Number(raw);
+          if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(next) || next < 1 || next > 9999) {
+            UI.toast('单行数量需为 1 至 9999 的整数', 'error');
+            el.value = ln.qty;
+            return;
+          }
+          if (next === ln.qty) return;
+          ln.qty = next;
+          renderQuote();
+        };
+      });
       host.querySelectorAll('[data-lsplit]').forEach(function (b) {
         b.onclick = function () {
           const ln = lineOf(b.dataset.lsplit);
@@ -7854,7 +7987,9 @@ module.exports = {
         }).join('');
         return '<div class="item-line" data-lkey="' + UI.esc(ln.key) + '" style="flex-wrap:wrap">' +
           '<span class="nm">' + UI.esc(p.name) + '<small>' + UI.esc(p.spec || '') + '</small></span>' +
-          '<span class="qty">×' + ln.qty + '</span>' +
+          '<span class="qty-edit"><span class="tiny muted">×</span>' +
+            '<input class="qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" ' +
+            'data-lqty="' + UI.esc(ln.key) + '" value="' + ln.qty + '" aria-label="数量，可直接填写"></span>' +
           '<span class="amt">¥' + UI.money(lineAmount(ln)) + '</span>' +
           optHtml +
           '<div style="width:100%;display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">' +
@@ -8736,7 +8871,15 @@ module.exports = {
         String(order.submittedBy || '') === String(me.id || ''));
 
     const steps = UI.stepsOf(order);
-    const audits = Store.listAudit(order.id).slice().sort(function (a, b) {
+    // 流转记录以服务端审计为准（共享模式）：本地乐观写入的假流水不会污染历史。
+    // demo 模式无服务端审计，仍用本地缓存。
+    const remoteAudits = (state.serverAudit || []).filter(function (a) {
+      return a && String(a.orderId || '') === String(order.id || '');
+    });
+    const audits = (window.Remote && Remote.enabled && state.serverAudit
+      ? remoteAudits
+      : Store.listAudit(order.id).slice()
+    ).sort(function (a, b) {
       return String(a.at || '').localeCompare(String(b.at || ''));
     });
 
@@ -8776,12 +8919,6 @@ module.exports = {
         '<div class="kv"><span class="k">收货人</span><span class="v">' + UI.esc(order.receiver || '') + (order.phone ? ' · ' + UI.esc(order.phone) : '') + '</span></div>' +
         '<div class="kv"><span class="k">地址</span><span class="v">' + UI.esc(order.address || '') + '</span></div>' +
         '<div class="kv"><span class="k">用途</span><span class="v">' + UI.esc(order.purpose || '') + '</span></div>' +
-        '<div class="kv"><span class="k">期望到货</span><span class="v">' + UI.esc(order.due || '待供应商确认') + '</span></div>' +
-        (order.mailSentAt || order.status === 'supplier'
-          ? '<div class="kv"><span class="k">邮件通知</span><span class="v">' +
-              (order.mailSentAt ? ('已于 ' + UI.esc(BIZ.fmt.fullTime(order.mailSentAt)) + ' 发给供应商') : '待定时汇总发送给供应商') +
-            '</span></div>'
-          : '') +
         (order.tracking && order.tracking.trackingNo
           ? '<div class="kv"><span class="k">物流单号</span><span class="v">' +
               UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
@@ -8874,9 +9011,13 @@ module.exports = {
       }).then(function (ok) {
         if (!ok) return;
         try {
-          App.mutate(function (st, ses) { return BIZ.domain.confirmReceipt(st, ses, { orderId: order.id }); });
-          UI.toast('已确认收货，订单已完成', 'good');
-          App.reload();
+          App.mutate(function (st, ses) { return BIZ.domain.confirmReceipt(st, ses, { orderId: order.id }); }, {
+            confirmFlow: true,
+            onDone: function (err) {
+              if (err) UI.toast(err, 'error', 3000);
+              else UI.toast('已确认收货，订单已完成', 'good');
+            }
+          });
         } catch (e) { UI.toast(e.message, 'error', 2600); }
       });
     };
@@ -8893,9 +9034,13 @@ module.exports = {
           { label: '提交并通知供应商', cls: 'primary', onClick: function (s) {
               const note = (s.body.querySelector('#issue-note').value || '').trim();
               try {
-                App.mutate(function (st, ses) { return BIZ.domain.reportDeliveryIssue(st, ses, { orderId: order.id, note: note }); });
-                UI.toast('已记录异常并通知供应商', 'good');
-                App.reload();
+                App.mutate(function (st, ses) { return BIZ.domain.reportDeliveryIssue(st, ses, { orderId: order.id, note: note }); }, {
+                  confirmFlow: true,
+                  onDone: function (err) {
+                    if (err) UI.toast(err, 'error', 3000);
+                    else UI.toast('已记录异常并通知供应商', 'good');
+                  }
+                });
               } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
             } }
         ]
@@ -10265,9 +10410,197 @@ module.exports = {
     tabs.push({ key: 'supplier', label: '供应商' });
     if (me.role === 'central' || me.role === 'supplier') tabs.push({ key: 'recon', label: '对账' });
 
-    let tab = r.query.tab && tabs.some(function (t) { return t.key === r.query.tab; }) ? r.query.tab : tabs[0].key;
-    if (me.role === 'supplier' && r.query.tab !== 'supplier') tab = r.query.tab === 'recon' ? 'recon' : tabs[0].key;
+    // 数据总览放在第一位作为默认首页；供应商默认仍落在供应商/对账页
+    tabs.unshift({ key: 'overview', label: '数据总览' });
+    let tab = r.query.tab && tabs.some(function (t) { return t.key === r.query.tab; }) ? r.query.tab : 'overview';
+    if (me.role === 'supplier' && r.query.tab !== 'supplier') tab = r.query.tab === 'recon' ? 'recon' : 'supplier';
     const openRecons = {};
+
+    /* ---------------- 可视化图表工具（纯 SVG/CSS，零依赖） ---------------- */
+    const PALETTE = {
+      community: 'var(--cat-community)', customer: 'var(--cat-customer)', marketing: 'var(--cat-marketing)',
+      brand: 'var(--brand)', good: 'var(--good)', warn: 'var(--warn)', violet: 'var(--violet)', info: 'var(--info)'
+    };
+    const STATUS_COLORS = {
+      'supplier': '#94a3b8', 'preparing': '#38bdf8', 'delivering': '#6366f1',
+      'delivered': '#0ea5e9', 'partial': '#f59e0b', 'done': 'var(--good)',
+      'settle-supplier': '#8b5cf6', 'settled': 'var(--good)',
+      'order-review': '#f59e0b', 'budget-region': '#f59e0b', 'budget-central': '#f97316',
+      'amount-approval': '#f97316', 'central-approval': '#f97316', 'revenue-approval': '#f97316',
+      'dept-approval': '#f97316', 'rejected': 'var(--bad)', 'cancelled': '#9ca3af'
+    };
+    function fmtK(n) {
+      n = Number(n || 0);
+      return n >= 10000 ? (n / 10000).toFixed(n % 10000 === 0 ? 0 : 1) + '万' : UI.money(n);
+    }
+    // 环形进度图：value/total，中心显示百分比
+    function donut(value, total, color) {
+      const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(value / total * 100))) : 0;
+      const R = 52, C = 2 * Math.PI * R;
+      const off = C * (1 - pct / 100);
+      return '<div class="donut-wrap">' +
+        '<svg viewBox="0 0 120 120" class="donut">' +
+          '<circle cx="60" cy="60" r="' + R + '" class="donut-track"></circle>' +
+          '<circle cx="60" cy="60" r="' + R + '" class="donut-fill" style="stroke:' + (color || PALETTE.brand) + ';stroke-dasharray:' + C.toFixed(1) + ';stroke-dashoffset:' + off.toFixed(1) + '"></circle>' +
+        '</svg>' +
+        '<div class="donut-center"><b>' + pct + '%</b><span>已使用</span></div>' +
+      '</div>';
+    }
+    // 横向条形：label + 金额 + 占比条
+    function hbar(label, value, max, color, sub) {
+      const pct = max > 0 ? Math.max(0, Math.min(100, Math.round(value / max * 100))) : 0;
+      return '<div class="ch-row">' +
+        '<div class="ch-row-top"><span class="ch-label">' + UI.esc(label) + '</span>' +
+          '<span class="ch-value">¥' + UI.money(value) + '</span></div>' +
+        '<div class="ch-track"><i style="width:' + pct + '%;background:' + (color || PALETTE.brand) + '"></i></div>' +
+        (sub ? '<div class="ch-sub">' + UI.esc(sub) + '</div>' : '') +
+      '</div>';
+    }
+    // 迷你柱状趋势图（近 N 期金额）
+    function trendBars(points, color) {
+      if (!points.length) return '<div class="ch-empty">暂无趋势数据</div>';
+      const max = Math.max.apply(null, points.map(function (p) { return p.value; })) || 1;
+      return '<div class="trend-bars">' + points.map(function (p) {
+        const h = Math.max(4, Math.round(p.value / max * 100));
+        return '<div class="tb-col" title="' + UI.esc(p.label) + '：¥' + UI.money(p.value) + '">' +
+          '<div class="tb-bar" style="height:' + h + '%;background:' + (color || PALETTE.brand) + '"></div>' +
+          '<div class="tb-label">' + UI.esc(p.label) + '</div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    function overviewPanel() {
+      const orders = domain.visibleOrders(state, me);
+      const valid = orders.filter(function (o) { return ['rejected', 'cancelled'].indexOf(o.status) < 0; });
+      const t = report.totals || {};
+      const totalOrders = valid.length;
+      const totalReq = valid.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+      const doneOrders = valid.filter(function (o) { return o.status === 'done' || o.status === 'settled'; }).length;
+      const inFlight = valid.filter(function (o) { return ['supplier', 'preparing', 'delivering', 'delivered', 'partial'].indexOf(o.status) >= 0; }).length;
+
+      // 预算合计（对当前身份可见的门店）
+      const bTotal = budgets.reduce(function (s, b) { return s + Number(b.budget || 0); }, 0);
+      const bUsed = budgets.reduce(function (s, b) { return s + Number(b.used || 0); }, 0);
+
+      // 三大科目（取 budgets[0].items 的 key/name）
+      const subjectKeys = (budgets[0] && budgets[0].items || []).map(function (i) { return i.key; });
+      const subjectNames = (budgets[0] && budgets[0].items || []).map(function (i) { return i.name; });
+      const subjects = subjectKeys.map(function (k, i) {
+        const used = budgets.reduce(function (s, b) {
+          const it = (b.items || []).filter(function (x) { return x.key === k; })[0];
+          return s + (it ? Number(it.used || 0) : 0);
+        }, 0);
+        const budget = budgets.reduce(function (s, b) {
+          const it = (b.items || []).filter(function (x) { return x.key === k; })[0];
+          return s + (it ? Number(it.budget || 0) : 0);
+        }, 0);
+        return { key: k, name: subjectNames[i] || k, used: used, budget: budget };
+      }).filter(function (x) { return x.budget > 0; });
+      const subjectMax = Math.max.apply(null, subjects.map(function (x) { return x.budget; })) || 1;
+
+      // 战区金额（门店单，按战区）
+      const zoneAgg = {};
+      valid.forEach(function (o) {
+        if (o.purchaseType === 'department') return;
+        const k = o.zone || '未归属';
+        if (!zoneAgg[k]) zoneAgg[k] = { key: k, amount: 0, orders: 0 };
+        zoneAgg[k].amount += Number(o.total || 0);
+        zoneAgg[k].orders++;
+      });
+      const zones = Object.keys(zoneAgg).map(function (k) { return zoneAgg[k]; })
+        .sort(function (a, b) { return b.amount - a.amount; });
+      const zoneMax = Math.max.apply(null, zones.map(function (z) { return z.amount; })) || 1;
+
+      // 订单状态分布
+      const statusAgg = {};
+      valid.forEach(function (o) {
+        const k = o.status || 'unknown';
+        if (!statusAgg[k]) statusAgg[k] = { key: k, n: 0, amount: 0 };
+        statusAgg[k].n++;
+        statusAgg[k].amount += Number(o.total || 0);
+      });
+      const statusList = Object.keys(statusAgg).map(function (k) {
+        return Object.assign({ label: BIZ.fmt.statusLabel(k) || k, color: STATUS_COLORS[k] || PALETTE.info }, statusAgg[k]);
+      }).sort(function (a, b) { return b.n - a.n; });
+      const statusMax = Math.max.apply(null, statusList.map(function (s) { return s.n; })) || 1;
+
+      // 月度下单趋势（最近 6 个有数据的月份）
+      const monthAgg = {};
+      valid.forEach(function (o) {
+        const m = String(o.createdAt || o.created || '').slice(0, 7);
+        if (!m) return;
+        if (!monthAgg[m]) monthAgg[m] = { key: m, amount: 0 };
+        monthAgg[m].amount += Number(o.total || 0);
+      });
+      const months = Object.keys(monthAgg).sort().slice(-6).map(function (m) {
+        return { label: m.slice(5) + '月', value: monthAgg[m].amount };
+      });
+
+      const kpis = [
+        { label: '下单总额', value: '¥' + UI.money(totalReq), sub: totalOrders + ' 笔有效订单', color: PALETTE.brand, icon: 'box' },
+        { label: '预算占用', value: '¥' + UI.money(bUsed), sub: bTotal > 0 ? '占总额度 ' + Math.round(bUsed / bTotal * 100) + '%' : '暂无预算', color: PALETTE.warn, icon: 'chart' },
+        { label: '已完成', value: doneOrders + ' 单', sub: '已收货 / 已结算', color: PALETTE.good, icon: 'check' },
+        { label: '进行中', value: inFlight + ' 单', sub: '待发货 / 配送中', color: PALETTE.violet, icon: 'truck' }
+      ];
+
+      return '<div class="ov">' +
+        '<div class="ov-kpis">' + kpis.map(function (k) {
+          return '<div class="ov-kpi"><div class="ov-kpi-top"><span>' + k.label + '</span>' +
+            '<span class="ov-kpi-ic" style="color:' + k.color + '">' + UI.icon(k.icon, 'sm') + '</span></div>' +
+            '<div class="ov-kpi-val" style="color:' + k.color + '">' + k.value + '</div>' +
+            '<div class="ov-kpi-sub">' + UI.esc(k.sub) + '</div></div>';
+        }).join('') + '</div>' +
+
+        '<div class="ov-grid">' +
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">预算执行率 <span class="ov-hint">' + budgets.length + ' 家门店</span></div>' +
+            '<div class="ov-donut-row">' + donut(bUsed, bTotal, PALETTE.brand) +
+              '<div class="ov-legend">' +
+                '<div><i style="background:' + PALETTE.brand + '"></i>已占用 <b>¥' + UI.money(bUsed) + '</b></div>' +
+                '<div><i style="background:#eef2f7"></i>可用 <b>¥' + UI.money(Math.max(0, bTotal - bUsed)) + '</b></div>' +
+                '<div class="ov-legend-total">总额度 ¥' + UI.money(bTotal) + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">月度下单趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' +
+            trendBars(months, PALETTE.brand) +
+          '</div>' +
+
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">预算科目占用 <span class="ov-hint">按科目</span></div>' +
+            (subjects.length ? subjects.map(function (s) {
+              return hbar(s.name, s.used, subjectMax, PALETTE[s.key] || PALETTE.brand,
+                '预算 ¥' + UI.money(s.budget) + ' · 占用 ' + (s.budget > 0 ? Math.round(s.used / s.budget * 100) : 0) + '%');
+            }).join('') : '<div class="ch-empty">暂无预算科目数据</div>') +
+          '</div>' +
+
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">战区下单金额 <span class="ov-hint">' + zones.length + ' 个战区</span></div>' +
+            (zones.length ? zones.map(function (z) {
+              return hbar(z.key, z.amount, zoneMax, PALETTE.brand, z.orders + ' 笔订单');
+            }).join('') : '<div class="ch-empty">暂无战区数据</div>') +
+          '</div>' +
+
+          '<div class="ov-card ov-wide">' +
+            '<div class="ov-card-h">订单状态分布 <span class="ov-hint">' + totalOrders + ' 笔订单</span></div>' +
+            '<div class="ov-status">' + statusList.map(function (s) {
+              const pct = Math.round(s.n / totalOrders * 100);
+              return '<div class="os-item">' +
+                '<div class="os-dot" style="background:' + s.color + '"></div>' +
+                '<div class="os-name">' + UI.esc(s.label) + '</div>' +
+                '<div class="os-bar"><i style="width:' + Math.round(s.n / statusMax * 100) + '%;background:' + s.color + '"></i></div>' +
+                '<div class="os-num">' + s.n + ' <span>单</span></div>' +
+                '<div class="os-amt">¥' + UI.money(s.amount) + '</div>' +
+              '</div>';
+            }).join('') + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="note-box mt12">数据总览按当前身份可见范围统计（部门采购单不计入战区金额）。下方各标签页提供合同、预算与对账的明细表格与导出。</div>' +
+      '</div>';
+    }
 
     function budgetTable() {
       if (!budgets.length) return UI.empty('📊', '当前身份无预算视图', '');
@@ -10611,7 +10944,8 @@ module.exports = {
     function renderBody() {
       refreshData();
       const host = root.querySelector('#report-body');
-      if (tab === 'budget') host.innerHTML = budgetTable();
+      if (tab === 'overview') host.innerHTML = overviewPanel();
+      else if (tab === 'budget') host.innerHTML = budgetTable();
       else if (tab === 'contract') host.innerHTML = contractTable();
       else if (tab === 'zone') host.innerHTML = zoneTable() + deptTable();
       else if (tab === 'dept') host.innerHTML = deptTable() || UI.empty('🏢', '暂无部门采购数据', '');
@@ -13300,20 +13634,30 @@ module.exports = {
    * 再异步提交给服务端用真实身份重放；服务端返回权威 state 覆盖本地。
    * 页面调用的签名和返回值完全不变，所以 16 个页面无需改动。
    */
-  function mutate(fn) {
+  function mutate(fn, opts) {
+    opts = opts || {};
     const st = Store.loadState();
     const me = Session.current();
     const R = window.Remote;
-    const before = (R && R.enabled) ? JSON.stringify(st) : '';
+    const shared = !!(R && R.enabled);
+    const before = shared ? JSON.stringify(st) : '';
     const out = (R && R.record) ? R.record(st, fn, me) : { result: fn(st, me), calls: [] };
     const result = out.result;
     Store.saveState(st);
-    if (result) {
+    // confirmFlow：共享模式下审计以服务端权威结果为准，本地不预写，
+    // 避免服务端拒绝后留下"确认收货"这类假流水（老调用不受影响）。
+    if (result && (!opts.confirmFlow || !shared)) {
       if (result.audit) Store.appendAudit([result.audit]);
       if (result.audits) Store.appendAudit(result.audits);
     }
     renderChrome();
-    if (R && R.commit) R.commit(out.calls, before);
+    if (R && R.commit) {
+      R.commit(out.calls, before, opts);
+    } else if (opts.confirmFlow) {
+      // demo 模式无服务端：本地执行即成功
+      if (opts.onDone) opts.onDone(null);
+      App.reload();
+    }
     return result;
   }
 

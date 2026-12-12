@@ -70,7 +70,8 @@
   }
 
   /* ---------- 3. 提交动作 ---------- */
-  function commit(calls, beforeSnapshot) {
+  function commit(calls, beforeSnapshot, opts) {
+    opts = opts || {};
     if (!ENABLED || !calls || !calls.length) return;
     busy = true;
     const st = (global.Store && Store.loadState()) || {};
@@ -88,14 +89,26 @@
     }).then(function (data) {
       if (data.state) applyState(data.state);
       if (data.error) {
-        toast(data.error, 'warn');
+        // confirmFlow：把失败交给页面处理，不再显示"先成功后失败"的假提示
+        if (opts.confirmFlow) {
+          if (opts.onDone) opts.onDone(data.error);
+        } else {
+          toast(data.error, 'warn');
+        }
+      } else if (opts.confirmFlow && opts.onDone) {
+        opts.onDone(null);
       }
       // 成功或拒绝后都用服务端权威 state 重绘，保证各端一致
       if (global.App && App.reload) App.reload();
     }).catch(function (err) {
       // 服务端不可达：撤销本次乐观修改，避免本地与服务端长期分叉
       try { applyState(JSON.parse(beforeSnapshot)); } catch (e) { /* ignore */ }
-      toast('连不上服务端，本次操作已撤销：' + (err.message || '网络错误'), 'warn');
+      const msg = '连不上服务端，本次操作已撤销：' + (err.message || '网络错误');
+      if (opts.confirmFlow) {
+        if (opts.onDone) opts.onDone(msg);
+      } else {
+        toast(msg, 'warn');
+      }
       if (global.App && App.reload) App.reload();
     }).then(function () { busy = false; });
   }

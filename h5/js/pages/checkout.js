@@ -311,6 +311,23 @@
           renderQuote();
         };
       });
+      // 数量可直接填写：回车或失焦时提交，避免每敲一个字符就重绘明细区抢走焦点
+      host.querySelectorAll('[data-lqty]').forEach(function (el) {
+        el.onchange = function () {
+          const ln = lineOf(el.dataset.lqty);
+          if (!ln) return;
+          const raw = String(el.value || '').trim();
+          const next = Number(raw);
+          if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(next) || next < 1 || next > 9999) {
+            UI.toast('单行数量需为 1 至 9999 的整数', 'error');
+            el.value = ln.qty;
+            return;
+          }
+          if (next === ln.qty) return;
+          ln.qty = next;
+          renderQuote();
+        };
+      });
       host.querySelectorAll('[data-lsplit]').forEach(function (b) {
         b.onclick = function () {
           const ln = lineOf(b.dataset.lsplit);
@@ -371,7 +388,9 @@
         }).join('');
         return '<div class="item-line" data-lkey="' + UI.esc(ln.key) + '" style="flex-wrap:wrap">' +
           '<span class="nm">' + UI.esc(p.name) + '<small>' + UI.esc(p.spec || '') + '</small></span>' +
-          '<span class="qty">×' + ln.qty + '</span>' +
+          '<span class="qty-edit"><span class="tiny muted">×</span>' +
+            '<input class="qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" ' +
+            'data-lqty="' + UI.esc(ln.key) + '" value="' + ln.qty + '" aria-label="数量，可直接填写"></span>' +
           '<span class="amt">¥' + UI.money(lineAmount(ln)) + '</span>' +
           optHtml +
           '<div style="width:100%;display:flex;gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap">' +

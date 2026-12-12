@@ -49,6 +49,23 @@ echo   --- 2) Revenue order real API chain ---
 node --no-warnings tests/revenue-real-api.js
 
 echo.
+echo   --- 3) Probe whether NEW code (confirmReceipt) is loaded ---
+node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('D:/ajly-shared-data/shared.sqlite',{readOnly:true});const row=db.prepare(\"SELECT token FROM sessions WHERE account='LiuPeng' AND revoked=0 AND expiresAt>? ORDER BY createdAt DESC LIMIT 1\").get(new Date().toISOString());if(!row){console.log('PROBE=NO_TOKEN');process.exit(0)}(async()=>{try{const r=await fetch('http://127.0.0.1:3012/api/action',{method:'POST',headers:{Authorization:'Bearer '+row.token,'Content-Type':'application/json'},body:JSON.stringify({calls:[{name:'confirmReceipt',args:[{orderId:'PROBE-NO-SUCH-ORDER'}]}]})});const d=await r.json();const stale=d.error&&d.error.indexOf('未知动作')>=0;console.log('PROBE='+(stale?'STALE_OLD_CODE':'NEW_CODE_LOADED')+' | '+JSON.stringify(d.error||d.state&&d.state.revision||''))}catch(e){console.log('PROBE=ERROR '+e.message)}})()"
+
+echo.
+echo Writing result summary to .workbuddy\restart-result.txt ...
+if not exist ".workbuddy" mkdir ".workbuddy"
+echo RESTART_TIME=%date% %time% > ".workbuddy\restart-result.txt"
+echo LISTEN_3012: >> ".workbuddy\restart-result.txt"
+netstat -ano | findstr ":3012" | findstr "LISTENING" >> ".workbuddy\restart-result.txt"
+echo HEALTH: >> ".workbuddy\restart-result.txt"
+curl -s -m 3 http://127.0.0.1:3012/api/health >> ".workbuddy\restart-result.txt"
+echo. >> ".workbuddy\restart-result.txt"
+echo NEW_CODE_PROBE: >> ".workbuddy\restart-result.txt"
+node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('D:/ajly-shared-data/shared.sqlite',{readOnly:true});const row=db.prepare(\"SELECT token FROM sessions WHERE account='LiuPeng' AND revoked=0 AND expiresAt>? ORDER BY createdAt DESC LIMIT 1\").get(new Date().toISOString());if(!row){console.log('NO_TOKEN');process.exit(0)}(async()=>{try{const r=await fetch('http://127.0.0.1:3012/api/action',{method:'POST',headers:{Authorization:'Bearer '+row.token,'Content-Type':'application/json'},body:JSON.stringify({calls:[{name:'confirmReceipt',args:[{orderId:'PROBE-NO-SUCH-ORDER'}]}]})});const d=await r.json();const stale=d.error&&d.error.indexOf('未知动作')>=0;console.log(stale?'STALE_OLD_CODE':'NEW_CODE_LOADED')}catch(e){console.log('ERROR '+e.message)}})()" >> ".workbuddy\restart-result.txt" 2>&1
+type ".workbuddy\restart-result.txt"
+
+echo.
 echo ============================================================
 echo  Done. Please check the results above.
 echo ============================================================

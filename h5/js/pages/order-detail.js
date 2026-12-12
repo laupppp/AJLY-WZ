@@ -34,7 +34,15 @@
         String(order.submittedBy || '') === String(me.id || ''));
 
     const steps = UI.stepsOf(order);
-    const audits = Store.listAudit(order.id).slice().sort(function (a, b) {
+    // 流转记录以服务端审计为准（共享模式）：本地乐观写入的假流水不会污染历史。
+    // demo 模式无服务端审计，仍用本地缓存。
+    const remoteAudits = (state.serverAudit || []).filter(function (a) {
+      return a && String(a.orderId || '') === String(order.id || '');
+    });
+    const audits = (window.Remote && Remote.enabled && state.serverAudit
+      ? remoteAudits
+      : Store.listAudit(order.id).slice()
+    ).sort(function (a, b) {
       return String(a.at || '').localeCompare(String(b.at || ''));
     });
 
@@ -74,12 +82,6 @@
         '<div class="kv"><span class="k">收货人</span><span class="v">' + UI.esc(order.receiver || '') + (order.phone ? ' · ' + UI.esc(order.phone) : '') + '</span></div>' +
         '<div class="kv"><span class="k">地址</span><span class="v">' + UI.esc(order.address || '') + '</span></div>' +
         '<div class="kv"><span class="k">用途</span><span class="v">' + UI.esc(order.purpose || '') + '</span></div>' +
-        '<div class="kv"><span class="k">期望到货</span><span class="v">' + UI.esc(order.due || '待供应商确认') + '</span></div>' +
-        (order.mailSentAt || order.status === 'supplier'
-          ? '<div class="kv"><span class="k">邮件通知</span><span class="v">' +
-              (order.mailSentAt ? ('已于 ' + UI.esc(BIZ.fmt.fullTime(order.mailSentAt)) + ' 发给供应商') : '待定时汇总发送给供应商') +
-            '</span></div>'
-          : '') +
         (order.tracking && order.tracking.trackingNo
           ? '<div class="kv"><span class="k">物流单号</span><span class="v">' +
               UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
@@ -172,9 +174,13 @@
       }).then(function (ok) {
         if (!ok) return;
         try {
-          App.mutate(function (st, ses) { return BIZ.domain.confirmReceipt(st, ses, { orderId: order.id }); });
-          UI.toast('已确认收货，订单已完成', 'good');
-          App.reload();
+          App.mutate(function (st, ses) { return BIZ.domain.confirmReceipt(st, ses, { orderId: order.id }); }, {
+            confirmFlow: true,
+            onDone: function (err) {
+              if (err) UI.toast(err, 'error', 3000);
+              else UI.toast('已确认收货，订单已完成', 'good');
+            }
+          });
         } catch (e) { UI.toast(e.message, 'error', 2600); }
       });
     };
@@ -191,9 +197,13 @@
           { label: '提交并通知供应商', cls: 'primary', onClick: function (s) {
               const note = (s.body.querySelector('#issue-note').value || '').trim();
               try {
-                App.mutate(function (st, ses) { return BIZ.domain.reportDeliveryIssue(st, ses, { orderId: order.id, note: note }); });
-                UI.toast('已记录异常并通知供应商', 'good');
-                App.reload();
+                App.mutate(function (st, ses) { return BIZ.domain.reportDeliveryIssue(st, ses, { orderId: order.id, note: note }); }, {
+                  confirmFlow: true,
+                  onDone: function (err) {
+                    if (err) UI.toast(err, 'error', 3000);
+                    else UI.toast('已记录异常并通知供应商', 'good');
+                  }
+                });
               } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
             } }
         ]

@@ -317,7 +317,7 @@
             '<div class="prod-act">' +
               (qty
                 ? '<div class="stepper"><button class="step-btn" data-minus="' + UI.esc(p.id) + '">' + UI.icon('minus') + '</button>' +
-                  '<span class="step-qty">' + qty + '</span>' +
+                  '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + UI.esc(p.id) + '" value="' + qty + '" aria-label="数量，可直接填写">' +
                   '<button class="step-btn" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button></div>'
                 : '<button class="step-btn add" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button>') +
             '</div>' +
@@ -430,12 +430,12 @@
         const has = act.querySelector('.stepper');
         if (qty && !has) {
           act.innerHTML = '<div class="stepper"><button class="step-btn" data-minus="' + id + '">' + UI.icon('minus') + '</button>' +
-            '<span class="step-qty">' + qty + '</span>' +
+            '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + id + '" value="' + qty + '" aria-label="数量，可直接填写">' +
             '<button class="step-btn" data-plus="' + id + '">' + UI.icon('plus') + '</button></div>';
         } else if (!qty && has) {
           act.innerHTML = '<button class="step-btn add" data-plus="' + id + '">' + UI.icon('plus') + '</button>';
         } else if (has) {
-          act.querySelector('.step-qty').textContent = qty;
+          act.querySelector('.step-qty-input').value = qty;
         }
       });
     }
@@ -480,6 +480,25 @@
       if (counter) { /* 数量变化不影响条目数 */ }
     }
 
+    // 直接填数字：复用 changeQty 的物料类型冲突、9999 上限与持久化逻辑。
+    // 填 0 / 清空表示移除该商品；冲突弹窗取消时把输入框恢复为清单真实值。
+    function applyQtyInput(el, onApplied) {
+      const id = el.dataset.setqty || el.dataset.sheetQty;
+      if (!id || !PMAP[id]) return;
+      const cur = cart.lines[id] || 0;
+      const raw = String(el.value === undefined ? '' : el.value).trim();
+      const next = Number(raw);
+      if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(next) || next > 9999) {
+        UI.toast('数量需为 1 至 9999 的整数', 'error', 2400);
+        el.value = cur || '';
+        return;
+      }
+      if (next === cur) { el.value = cur; return; }
+      changeQty(id, next - cur);
+      renderCart();
+      if (onApplied) onApplied();
+    }
+
     function openCart() {
       if (!totals().qty) return;
 
@@ -491,7 +510,7 @@
             return '<div class="ship-line"><span class="nm">' + UI.esc(x.product.name) +
               '<small>¥' + UI.money2(x.product.price) + ' / ' + UI.esc(x.product.unit || '件') + '</small></span>' +
               '<button class="step-btn" data-sheet-minus="' + UI.esc(x.id) + '">' + UI.icon('minus') + '</button>' +
-              '<span class="step-qty">' + x.qty + '</span>' +
+              '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-sheet-qty="' + UI.esc(x.id) + '" value="' + x.qty + '" aria-label="数量，可直接填写">' +
               '<button class="step-btn" data-sheet-plus="' + UI.esc(x.id) + '">' + UI.icon('plus') + '</button></div>';
           }).join('') + '</div>';
       }
@@ -518,6 +537,16 @@
             if (!totals().qty) { s.close(); return; }
             bodyEl.innerHTML = bodyHtml();
             s.setSub('合计 ¥' + UI.money2(totals().amount));
+          });
+          // 数量可直接填写，回车或失焦后刷新清单与合计
+          bodyEl.addEventListener('change', function (e) {
+            const el = e.target.closest('[data-sheet-qty]');
+            if (!el) return;
+            applyQtyInput(el, function () {
+              if (!totals().qty) { s.close(); return; }
+              bodyEl.innerHTML = bodyHtml();
+              s.setSub('合计 ¥' + UI.money2(totals().amount));
+            });
           });
         }
       });
@@ -599,6 +628,12 @@
       if (minus) {
         changeQty(minus.dataset.minus, -1);
       }
+    });
+
+    // 商品列表里的数量输入框：直接填数字，回车或失焦后生效
+    root.addEventListener('change', function (e) {
+      const el = e.target.closest('[data-setqty]');
+      if (el) applyQtyInput(el);
     });
 
     const input = root.querySelector('#q');
