@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-11T05:16:46.172Z
+ * 生成时间：2026-12-12T08:40:39.840Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：ee1ce9a26038d24e
+ * 源文件指纹：be5842c95ce09cd7
  */
 (function (global) {
   var defs = {};
@@ -243,9 +243,11 @@ const PRICE_TYPE = '合同含税单价（含13%增值税）';
 // 下单时需要门店选择的选项。合同只写了「2-3种颜色/花色选择」，没有列具体色号，
 // 因此 values 初始留空，由运营管理部在中台「物资管理」里维护色卡；维护后门店从下拉选，
 // 未维护时门店手填。同一商品可选多种颜色，结算时拆成多行。
-const OPT_COLOR = { key: 'color', label: '颜色', required: true, values: [], hint: '合同约定 2-3 种颜色可选' };
-const OPT_PATTERN = { key: 'pattern', label: '花色', required: true, values: [], hint: '合同约定提供 2-3 个花色' };
-const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '42码'], hint: '合同规格 37码/42码' };
+// 颜色 / 花色为选填：门店不选就按默认值「随机」下单，由供应商按合同随机发货；
+// 尺码是必选项：下拉直接列出合同提供的多款尺码，门店必须选定一款才能下单。
+const OPT_COLOR = { key: 'color', label: '颜色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机颜色（合同约定 2-3 种颜色可选）' };
+const OPT_PATTERN = { key: 'pattern', label: '花色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机花色（合同约定 2-3 个花色）' };
+const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '38码', '39码', '40码', '41码', '42码'], hint: '请选择合同尺码（37-42码）' };
 
 const REVENUE_GOODS = [
   // ---------- 床笠 ----------
@@ -255,7 +257,7 @@ const REVENUE_GOODS = [
   { id:'RV-002', name:'扫把簸箕套装', spec:'簸箕：长26、高23、高74(cm)；扫把：长27、高84.5(cm)', unit:'套', price:9.9, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：簸箕全新原料、加厚耐摔；扫把刷头为加密加厚PET丝、柔软不伤地板、适配多种地板。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-003', name:'衣架', spec:'10个/套', unit:'套', price:5.3, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：实芯整根素材、成型工艺、整体外径6.0mm、前后加粗处理设计、链条光滑不藏污、整体外观光滑、端头无毛刺无刮痕。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-004', name:'免手洗拖把神器', spec:'拖把高度：100-120cm可伸缩、擦头尺寸：28cm', unit:'把', price:13.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：手柄为不锈钢伸缩管、伸缩前端、锁止牢固；塑料部件为全新料、抗老化耐腐蚀；胶棉头为PVA高分子材料，吸水性强、去污能力强。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-005', name:'男/女拖鞋', spec:'37码/42码', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
+  { id:'RV-005', name:'男/女拖鞋', spec:'37-42码可选', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
   { id:'RV-006', name:'毛巾', spec:'35×75cm', unit:'条', price:3.2, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：100%棉、棉纤维细腻、柔软亲肤、吸水性强、水洗不易掉毛；不易掉色、边缘缝制牢固。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-007', name:'垃圾桶', spec:'12L以上', unit:'个', price:8.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新原料；桶身光滑无毛刺、抗冲击耐摔；边缘加厚设计、底部稳定性强。标准：GB/T 28797-2012《室内塑料垃圾桶》。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-008', name:'垃圾袋', spec:'100个/组（2-3种颜色选择）', unit:'组', price:8.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新HDPE高密度聚乙烯原生材质，无异味；全新料设计、撕扯方便；不易破、不漏、承重强。标准：GB/T 24454-2009《塑料垃圾袋》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_COLOR] },
@@ -599,9 +601,9 @@ function approvalTypesOf(lines, catMap) {
   });
   return Object.keys(set);
 }
-function assertSingleApprovalType(lines, catMap, allowMixed) {
+function assertSingleApprovalType(lines, catMap) {
   const types = approvalTypesOf(lines, catMap);
-  if (types.length > 1 && !allowMixed) {
+  if (types.length > 1) {
     const labels = types.map(function (t) { return APPROVAL_TYPE_LABEL[t] || t; });
     throw new Error('一张订单只能包含同一类物料合同（本次含：' + labels.join('、') + '），请分开下单');
   }
@@ -624,6 +626,7 @@ function approvalAssigneeOf(state, type) {
 
 // 印刷品定制信息：尺寸、工艺备注、画面文件引用。挂在订单顶层按物料 id 索引，
 // 文件本体存在服务端 uploads/，这里只存引用（uploadId / 名称 / 格式 / 大小）。
+// 三项均为选填：门店可先下单，尺寸 / 画面文件由供应商制作前再确认，不阻断提交。
 const CUSTOM_CATEGORY = '印刷品物料';
 function needsCustom(p) { return !!p && p.category === CUSTOM_CATEGORY; }
 
@@ -643,6 +646,7 @@ function optionGroupsOf(item) {
       key: String(g.key).trim().slice(0, 20),
       label: String(g.label || g.key).trim().slice(0, 20),
       required: g.required !== false,
+      defaultValue: String(g.defaultValue || '').trim().slice(0, 40),
       values: values,
       hint: String(g.hint || '').trim().slice(0, 80)
     };
@@ -667,6 +671,7 @@ function normalizeOptionGroupsInput(raw) {
     if (values.length > 30) throw new Error('「' + label + '」的可选值最多 30 个');
     return {
       key: key, label: label, required: g.required !== false,
+      defaultValue: String(g.defaultValue || '').trim().slice(0, 40),
       values: values, hint: String(g.hint || '').trim().slice(0, 80)
     };
   }).filter(Boolean).slice(0, 4);
@@ -683,7 +688,8 @@ function lineKeyOf(id, options) {
   return k ? String(id) + '::' + k : String(id);
 }
 
-// 校验并规范化一行所选选项；values 为空表示色卡未维护，允许门店手填
+// 校验并规范化一行所选选项；values 为空表示色卡未维护，允许门店手填。
+// 选填项留空时补默认值（如颜色不填＝随机），默认值即使不在色卡内也合法。
 function normalizeLineOptions(item, line) {
   const groups = optionGroupsOf(item);
   if (!groups.length) return {};
@@ -693,9 +699,10 @@ function normalizeLineOptions(item, line) {
     const v = String(raw[g.key] === undefined || raw[g.key] === null ? '' : raw[g.key]).trim().slice(0, 40);
     if (!v) {
       if (g.required) throw new Error('「' + item.name + '」请选择' + g.label);
+      if (g.defaultValue) out[g.key] = g.defaultValue;
       return;
     }
-    if (g.values.length && g.values.indexOf(v) < 0) {
+    if (g.values.length && g.values.indexOf(v) < 0 && v !== g.defaultValue) {
       throw new Error('「' + item.name + '」的' + g.label + '不在可选范围内：' + v);
     }
     out[g.key] = v;
@@ -750,11 +757,7 @@ function normalizeCustoms(input, items) {
         size: Number(u.size) || 0
       };
     }).filter(function (u) { return /^F-[0-9a-f]+$/.test(u.uploadId); }) : [];
-    const hasPreview = uploads.some(function (u) { return u.kind === 'preview'; });
-    const hasSource = uploads.some(function (u) { return u.kind === 'source'; });
-    if (!size) throw new Error('「' + it.name + '」未填写画面尺寸');
-    if (!hasPreview) throw new Error('「' + it.name + '」未上传画面预览图（JPG/PNG/PDF）');
-    if (!hasSource) throw new Error('「' + it.name + '」未上传制作源文件（AI/PSD/PDF）');
+    // 定制信息全部选填：填了就原样保存，不填也允许下单，后续由供应商制作前确认。
     out[it.id] = { size: size, craft: craft, uploads: uploads };
   });
   return out;
@@ -1721,9 +1724,8 @@ function computeQuote(state, input) {
   }
 
   // 物料合同类型：战区审核后的第二关按此指定中台审批人，一单只允许一种类型。
-  // 勾选「按合同自动拆单」时，整单试算允许多类型（createStoreOrder 会拆成子单后各自校验）。
-  const mixedForSplit = approvalTypesOf(confirmed, catMap).length > 1;
-  const approvalType = assertSingleApprovalType(confirmed, catMap, !!input.__allowMixedApprovalTypes);
+  // 不同类型物料一律拦截，必须分开下单（不再提供自动拆单绕过）。
+  const approvalType = assertSingleApprovalType(confirmed, catMap);
   const approvalAssignee = approvalAssigneeOf(state, approvalType);
   const approverText = approvalAssignee ? '「' + approverName(approvalAssignee) + '」' : '运营管理部';
 
@@ -1774,8 +1776,6 @@ function computeQuote(state, input) {
   let pathText = '';
   if (hardOver) {
     pathText = '超出科目可用额度 ¥' + fmt.money(overAmountCents / 100) + '，且超过机动池上限（¥' + fmt.money(flexCents / 100) + '），无法提交，请拆分下单或联系运营管理部';
-  } else if (mixedForSplit) {
-    pathText = '提交后按供应商合同自动拆成多张订单，每张单先由战区负责人审核，再按物料类型交中台审批，通过后发送供应商';
   } else {
     pathText = '提交后先由战区负责人审核（' + APPROVAL_TYPE_LABEL[approvalType] + '），再由' + approverText +
       '审批，通过后发送供应商' + (overAmountCents > 0 ? '；本单超预算需在中台审批时一并核定追加额度' : '');
@@ -1786,8 +1786,6 @@ function computeQuote(state, input) {
   let storePathText = '';
   if (hardOver) {
     storePathText = '本单超出门店可下单范围，请缩减数量或拆分下单；如需协助请联系运营管理部';
-  } else if (mixedForSplit) {
-    storePathText = '本单提交后将自动拆成多张订单，分别由战区负责人与运营管理部审核，通过后发送供应商';
   } else if (overAmountCents > 0) {
     storePathText = '本单超出门店预算，提交后需填写超预算理由，由战区负责人与运营管理部审核';
   } else {
@@ -1944,36 +1942,14 @@ function createStoreOrder(state, session, input) {
   if (!address || !receiver || address.length > 180 || receiver.length > 80) throw new Error('请检查收货地址和联系人');
   if (phone.length > 30) throw new Error('联系电话过长');
 
-  const wholeQuote = computeQuote(state, input.splitByContract
-    ? Object.assign({}, input, { __allowMixedApprovalTypes: true })
-    : input);
+  // 一单只能含同一类物料合同：computeQuote 内已严格拦截混单，无法用自动拆单绕过。
+  const wholeQuote = computeQuote(state, input);
   if (wholeQuote.hardOver) {
     throw new Error('超出门店科目可用额度与机动池可核定上限（最多可核定 ¥' + fmt.money(wholeQuote.maxSupport) + '），请缩减数量、拆分下单或联系运营管理部');
   }
   const overReason = String(details.overReason || input.overReason || '').trim();
   if (wholeQuote.overBudget && overReason && overReason.length < 4) {
     throw new Error('超预算原因至少填写 4 个字');
-  }
-
-  if (input.splitByContract) {
-    const catMap = catalogMapOf(state);
-    const bySupplier = {};
-    const supOrder = [];
-    (input.items || []).forEach(function (line) {
-      const p = catMap[line.id] || CATALOG_BY_ID[line.id];
-      const sup = (p && p.supplier) || '其他供应商';
-      if (!bySupplier[sup]) { bySupplier[sup] = []; supOrder.push(sup); }
-      bySupplier[sup].push(line);
-    });
-    if (supOrder.length > 1) {
-      const groupId = 'SG-' + new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14) + '-' + ((Number(state.seq) || 0) + 1);
-      const created = supOrder.map(function (sup) {
-        return createSingleStoreOrder(state, session, Object.assign({}, input, {
-          items: bySupplier[sup], splitByContract: false, __allowMixedApprovalTypes: false
-        }), groupId).order;
-      });
-      return { order: created[0], orders: created, quote: wholeQuote, splitByContract: true, groupId: groupId };
-    }
   }
 
   const single = createSingleStoreOrder(state, session, input, null);

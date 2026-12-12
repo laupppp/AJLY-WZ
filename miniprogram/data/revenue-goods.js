@@ -21,9 +21,11 @@ const PRICE_TYPE = '合同含税单价（含13%增值税）';
 // 下单时需要门店选择的选项。合同只写了「2-3种颜色/花色选择」，没有列具体色号，
 // 因此 values 初始留空，由运营管理部在中台「物资管理」里维护色卡；维护后门店从下拉选，
 // 未维护时门店手填。同一商品可选多种颜色，结算时拆成多行。
-const OPT_COLOR = { key: 'color', label: '颜色', required: true, values: [], hint: '合同约定 2-3 种颜色可选' };
-const OPT_PATTERN = { key: 'pattern', label: '花色', required: true, values: [], hint: '合同约定提供 2-3 个花色' };
-const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '42码'], hint: '合同规格 37码/42码' };
+// 颜色 / 花色为选填：门店不选就按默认值「随机」下单，由供应商按合同随机发货；
+// 尺码是必选项：下拉直接列出合同提供的多款尺码，门店必须选定一款才能下单。
+const OPT_COLOR = { key: 'color', label: '颜色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机颜色（合同约定 2-3 种颜色可选）' };
+const OPT_PATTERN = { key: 'pattern', label: '花色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机花色（合同约定 2-3 个花色）' };
+const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '38码', '39码', '40码', '41码', '42码'], hint: '请选择合同尺码（37-42码）' };
 
 const REVENUE_GOODS = [
   // ---------- 床笠 ----------
@@ -33,7 +35,7 @@ const REVENUE_GOODS = [
   { id:'RV-002', name:'扫把簸箕套装', spec:'簸箕：长26、高23、高74(cm)；扫把：长27、高84.5(cm)', unit:'套', price:9.9, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：簸箕全新原料、加厚耐摔；扫把刷头为加密加厚PET丝、柔软不伤地板、适配多种地板。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-003', name:'衣架', spec:'10个/套', unit:'套', price:5.3, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：实芯整根素材、成型工艺、整体外径6.0mm、前后加粗处理设计、链条光滑不藏污、整体外观光滑、端头无毛刺无刮痕。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-004', name:'免手洗拖把神器', spec:'拖把高度：100-120cm可伸缩、擦头尺寸：28cm', unit:'把', price:13.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：手柄为不锈钢伸缩管、伸缩前端、锁止牢固；塑料部件为全新料、抗老化耐腐蚀；胶棉头为PVA高分子材料，吸水性强、去污能力强。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-005', name:'男/女拖鞋', spec:'37码/42码', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
+  { id:'RV-005', name:'男/女拖鞋', spec:'37-42码可选', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
   { id:'RV-006', name:'毛巾', spec:'35×75cm', unit:'条', price:3.2, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：100%棉、棉纤维细腻、柔软亲肤、吸水性强、水洗不易掉毛；不易掉色、边缘缝制牢固。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-007', name:'垃圾桶', spec:'12L以上', unit:'个', price:8.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新原料；桶身光滑无毛刺、抗冲击耐摔；边缘加厚设计、底部稳定性强。标准：GB/T 28797-2012《室内塑料垃圾桶》。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-008', name:'垃圾袋', spec:'100个/组（2-3种颜色选择）', unit:'组', price:8.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新HDPE高密度聚乙烯原生材质，无异味；全新料设计、撕扯方便；不易破、不漏、承重强。标准：GB/T 24454-2009《塑料垃圾袋》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_COLOR] },

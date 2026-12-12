@@ -258,26 +258,24 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
-  // 订单进度：提交 → 战区审核/审批 → 待接单 → 配送 → 验收 → 结算确认 → 对账完成
+  // 门店端订单进度：提交 → 战区审核 → 中台审批 → 已发供应商 → 对账完成
   // V1.24+ 门店单先走 order-review，验收后进入 settle-*，结算确认后才回到 accepted 待对账
+  // 最新采购流程进度：提交 → 战区审核 → 中台审批 → 已发供应商 → 对账完成。
+  // 履约环节（接单/配送/验收/结算）不在门店端展示，仅在运维侧留痕。
   function stepsOf(order) {
     const s = order.status;
     const closed = s === 'cancelled' || s === 'rejected';
-    const approval = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(s) >= 0;
-    const supply = ['supplier', 'preparing'].indexOf(s) >= 0;
-    const ship = ['delivering', 'delivered', 'partial'].indexOf(s) >= 0;
-    const settling = ['settle-pending', 'settle-supplier', 'settle-disputed'].indexOf(s) >= 0;
-    const accepted = s === 'accepted';
+    const regionStage = ['order-review', 'budget-region'].indexOf(s) >= 0;
+    const centralStage = ['budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(s) >= 0;
+    const sent = ['supplier', 'preparing', 'delivering', 'delivered', 'partial',
+      'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done'].indexOf(s) >= 0;
     const done = s === 'done';
-    const afterAccept = settling || accepted || done;
     return [
       { label: '已提交', done: true },
-      { label: '审核审批', done: !approval && !closed, active: approval },
-      { label: '待接单', done: supply || ship || afterAccept, active: supply },
-      { label: '配送', done: ship || afterAccept, active: ship },
-      { label: '验收', done: afterAccept, active: s === 'partial' || s === 'delivered' },
-      { label: '结算', done: accepted || done, active: settling },
-      { label: '完成', done: done }
+      { label: '战区审核', done: !regionStage && !closed && (centralStage || sent || done), active: regionStage },
+      { label: '中台审批', done: sent || done, active: centralStage },
+      { label: '已发供应商', done: done, active: s === 'supplier' || sent && !done },
+      { label: '对账完成', done: done, active: false }
     ];
   }
 

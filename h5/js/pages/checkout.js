@@ -24,9 +24,18 @@
 
     // 提交用行：带选项（颜色 / 花色 / 尺码）的商品在这里选择，
     // 同一商品可以拆成多行，每行一种颜色，各自填数量。
+    // 选填项（颜色 / 花色）默认填入「随机」，门店不改就按随机发货。
     let lineSeq = 1;
+    const defaultOptionsOf = function (id) {
+      const p = catMap[id] || BIZ.domain.CATALOG_BY_ID[id];
+      const options = {};
+      domain.optionGroupsOf(p).forEach(function (g) {
+        if (!g.required && g.defaultValue) options[g.key] = g.defaultValue;
+      });
+      return options;
+    };
     const lines = items.map(function (x) {
-      return { key: 'L' + (lineSeq++), id: x.id, qty: x.qty, options: {} };
+      return { key: 'L' + (lineSeq++), id: x.id, qty: x.qty, options: defaultOptionsOf(x.id) };
     });
     const productOf = function (id) { return catMap[id] || BIZ.domain.CATALOG_BY_ID[id]; };
     const optionGroupsOf = function (id) { return domain.optionGroupsOf(productOf(id)); };
@@ -61,8 +70,7 @@
       purpose: isActivityService ? '社区活动执行服务' : (isDept ? '部门日常采购' : '门店日常运营'),
       due: dftDate,
       note: '',
-      overReason: '',
-      splitByContract: true
+      overReason: ''
     };
 
     /* 收货地址通讯录：共享模式走服务端，演示模式落本机 localStorage */
@@ -141,22 +149,22 @@
     function customHtml() {
       if (!customItems.length) return '';
       return '<div class="card card-pad mt12">' +
-        '<div class="section-title mb12">画面定制信息<span class="tiny muted" style="font-weight:400;margin-left:6px">印刷品必填，缺一项无法提交</span></div>' +
+        '<div class="section-title mb12">画面定制信息<span class="tiny muted" style="font-weight:400;margin-left:6px">全部选填，有就填，没有可先下单后补</span></div>' +
         customItems.map(function (x) {
           const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
           const c = customs[x.id];
           return '<div class="custom-item" data-cid="' + UI.esc(x.id) + '" style="border:1px solid var(--line-2);border-radius:10px;padding:11px;margin-bottom:10px">' +
             '<div class="between"><span style="font-weight:500">' + UI.esc(p.name) + ' ×' + x.qty + '</span>' +
               '<span class="pill">印刷品</span></div>' +
-            '<div class="field" style="margin-top:9px"><div class="label">画面尺寸<span class="req">*</span></div>' +
+            '<div class="field" style="margin-top:9px"><div class="label">画面尺寸<span class="tiny muted" style="font-weight:400">（选填）</span></div>' +
               '<input class="input" data-csize="' + UI.esc(x.id) + '" maxlength="80" placeholder="例如 60cm×40cm 或 A3 横版" value="' + UI.esc(c.size) + '"></div>' +
             '<div class="field"><div class="label">工艺备注（选填）</div>' +
               '<input class="input" data-ccraft="' + UI.esc(x.id) + '" maxlength="200" placeholder="例如 覆哑膜、出血3mm、CMYK、文字转曲" value="' + UI.esc(c.craft) + '"></div>' +
-            '<div class="field"><div class="label">画面预览图<span class="req">*</span><span class="tiny muted" style="font-weight:400">JPG / PNG / PDF，可在线预览</span></div>' +
+            '<div class="field"><div class="label">画面预览图<span class="tiny muted" style="font-weight:400">（选填，JPG / PNG / PDF，可在线预览）</span></div>' +
               '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择预览图' +
                 '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="preview" accept=".jpg,.jpeg,.png,.pdf" multiple style="display:none"></label>' +
               '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
-            '<div class="field"><div class="label">制作源文件<span class="req">*</span><span class="tiny muted" style="font-weight:400">AI / PSD / PDF / TIFF，供供应商制作</span></div>' +
+            '<div class="field"><div class="label">制作源文件<span class="tiny muted" style="font-weight:400">（选填，AI / PSD / PDF / TIFF，供供应商制作）</span></div>' +
               '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择源文件' +
                 '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="source" accept=".ai,.psd,.pdf,.tif,.tiff" multiple style="display:none"></label>' +
               '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
@@ -179,12 +187,18 @@
       }).join('');
     }
 
-    const distinctSuppliers = [];
+    // 一张订单只能含同一类物料合同：按审批类型判断，不同类型必须分开下单。
+    const approvalTypes = [];
     items.forEach(function (x) {
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
-      if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
+      if (!p) return;
+      const t = domain.approvalTypeOfItem(p);
+      if (approvalTypes.indexOf(t) < 0) approvalTypes.push(t);
     });
-    const hasMultiContracts = !isDept && distinctSuppliers.length > 1;
+    const hasMixedApprovalType = approvalTypes.length > 1;
+    const mixedTypeLabels = approvalTypes.map(function (t) {
+      return domain.APPROVAL_TYPE_LABEL[t] || t;
+    }).join('、');
     // 增值服务：门店采购后自行售卖创收，不占预算；同样先过战区，再由中台指定人审批
     const isRevenue = !isDept && items.length > 0 && items.every(function (x) {
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
@@ -249,7 +263,7 @@
           const ln = lineOf(b.dataset.lsplit);
           if (!ln) return;
           if (lines.length >= 160) { UI.toast('一张订单最多 160 行', 'error'); return; }
-          lines.push({ key: 'L' + (lineSeq++), id: ln.id, qty: 1, options: {} });
+          lines.push({ key: 'L' + (lineSeq++), id: ln.id, qty: 1, options: defaultOptionsOf(ln.id) });
           renderQuote();
         };
       });
@@ -273,18 +287,31 @@
       const host = root.querySelector('#quote');
       const submitBtn = root.querySelector('#btn-submit');
       const overWrap = root.querySelector('#over-reason-wrap');
+      // 本单涉及的供应商，用于展示增值服务对应的合同额度
+      const distinctSuppliers = [];
+      lines.forEach(function (ln) {
+        const p = productOf(ln.id);
+        if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
+      });
       const lineHtml = lines.map(function (ln) {
         const p = productOf(ln.id);
         const groups = optionGroupsOf(ln.id);
         const optHtml = groups.map(function (g) {
           const cur = ln.options[g.key] || '';
+          const def = g.defaultValue || '';
+          // 选填项把默认值（随机）放在第一项，色卡里重复的不再列一遍
+          const choices = g.values.filter(function (v) { return !def || v !== def; });
+          const first = g.required
+            ? '<option value="">请选择' + UI.esc(g.label) + '</option>'
+            : '<option value="' + UI.esc(def) + '"' + (!cur || cur === def ? ' selected' : '') + '>' +
+              (def ? UI.esc(def) : '不选') + '（默认）</option>';
           const ctrl = g.values.length
             ? '<select class="select" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" style="height:34px;min-height:34px;font-size:13px;padding:0 26px 0 10px;width:auto;min-width:130px">' +
-                '<option value="">请选择' + UI.esc(g.label) + '</option>' +
-                g.values.map(function (v) {
+                first +
+                choices.map(function (v) {
                   return '<option value="' + UI.esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + UI.esc(v) + '</option>';
                 }).join('') + '</select>'
-            : '<input class="input" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" value="' + UI.esc(cur) + '" placeholder="填写' + UI.esc(g.label) + '" style="height:34px;font-size:13px;max-width:190px">';
+            : '<input class="input" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" value="' + UI.esc(cur) + '" placeholder="' + (def ? '不选默认' + UI.esc(def) : '填写' + UI.esc(g.label)) + '" style="height:34px;font-size:13px;max-width:190px">';
           return '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;width:100%">' +
             '<span class="tiny muted" style="min-width:36px">' + UI.esc(g.label) + (g.required ? ' *' : '') + '</span>' + ctrl +
             (g.hint ? '<span class="tiny muted">' + UI.esc(g.hint) + '</span>' : '') + '</div>';
@@ -308,11 +335,16 @@
             '<span class="tiny muted">' + lines.length + ' 行 / ' + lines.reduce(function (s, x) { return s + x.qty; }, 0) + ' 件</span></div>' +
           lineHtml +
           '<div class="alert mt8">' + UI.icon('alert', 'sm') + '<span>' + UI.esc(q ? q.error : '试算失败') + '</span></div>';
-        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '请先补全商品选项'; }
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = hasMixedApprovalType ? '物料类型不一致' : '请先补全商品选项';
+        }
         bindLineTools(host);
         return;
       }
-      if (submitBtn) {
+      if (hasMixedApprovalType) {
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '物料类型不一致'; }
+      } else if (submitBtn) {
         submitBtn.disabled = !!q.hardOver;
         submitBtn.textContent = q.hardOver ? (isDept ? '超出合同上限' : '超出可核定上限') : '提交订单';
       }
@@ -390,17 +422,11 @@
           ? '<div class="alert mt8">' + UI.icon('alert', 'sm') +
             '<span>' + (isDept ? '已超过供应商合同总额上限，无法直接提交，请缩减数量或由中台调整合同额度' : (showInternal ? '超过「科目额度 + 机动池」可核定上限，无法提交，请拆分下单或转专项采购' : (q.storeView ? q.storeView.hardHint : '本单超出门店可下单范围，请缩减数量或拆分下单'))) + '</span></div>'
           : '') +
-        (hasMultiContracts
-          ? '<label class="check" style="margin-top:8px;padding-top:10px;border-top:1px dashed var(--line-2)">' +
-              '<input type="checkbox" id="chk-split-contract"' + (form.splitByContract ? ' checked' : '') + '>' +
-              '<span><b>本单将拆分为 ' + distinctSuppliers.length + ' 笔订单</b>' +
-                '<span class="tiny muted" style="display:block;margin-top:2px">' + (showInternal
-                  ? '本单含 ' + UI.esc(distinctSuppliers.map(function (s) { return s.replace(/[（(].*[)）]/g, ''); }).join('、')) + '；按框架合同各自审批、验货、结算与对账，互不串账'
-                  : '不同物料分别供货，拆单后各自审批、配送与验收，互不串账') + '</span></span>' +
-            '</label>'
+        (hasMixedApprovalType
+          ? '<div class="alert mt8" style="border-color:var(--bad);color:var(--bad)">' + UI.icon('alert', 'sm') +
+              '<span><b>本单混用了不同物料合同：' + UI.esc(mixedTypeLabels) + '</b>' +
+              '<span class="tiny" style="display:block;margin-top:2px">一张订单只能含同一类物料，请返回采购目录按物料类型分开下单，各自审批。</span></span></div>'
           : '');
-      const chk = host.querySelector('#chk-split-contract');
-      if (chk) chk.onchange = function () { form.splitByContract = !!chk.checked; };
 
       bindLineTools(host);
     }
@@ -761,14 +787,7 @@
         return '本单超出科目可用额度，请填写至少 4 个字的超预算说明';
       }
       if (uploading) return '画面文件仍在上传中，请稍候';
-      for (let i = 0; i < customItems.length; i++) {
-        const cid = customItems[i].id;
-        const c = customs[cid];
-        const p = catMap[cid] || BIZ.domain.CATALOG_BY_ID[cid];
-        if (!c.size.trim()) return '请填写「' + p.name + '」的画面尺寸';
-        if (!c.uploads.some(function (u) { return u.kind === 'preview'; })) return '请为「' + p.name + '」上传画面预览图';
-        if (!c.uploads.some(function (u) { return u.kind === 'source'; })) return '请为「' + p.name + '」上传制作源文件';
-      }
+      // 印刷品尺寸 / 预览图 / 源文件均为选填，不再阻断下单。
       return '';
     }
 
@@ -806,8 +825,7 @@
                 store: destStore,
                 details: f,
                 items: lines,
-                customs: customs,
-                splitByContract: form.splitByContract
+                customs: customs
               });
             });
             Store.clearCart(me.id);
@@ -817,17 +835,12 @@
               return {
                 orderId: o.id, kind: 'submit', stage: 'submit', decision: '提交订单',
                 role: me.name, from: '', to: o.status,
-                note: '门店采购 ' + (o.items || []).length + ' 项，金额 ¥' + UI.money(o.total) + (res.splitByContract ? '（按合同拆单）' : ''),
+                note: '门店采购 ' + (o.items || []).length + ' 项，金额 ¥' + UI.money(o.total),
                 at: nowIso
               };
             }));
-            if (createdOrders.length > 1) {
-              UI.toast('已按合同拆分为 ' + createdOrders.length + ' 笔订单提交', 'good', 2400);
-              App.go('/orders');
-            } else {
-              UI.toast('已提交，金额 ¥' + UI.money(createdOrders[0].total), 'good');
-              App.go('/order/' + createdOrders[0].id);
-            }
+            UI.toast('已提交，金额 ¥' + UI.money(createdOrders[0].total), 'good');
+            App.go('/order/' + createdOrders[0].id);
           }
         } catch (e) {
           btn.disabled = false;

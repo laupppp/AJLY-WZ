@@ -585,26 +585,26 @@ test('13. 物资三类加社区活动服务独立目录，并正确对应预算�
   });
 });
 
-test('14. 跨合同混单按合同自动拆单，且不拆单场景支持分供应商独立结算金额对账', () => {
+test('14. 跨合同混单一律拦截（拆单开关失效），同一物料类型支持分供应商独立结算金额对账', () => {
   const st = clone(SEED_STATE);
   st.orders = [];
 
-  // 1) splitByContract: true 自动按两份框架合同拆成 2 笔独立单
-  const splitRes = domain.createStoreOrder(st, S, {
+  // 1) 即使勾选 splitByContract，跨合同混单也必须被拦截，不再自动拆单
+  assert.throws(() => domain.createStoreOrder(st, S, {
     store: '萃云阁店',
     splitByContract: true,
-    items: [{ id: 'OP-001', qty: 1 }, { id: 'AD-006', qty: 2 }], // SUP1 ¥125, SUP2 ¥90
+    items: [{ id: 'OP-001', qty: 1 }, { id: 'AD-006', qty: 2 }],
     customs: customFor(st, [{ id: 'OP-001' }, { id: 'AD-006' }]),
     details: { address: '萃云阁店收货区', receiver: '店长' }
-  });
-  assert.equal(splitRes.splitByContract, true);
-  assert.equal(splitRes.orders.length, 2);
-  assert.ok(splitRes.groupId && splitRes.groupId.startsWith('SG-'));
-  assert.notEqual(splitRes.orders[0].id, splitRes.orders[1].id);
-  assert.equal(splitRes.orders[0].items.every((x) => x.supplier === SUP1.supplier), true);
-  assert.equal(splitRes.orders[1].items.every((x) => x.supplier === SUP2.supplier), true);
+  }), /只能包含同一类物料合同/);
+  assert.equal(st.orders.length, 0);
+  // computeQuote 同样拦截（前端试算即时提示）
+  assert.throws(() => domain.computeQuote(st, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 1 }, { id: 'AD-006', qty: 2 }]
+  }), /只能包含同一类物料合同/);
 
-  // 2) 同一物料类型（社群活动）下不同供应商，不拆单时支持按供应商分别填写结算金额
+  // 2) 同一物料类型（社群活动）下不同供应商，支持按供应商分别填写结算金额
   st.orders = [];
   const SUP_COMMUNITY = { id: 'TEST-SUPPLIER-3', name: '社区活动策划服务商', role: 'supplier', supplier: '社区活动策划服务商（待确认）' };
   const mixed = domain.createStoreOrder(st, S, {

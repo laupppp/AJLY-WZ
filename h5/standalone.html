@@ -1046,9 +1046,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-11T05:16:46.172Z
+ * 生成时间：2026-12-12T08:40:39.840Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：ee1ce9a26038d24e
+ * 源文件指纹：be5842c95ce09cd7
  */
 (function (global) {
   var defs = {};
@@ -1288,9 +1288,11 @@ const PRICE_TYPE = '合同含税单价（含13%增值税）';
 // 下单时需要门店选择的选项。合同只写了「2-3种颜色/花色选择」，没有列具体色号，
 // 因此 values 初始留空，由运营管理部在中台「物资管理」里维护色卡；维护后门店从下拉选，
 // 未维护时门店手填。同一商品可选多种颜色，结算时拆成多行。
-const OPT_COLOR = { key: 'color', label: '颜色', required: true, values: [], hint: '合同约定 2-3 种颜色可选' };
-const OPT_PATTERN = { key: 'pattern', label: '花色', required: true, values: [], hint: '合同约定提供 2-3 个花色' };
-const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '42码'], hint: '合同规格 37码/42码' };
+// 颜色 / 花色为选填：门店不选就按默认值「随机」下单，由供应商按合同随机发货；
+// 尺码是必选项：下拉直接列出合同提供的多款尺码，门店必须选定一款才能下单。
+const OPT_COLOR = { key: 'color', label: '颜色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机颜色（合同约定 2-3 种颜色可选）' };
+const OPT_PATTERN = { key: 'pattern', label: '花色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机花色（合同约定 2-3 个花色）' };
+const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '38码', '39码', '40码', '41码', '42码'], hint: '请选择合同尺码（37-42码）' };
 
 const REVENUE_GOODS = [
   // ---------- 床笠 ----------
@@ -1300,7 +1302,7 @@ const REVENUE_GOODS = [
   { id:'RV-002', name:'扫把簸箕套装', spec:'簸箕：长26、高23、高74(cm)；扫把：长27、高84.5(cm)', unit:'套', price:9.9, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：簸箕全新原料、加厚耐摔；扫把刷头为加密加厚PET丝、柔软不伤地板、适配多种地板。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-003', name:'衣架', spec:'10个/套', unit:'套', price:5.3, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：实芯整根素材、成型工艺、整体外径6.0mm、前后加粗处理设计、链条光滑不藏污、整体外观光滑、端头无毛刺无刮痕。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-004', name:'免手洗拖把神器', spec:'拖把高度：100-120cm可伸缩、擦头尺寸：28cm', unit:'把', price:13.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：手柄为不锈钢伸缩管、伸缩前端、锁止牢固；塑料部件为全新料、抗老化耐腐蚀；胶棉头为PVA高分子材料，吸水性强、去污能力强。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-005', name:'男/女拖鞋', spec:'37码/42码', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
+  { id:'RV-005', name:'男/女拖鞋', spec:'37-42码可选', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
   { id:'RV-006', name:'毛巾', spec:'35×75cm', unit:'条', price:3.2, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：100%棉、棉纤维细腻、柔软亲肤、吸水性强、水洗不易掉毛；不易掉色、边缘缝制牢固。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-007', name:'垃圾桶', spec:'12L以上', unit:'个', price:8.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新原料；桶身光滑无毛刺、抗冲击耐摔；边缘加厚设计、底部稳定性强。标准：GB/T 28797-2012《室内塑料垃圾桶》。包装：简装', installation:'', serviceGroup:'生活用品组合' },
   { id:'RV-008', name:'垃圾袋', spec:'100个/组（2-3种颜色选择）', unit:'组', price:8.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新HDPE高密度聚乙烯原生材质，无异味；全新料设计、撕扯方便；不易破、不漏、承重强。标准：GB/T 24454-2009《塑料垃圾袋》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_COLOR] },
@@ -1644,9 +1646,9 @@ function approvalTypesOf(lines, catMap) {
   });
   return Object.keys(set);
 }
-function assertSingleApprovalType(lines, catMap, allowMixed) {
+function assertSingleApprovalType(lines, catMap) {
   const types = approvalTypesOf(lines, catMap);
-  if (types.length > 1 && !allowMixed) {
+  if (types.length > 1) {
     const labels = types.map(function (t) { return APPROVAL_TYPE_LABEL[t] || t; });
     throw new Error('一张订单只能包含同一类物料合同（本次含：' + labels.join('、') + '），请分开下单');
   }
@@ -1669,6 +1671,7 @@ function approvalAssigneeOf(state, type) {
 
 // 印刷品定制信息：尺寸、工艺备注、画面文件引用。挂在订单顶层按物料 id 索引，
 // 文件本体存在服务端 uploads/，这里只存引用（uploadId / 名称 / 格式 / 大小）。
+// 三项均为选填：门店可先下单，尺寸 / 画面文件由供应商制作前再确认，不阻断提交。
 const CUSTOM_CATEGORY = '印刷品物料';
 function needsCustom(p) { return !!p && p.category === CUSTOM_CATEGORY; }
 
@@ -1688,6 +1691,7 @@ function optionGroupsOf(item) {
       key: String(g.key).trim().slice(0, 20),
       label: String(g.label || g.key).trim().slice(0, 20),
       required: g.required !== false,
+      defaultValue: String(g.defaultValue || '').trim().slice(0, 40),
       values: values,
       hint: String(g.hint || '').trim().slice(0, 80)
     };
@@ -1712,6 +1716,7 @@ function normalizeOptionGroupsInput(raw) {
     if (values.length > 30) throw new Error('「' + label + '」的可选值最多 30 个');
     return {
       key: key, label: label, required: g.required !== false,
+      defaultValue: String(g.defaultValue || '').trim().slice(0, 40),
       values: values, hint: String(g.hint || '').trim().slice(0, 80)
     };
   }).filter(Boolean).slice(0, 4);
@@ -1728,7 +1733,8 @@ function lineKeyOf(id, options) {
   return k ? String(id) + '::' + k : String(id);
 }
 
-// 校验并规范化一行所选选项；values 为空表示色卡未维护，允许门店手填
+// 校验并规范化一行所选选项；values 为空表示色卡未维护，允许门店手填。
+// 选填项留空时补默认值（如颜色不填＝随机），默认值即使不在色卡内也合法。
 function normalizeLineOptions(item, line) {
   const groups = optionGroupsOf(item);
   if (!groups.length) return {};
@@ -1738,9 +1744,10 @@ function normalizeLineOptions(item, line) {
     const v = String(raw[g.key] === undefined || raw[g.key] === null ? '' : raw[g.key]).trim().slice(0, 40);
     if (!v) {
       if (g.required) throw new Error('「' + item.name + '」请选择' + g.label);
+      if (g.defaultValue) out[g.key] = g.defaultValue;
       return;
     }
-    if (g.values.length && g.values.indexOf(v) < 0) {
+    if (g.values.length && g.values.indexOf(v) < 0 && v !== g.defaultValue) {
       throw new Error('「' + item.name + '」的' + g.label + '不在可选范围内：' + v);
     }
     out[g.key] = v;
@@ -1795,11 +1802,7 @@ function normalizeCustoms(input, items) {
         size: Number(u.size) || 0
       };
     }).filter(function (u) { return /^F-[0-9a-f]+$/.test(u.uploadId); }) : [];
-    const hasPreview = uploads.some(function (u) { return u.kind === 'preview'; });
-    const hasSource = uploads.some(function (u) { return u.kind === 'source'; });
-    if (!size) throw new Error('「' + it.name + '」未填写画面尺寸');
-    if (!hasPreview) throw new Error('「' + it.name + '」未上传画面预览图（JPG/PNG/PDF）');
-    if (!hasSource) throw new Error('「' + it.name + '」未上传制作源文件（AI/PSD/PDF）');
+    // 定制信息全部选填：填了就原样保存，不填也允许下单，后续由供应商制作前确认。
     out[it.id] = { size: size, craft: craft, uploads: uploads };
   });
   return out;
@@ -2766,9 +2769,8 @@ function computeQuote(state, input) {
   }
 
   // 物料合同类型：战区审核后的第二关按此指定中台审批人，一单只允许一种类型。
-  // 勾选「按合同自动拆单」时，整单试算允许多类型（createStoreOrder 会拆成子单后各自校验）。
-  const mixedForSplit = approvalTypesOf(confirmed, catMap).length > 1;
-  const approvalType = assertSingleApprovalType(confirmed, catMap, !!input.__allowMixedApprovalTypes);
+  // 不同类型物料一律拦截，必须分开下单（不再提供自动拆单绕过）。
+  const approvalType = assertSingleApprovalType(confirmed, catMap);
   const approvalAssignee = approvalAssigneeOf(state, approvalType);
   const approverText = approvalAssignee ? '「' + approverName(approvalAssignee) + '」' : '运营管理部';
 
@@ -2819,8 +2821,6 @@ function computeQuote(state, input) {
   let pathText = '';
   if (hardOver) {
     pathText = '超出科目可用额度 ¥' + fmt.money(overAmountCents / 100) + '，且超过机动池上限（¥' + fmt.money(flexCents / 100) + '），无法提交，请拆分下单或联系运营管理部';
-  } else if (mixedForSplit) {
-    pathText = '提交后按供应商合同自动拆成多张订单，每张单先由战区负责人审核，再按物料类型交中台审批，通过后发送供应商';
   } else {
     pathText = '提交后先由战区负责人审核（' + APPROVAL_TYPE_LABEL[approvalType] + '），再由' + approverText +
       '审批，通过后发送供应商' + (overAmountCents > 0 ? '；本单超预算需在中台审批时一并核定追加额度' : '');
@@ -2831,8 +2831,6 @@ function computeQuote(state, input) {
   let storePathText = '';
   if (hardOver) {
     storePathText = '本单超出门店可下单范围，请缩减数量或拆分下单；如需协助请联系运营管理部';
-  } else if (mixedForSplit) {
-    storePathText = '本单提交后将自动拆成多张订单，分别由战区负责人与运营管理部审核，通过后发送供应商';
   } else if (overAmountCents > 0) {
     storePathText = '本单超出门店预算，提交后需填写超预算理由，由战区负责人与运营管理部审核';
   } else {
@@ -2989,36 +2987,14 @@ function createStoreOrder(state, session, input) {
   if (!address || !receiver || address.length > 180 || receiver.length > 80) throw new Error('请检查收货地址和联系人');
   if (phone.length > 30) throw new Error('联系电话过长');
 
-  const wholeQuote = computeQuote(state, input.splitByContract
-    ? Object.assign({}, input, { __allowMixedApprovalTypes: true })
-    : input);
+  // 一单只能含同一类物料合同：computeQuote 内已严格拦截混单，无法用自动拆单绕过。
+  const wholeQuote = computeQuote(state, input);
   if (wholeQuote.hardOver) {
     throw new Error('超出门店科目可用额度与机动池可核定上限（最多可核定 ¥' + fmt.money(wholeQuote.maxSupport) + '），请缩减数量、拆分下单或联系运营管理部');
   }
   const overReason = String(details.overReason || input.overReason || '').trim();
   if (wholeQuote.overBudget && overReason && overReason.length < 4) {
     throw new Error('超预算原因至少填写 4 个字');
-  }
-
-  if (input.splitByContract) {
-    const catMap = catalogMapOf(state);
-    const bySupplier = {};
-    const supOrder = [];
-    (input.items || []).forEach(function (line) {
-      const p = catMap[line.id] || CATALOG_BY_ID[line.id];
-      const sup = (p && p.supplier) || '其他供应商';
-      if (!bySupplier[sup]) { bySupplier[sup] = []; supOrder.push(sup); }
-      bySupplier[sup].push(line);
-    });
-    if (supOrder.length > 1) {
-      const groupId = 'SG-' + new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14) + '-' + ((Number(state.seq) || 0) + 1);
-      const created = supOrder.map(function (sup) {
-        return createSingleStoreOrder(state, session, Object.assign({}, input, {
-          items: bySupplier[sup], splitByContract: false, __allowMixedApprovalTypes: false
-        }), groupId).order;
-      });
-      return { order: created[0], orders: created, quote: wholeQuote, splitByContract: true, groupId: groupId };
-    }
   }
 
   const single = createSingleStoreOrder(state, session, input, null);
@@ -6360,26 +6336,24 @@ module.exports = {
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
-  // 订单进度：提交 → 战区审核/审批 → 待接单 → 配送 → 验收 → 结算确认 → 对账完成
+  // 门店端订单进度：提交 → 战区审核 → 中台审批 → 已发供应商 → 对账完成
   // V1.24+ 门店单先走 order-review，验收后进入 settle-*，结算确认后才回到 accepted 待对账
+  // 最新采购流程进度：提交 → 战区审核 → 中台审批 → 已发供应商 → 对账完成。
+  // 履约环节（接单/配送/验收/结算）不在门店端展示，仅在运维侧留痕。
   function stepsOf(order) {
     const s = order.status;
     const closed = s === 'cancelled' || s === 'rejected';
-    const approval = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(s) >= 0;
-    const supply = ['supplier', 'preparing'].indexOf(s) >= 0;
-    const ship = ['delivering', 'delivered', 'partial'].indexOf(s) >= 0;
-    const settling = ['settle-pending', 'settle-supplier', 'settle-disputed'].indexOf(s) >= 0;
-    const accepted = s === 'accepted';
+    const regionStage = ['order-review', 'budget-region'].indexOf(s) >= 0;
+    const centralStage = ['budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(s) >= 0;
+    const sent = ['supplier', 'preparing', 'delivering', 'delivered', 'partial',
+      'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done'].indexOf(s) >= 0;
     const done = s === 'done';
-    const afterAccept = settling || accepted || done;
     return [
       { label: '已提交', done: true },
-      { label: '审核审批', done: !approval && !closed, active: approval },
-      { label: '待接单', done: supply || ship || afterAccept, active: supply },
-      { label: '配送', done: ship || afterAccept, active: ship },
-      { label: '验收', done: afterAccept, active: s === 'partial' || s === 'delivered' },
-      { label: '结算', done: accepted || done, active: settling },
-      { label: '完成', done: done }
+      { label: '战区审核', done: !regionStage && !closed && (centralStage || sent || done), active: regionStage },
+      { label: '中台审批', done: sent || done, active: centralStage },
+      { label: '已发供应商', done: done, active: s === 'supplier' || sent && !done },
+      { label: '对账完成', done: done, active: false }
     ];
   }
 
@@ -6519,7 +6493,7 @@ module.exports = {
         ? budgets.reduce(function (s, b) { return s + b.available; }, 0)
         : null;
       stats = [
-        { k: '待我处理', v: domain.actionCount(st, me), d: '验收 / 结算' },
+        { k: '待我处理', v: domain.actionCount(st, me), d: '审批 / 确认' },
         { k: '在途订单', v: active.length, d: '未完成' },
         { k: '累计采购', v: '¥' + UI.money(totalAmount), d: '含审批中' },
         { k: me.role === 'store' ? '可用预算' : '部门采购', v: me.role === 'store' ? '¥' + UI.money(mine) : orders.length + ' 单', d: me.role === 'store' ? '含在途占用' : '全部批次' }
@@ -6617,7 +6591,7 @@ module.exports = {
           '<div class="hero-date">' + dateText() + '</div>' +
         '</div>' +
         '<div class="hero-foot">' +
-          // 待办数统一取 actionCount：含验收、结算共同确认等所有待我动作
+          // 待办数统一取 actionCount：含审批、确认等所有待我动作
           '<div class="hero-metric"><div class="k">待办</div><div class="v">' + domain.actionCount(st, me) + '</div></div>' +
           '<div class="hero-metric"><div class="k">在途</div><div class="v">' + active.length + '</div></div>' +
           '<div class="hero-metric"><div class="k">超时</div><div class="v">' + overdue + '</div></div>' +
@@ -7166,7 +7140,20 @@ module.exports = {
       const next = (cart.lines[id] || 0) + delta;
       if (next <= 0) delete cart.lines[id];
       else if (next > 9999) { UI.toast('单个商品最多 9999 件', 'error'); return; }
-      else cart.lines[id] = next;
+      else {
+        // 一张订单只能含同一类物料合同：加购时即拦截不同类型混选
+        const addingType = BIZ.domain.approvalTypeOfItem(p);
+        const conflict = Object.keys(cart.lines).some(function (otherId) {
+          if (otherId === id || !(cart.lines[otherId] > 0)) return false;
+          const op = PMAP[otherId];
+          return op && BIZ.domain.approvalTypeOfItem(op) !== addingType;
+        });
+        if (conflict) {
+          UI.toast('一张订单只能选同一类物料（' + (BIZ.domain.APPROVAL_TYPE_LABEL[addingType] || addingType) + '），不同类型请分开下单', 'error', 3000);
+          return;
+        }
+        cart.lines[id] = next;
+      }
       persist();
       const counter = root.querySelector('#cat-count');
       if (counter) { /* 数量变化不影响条目数 */ }
@@ -7314,6 +7301,16 @@ module.exports = {
     root.querySelector('#cart-open').onclick = openCart;
     root.querySelector('#cart-go').onclick = function () {
       if (!totals().qty) { UI.toast('请先选择商品', 'error'); return; }
+      const types = {};
+      Object.keys(cart.lines).forEach(function (id) {
+        if (!(cart.lines[id] > 0)) return;
+        const p = PMAP[id];
+        if (p) types[BIZ.domain.approvalTypeOfItem(p)] = 1;
+      });
+      if (Object.keys(types).length > 1) {
+        UI.toast('购物车混用了不同物料合同，请先只保留同一类物料再结算', 'error', 3000);
+        return;
+      }
       App.go('/checkout');
     };
 
@@ -7353,9 +7350,18 @@ module.exports = {
 
     // 提交用行：带选项（颜色 / 花色 / 尺码）的商品在这里选择，
     // 同一商品可以拆成多行，每行一种颜色，各自填数量。
+    // 选填项（颜色 / 花色）默认填入「随机」，门店不改就按随机发货。
     let lineSeq = 1;
+    const defaultOptionsOf = function (id) {
+      const p = catMap[id] || BIZ.domain.CATALOG_BY_ID[id];
+      const options = {};
+      domain.optionGroupsOf(p).forEach(function (g) {
+        if (!g.required && g.defaultValue) options[g.key] = g.defaultValue;
+      });
+      return options;
+    };
     const lines = items.map(function (x) {
-      return { key: 'L' + (lineSeq++), id: x.id, qty: x.qty, options: {} };
+      return { key: 'L' + (lineSeq++), id: x.id, qty: x.qty, options: defaultOptionsOf(x.id) };
     });
     const productOf = function (id) { return catMap[id] || BIZ.domain.CATALOG_BY_ID[id]; };
     const optionGroupsOf = function (id) { return domain.optionGroupsOf(productOf(id)); };
@@ -7390,8 +7396,7 @@ module.exports = {
       purpose: isActivityService ? '社区活动执行服务' : (isDept ? '部门日常采购' : '门店日常运营'),
       due: dftDate,
       note: '',
-      overReason: '',
-      splitByContract: true
+      overReason: ''
     };
 
     /* 收货地址通讯录：共享模式走服务端，演示模式落本机 localStorage */
@@ -7470,22 +7475,22 @@ module.exports = {
     function customHtml() {
       if (!customItems.length) return '';
       return '<div class="card card-pad mt12">' +
-        '<div class="section-title mb12">画面定制信息<span class="tiny muted" style="font-weight:400;margin-left:6px">印刷品必填，缺一项无法提交</span></div>' +
+        '<div class="section-title mb12">画面定制信息<span class="tiny muted" style="font-weight:400;margin-left:6px">全部选填，有就填，没有可先下单后补</span></div>' +
         customItems.map(function (x) {
           const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
           const c = customs[x.id];
           return '<div class="custom-item" data-cid="' + UI.esc(x.id) + '" style="border:1px solid var(--line-2);border-radius:10px;padding:11px;margin-bottom:10px">' +
             '<div class="between"><span style="font-weight:500">' + UI.esc(p.name) + ' ×' + x.qty + '</span>' +
               '<span class="pill">印刷品</span></div>' +
-            '<div class="field" style="margin-top:9px"><div class="label">画面尺寸<span class="req">*</span></div>' +
+            '<div class="field" style="margin-top:9px"><div class="label">画面尺寸<span class="tiny muted" style="font-weight:400">（选填）</span></div>' +
               '<input class="input" data-csize="' + UI.esc(x.id) + '" maxlength="80" placeholder="例如 60cm×40cm 或 A3 横版" value="' + UI.esc(c.size) + '"></div>' +
             '<div class="field"><div class="label">工艺备注（选填）</div>' +
               '<input class="input" data-ccraft="' + UI.esc(x.id) + '" maxlength="200" placeholder="例如 覆哑膜、出血3mm、CMYK、文字转曲" value="' + UI.esc(c.craft) + '"></div>' +
-            '<div class="field"><div class="label">画面预览图<span class="req">*</span><span class="tiny muted" style="font-weight:400">JPG / PNG / PDF，可在线预览</span></div>' +
+            '<div class="field"><div class="label">画面预览图<span class="tiny muted" style="font-weight:400">（选填，JPG / PNG / PDF，可在线预览）</span></div>' +
               '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择预览图' +
                 '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="preview" accept=".jpg,.jpeg,.png,.pdf" multiple style="display:none"></label>' +
               '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
-            '<div class="field"><div class="label">制作源文件<span class="req">*</span><span class="tiny muted" style="font-weight:400">AI / PSD / PDF / TIFF，供供应商制作</span></div>' +
+            '<div class="field"><div class="label">制作源文件<span class="tiny muted" style="font-weight:400">（选填，AI / PSD / PDF / TIFF，供供应商制作）</span></div>' +
               '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择源文件' +
                 '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="source" accept=".ai,.psd,.pdf,.tif,.tiff" multiple style="display:none"></label>' +
               '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
@@ -7508,12 +7513,18 @@ module.exports = {
       }).join('');
     }
 
-    const distinctSuppliers = [];
+    // 一张订单只能含同一类物料合同：按审批类型判断，不同类型必须分开下单。
+    const approvalTypes = [];
     items.forEach(function (x) {
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
-      if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
+      if (!p) return;
+      const t = domain.approvalTypeOfItem(p);
+      if (approvalTypes.indexOf(t) < 0) approvalTypes.push(t);
     });
-    const hasMultiContracts = !isDept && distinctSuppliers.length > 1;
+    const hasMixedApprovalType = approvalTypes.length > 1;
+    const mixedTypeLabels = approvalTypes.map(function (t) {
+      return domain.APPROVAL_TYPE_LABEL[t] || t;
+    }).join('、');
     // 增值服务：门店采购后自行售卖创收，不占预算；同样先过战区，再由中台指定人审批
     const isRevenue = !isDept && items.length > 0 && items.every(function (x) {
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
@@ -7578,7 +7589,7 @@ module.exports = {
           const ln = lineOf(b.dataset.lsplit);
           if (!ln) return;
           if (lines.length >= 160) { UI.toast('一张订单最多 160 行', 'error'); return; }
-          lines.push({ key: 'L' + (lineSeq++), id: ln.id, qty: 1, options: {} });
+          lines.push({ key: 'L' + (lineSeq++), id: ln.id, qty: 1, options: defaultOptionsOf(ln.id) });
           renderQuote();
         };
       });
@@ -7602,18 +7613,31 @@ module.exports = {
       const host = root.querySelector('#quote');
       const submitBtn = root.querySelector('#btn-submit');
       const overWrap = root.querySelector('#over-reason-wrap');
+      // 本单涉及的供应商，用于展示增值服务对应的合同额度
+      const distinctSuppliers = [];
+      lines.forEach(function (ln) {
+        const p = productOf(ln.id);
+        if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
+      });
       const lineHtml = lines.map(function (ln) {
         const p = productOf(ln.id);
         const groups = optionGroupsOf(ln.id);
         const optHtml = groups.map(function (g) {
           const cur = ln.options[g.key] || '';
+          const def = g.defaultValue || '';
+          // 选填项把默认值（随机）放在第一项，色卡里重复的不再列一遍
+          const choices = g.values.filter(function (v) { return !def || v !== def; });
+          const first = g.required
+            ? '<option value="">请选择' + UI.esc(g.label) + '</option>'
+            : '<option value="' + UI.esc(def) + '"' + (!cur || cur === def ? ' selected' : '') + '>' +
+              (def ? UI.esc(def) : '不选') + '（默认）</option>';
           const ctrl = g.values.length
             ? '<select class="select" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" style="height:34px;min-height:34px;font-size:13px;padding:0 26px 0 10px;width:auto;min-width:130px">' +
-                '<option value="">请选择' + UI.esc(g.label) + '</option>' +
-                g.values.map(function (v) {
+                first +
+                choices.map(function (v) {
                   return '<option value="' + UI.esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + UI.esc(v) + '</option>';
                 }).join('') + '</select>'
-            : '<input class="input" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" value="' + UI.esc(cur) + '" placeholder="填写' + UI.esc(g.label) + '" style="height:34px;font-size:13px;max-width:190px">';
+            : '<input class="input" data-optkey="' + UI.esc(ln.key) + '" data-okey="' + UI.esc(g.key) + '" value="' + UI.esc(cur) + '" placeholder="' + (def ? '不选默认' + UI.esc(def) : '填写' + UI.esc(g.label)) + '" style="height:34px;font-size:13px;max-width:190px">';
           return '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;width:100%">' +
             '<span class="tiny muted" style="min-width:36px">' + UI.esc(g.label) + (g.required ? ' *' : '') + '</span>' + ctrl +
             (g.hint ? '<span class="tiny muted">' + UI.esc(g.hint) + '</span>' : '') + '</div>';
@@ -7637,11 +7661,16 @@ module.exports = {
             '<span class="tiny muted">' + lines.length + ' 行 / ' + lines.reduce(function (s, x) { return s + x.qty; }, 0) + ' 件</span></div>' +
           lineHtml +
           '<div class="alert mt8">' + UI.icon('alert', 'sm') + '<span>' + UI.esc(q ? q.error : '试算失败') + '</span></div>';
-        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '请先补全商品选项'; }
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = hasMixedApprovalType ? '物料类型不一致' : '请先补全商品选项';
+        }
         bindLineTools(host);
         return;
       }
-      if (submitBtn) {
+      if (hasMixedApprovalType) {
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '物料类型不一致'; }
+      } else if (submitBtn) {
         submitBtn.disabled = !!q.hardOver;
         submitBtn.textContent = q.hardOver ? (isDept ? '超出合同上限' : '超出可核定上限') : '提交订单';
       }
@@ -7719,17 +7748,11 @@ module.exports = {
           ? '<div class="alert mt8">' + UI.icon('alert', 'sm') +
             '<span>' + (isDept ? '已超过供应商合同总额上限，无法直接提交，请缩减数量或由中台调整合同额度' : (showInternal ? '超过「科目额度 + 机动池」可核定上限，无法提交，请拆分下单或转专项采购' : (q.storeView ? q.storeView.hardHint : '本单超出门店可下单范围，请缩减数量或拆分下单'))) + '</span></div>'
           : '') +
-        (hasMultiContracts
-          ? '<label class="check" style="margin-top:8px;padding-top:10px;border-top:1px dashed var(--line-2)">' +
-              '<input type="checkbox" id="chk-split-contract"' + (form.splitByContract ? ' checked' : '') + '>' +
-              '<span><b>本单将拆分为 ' + distinctSuppliers.length + ' 笔订单</b>' +
-                '<span class="tiny muted" style="display:block;margin-top:2px">' + (showInternal
-                  ? '本单含 ' + UI.esc(distinctSuppliers.map(function (s) { return s.replace(/[（(].*[)）]/g, ''); }).join('、')) + '；按框架合同各自审批、验货、结算与对账，互不串账'
-                  : '不同物料分别供货，拆单后各自审批、配送与验收，互不串账') + '</span></span>' +
-            '</label>'
+        (hasMixedApprovalType
+          ? '<div class="alert mt8" style="border-color:var(--bad);color:var(--bad)">' + UI.icon('alert', 'sm') +
+              '<span><b>本单混用了不同物料合同：' + UI.esc(mixedTypeLabels) + '</b>' +
+              '<span class="tiny" style="display:block;margin-top:2px">一张订单只能含同一类物料，请返回采购目录按物料类型分开下单，各自审批。</span></span></div>'
           : '');
-      const chk = host.querySelector('#chk-split-contract');
-      if (chk) chk.onchange = function () { form.splitByContract = !!chk.checked; };
 
       bindLineTools(host);
     }
@@ -8090,14 +8113,7 @@ module.exports = {
         return '本单超出科目可用额度，请填写至少 4 个字的超预算说明';
       }
       if (uploading) return '画面文件仍在上传中，请稍候';
-      for (let i = 0; i < customItems.length; i++) {
-        const cid = customItems[i].id;
-        const c = customs[cid];
-        const p = catMap[cid] || BIZ.domain.CATALOG_BY_ID[cid];
-        if (!c.size.trim()) return '请填写「' + p.name + '」的画面尺寸';
-        if (!c.uploads.some(function (u) { return u.kind === 'preview'; })) return '请为「' + p.name + '」上传画面预览图';
-        if (!c.uploads.some(function (u) { return u.kind === 'source'; })) return '请为「' + p.name + '」上传制作源文件';
-      }
+      // 印刷品尺寸 / 预览图 / 源文件均为选填，不再阻断下单。
       return '';
     }
 
@@ -8135,8 +8151,7 @@ module.exports = {
                 store: destStore,
                 details: f,
                 items: lines,
-                customs: customs,
-                splitByContract: form.splitByContract
+                customs: customs
               });
             });
             Store.clearCart(me.id);
@@ -8146,17 +8161,12 @@ module.exports = {
               return {
                 orderId: o.id, kind: 'submit', stage: 'submit', decision: '提交订单',
                 role: me.name, from: '', to: o.status,
-                note: '门店采购 ' + (o.items || []).length + ' 项，金额 ¥' + UI.money(o.total) + (res.splitByContract ? '（按合同拆单）' : ''),
+                note: '门店采购 ' + (o.items || []).length + ' 项，金额 ¥' + UI.money(o.total),
                 at: nowIso
               };
             }));
-            if (createdOrders.length > 1) {
-              UI.toast('已按合同拆分为 ' + createdOrders.length + ' 笔订单提交', 'good', 2400);
-              App.go('/orders');
-            } else {
-              UI.toast('已提交，金额 ¥' + UI.money(createdOrders[0].total), 'good');
-              App.go('/order/' + createdOrders[0].id);
-            }
+            UI.toast('已提交，金额 ¥' + UI.money(createdOrders[0].total), 'good');
+            App.go('/order/' + createdOrders[0].id);
           }
         } catch (e) {
           btn.disabled = false;
@@ -8374,16 +8384,10 @@ module.exports = {
 </script>
 <script>
 /* ==== js/pages/order-detail.js ==== */
-/* 订单详情：进度、商品、供应商履约、验收记录、审批留痕与可执行动作 */
+/* 订单详情：审批进度、商品、流转记录与可执行动作（履约环节不在门店端展示） */
 (function (Views) {
-  const SHIP = BIZ.domain.SHIPPING_METHODS;
-
   function findOrder(state, me, id) {
     return BIZ.domain.visibleOrders(state, me).filter(function (o) { return o.id === id; })[0];
-  }
-
-  function supplierStatus(status) {
-    return UI.supplierStatusText(status);
   }
 
   Views.order = function (root, r, ctx) {
@@ -8399,91 +8403,27 @@ module.exports = {
     }
 
     const pendingApprovals = domain.pendingApprovals(state, me).some(function (o) { return o.id === order.id; });
-    const canAccept = false;
     // 门店单先经战区审核，该阶段也应允许提交人撤销（与小程序一致）
     const canCancel = (me.role === 'store' || me.role === 'department') &&
       order.submittedBy === me.id &&
       !order.mailSentAt &&
       ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
-    const canClose = me.role === 'central' && ['supplier', 'preparing'].indexOf(order.status) >= 0;
-    const canSupply = me.role === 'supplier' && !!(order.supplierRecords || {})[me.supplier];
     const canReorder = BIZ.perm.can(me, 'order.create');
-    const mySub = me.role === 'supplier' && (order.items || []).some(function (x) { return x.supplier === me.supplier; });
-    // 结算共同确认入口：门店填金额、供应商确认/异议
-    const canSettle = !!domain.settleActorOf(order, me) &&
-      ['settle-pending', 'settle-disputed'].indexOf(order.status) >= 0;
-    const canShortClose = ((me && me.role === 'central') || !!domain.settleActorOf(order, me)) &&
-      order.status === 'partial' &&
-      (order.items || []).some(function (x) { return Number(x.accepted || 0) > 0; });
-    const canSettleConfirm = me.role === 'supplier' && order.status === 'settle-supplier' && mySub &&
-      !(order.settlement && order.settlement.confirmedBySuppliers && order.settlement.confirmedBySuppliers[me.supplier]);
-    const settleText = order.status === 'settle-pending' ? '待门店确认结算金额'
-      : order.status === 'settle-supplier' ? '待供应商确认结算金额'
-        : order.status === 'settle-disputed' ? '供应商提出异议，待门店重提'
-          : order.status === 'accepted' ? '结算金额已双方确认，待统一对账' : '';
-    const S = order.settlement || null;
-    const settleStatusText = S ? ({
-      'pending-store': '待门店提交', 'pending-supplier': '待供应商确认',
-      confirmed: '双方已确认', disputed: '供应商已提异议'
-    }[S.status] || '待门店提交') : '';
 
     const steps = UI.stepsOf(order);
-    const sla = domain.slaForOrder(state, order.id);
     const audits = Store.listAudit(order.id).slice().sort(function (a, b) {
       return String(a.at || '').localeCompare(String(b.at || ''));
     });
 
-    const records = Object.keys(order.supplierRecords || {}).map(function (name) {
-      return { name: name, rec: order.supplierRecords[name] };
-    });
-
-    const acceptances = (order.acceptances || []).slice().reverse();
-    const issues = (order.acceptanceIssues || []).slice().reverse();
-    const evList = Store.listEvidence(order.id);
-    const evMap = {};
-    evList.forEach(function (ev) {
-      if (ev && ev.id && ev.filePath) evMap[ev.id] = ev.filePath;
-    });
-    function photoOf(a) {
-      if (!a) return '';
-      if (a.evidenceId && evMap[a.evidenceId]) return evMap[a.evidenceId];
-      if (a.photoPath && String(a.photoPath).indexOf('data:image/') === 0) return a.photoPath;
-      return '';
-    }
-    function photoBlockHtml(a, title) {
-      const src = photoOf(a);
-      if (src) {
-        return '<div class="ev-row mt8">' +
-          '<button class="ev-thumb-btn" type="button" data-preview-src="' + UI.esc(src) + '" data-preview-title="' + UI.esc(title) + '">' +
-            '<img class="ev-thumb" src="' + UI.esc(src) + '" alt="验收照片">' +
-            '<span class="ev-cap">点击放大查看现场留证</span>' +
-          '</button>' +
-        '</div>';
-      }
-      if (a.noPhoto) return '<div class="tiny" style="color:var(--warn);margin-top:4px">演示环境无照片留证</div>';
-      if (a.evidenceId) return '<div class="tiny muted mt4">已登记留证编号：' + UI.esc(a.evidenceId) + '（本机图片缓存已清理）</div>';
-      return '';
-    }
-
-    function itemTags(x) {
-      let html = '';
-      if (Number(x.accepted || 0) > 0) html += '<span class="item-tag">已验收 ' + x.accepted + '</span>';
-      if (Number(x.reconciled || 0) > 0) html += '<span class="item-tag">已对账 ' + x.reconciled + '</span>';
-      if (Number(x.deliveredQty || 0) > 0 && Number(x.deliveredQty) < x.qty) html += '<span class="item-tag">已发 ' + x.deliveredQty + '</span>';
-      return html;
-    }
-
     const heroMeta = [
       order.purchaseType === 'department' ? ('部门 · ' + (order.department || '')) : order.store,
       '提交人 ' + (order.manager || ''),
-      BIZ.fmt.fullTime(order.createdAt) || order.created,
-      '档位 ' + (BIZ.fmt.TIER_LABEL[order.tier] || '')
+      BIZ.fmt.fullTime(order.createdAt) || order.created
     ];
 
     root.innerHTML =
       '<div class="detail-hero">' +
         '<div class="st">' + UI.icon('box', 'sm') + UI.statusPill(order.status) +
-          (sla ? '<span style="color:rgba(255,255,255,.8);font-size:11px">' + BIZ.fmt.hoursText(sla.hours) + (sla.level === 'overdue' ? ' 已超时' : ' 未处理') + '</span>' : '') +
         '</div>' +
         '<div class="id">' + UI.esc(order.id) +
           '<button class="icon-btn plain" id="copy-id" style="color:#fff;width:26px;height:26px;vertical-align:2px" title="复制单号">' + UI.icon('copy', 'xs') + '</button>' +
@@ -8527,7 +8467,6 @@ module.exports = {
           const bk = UI.budgetKeyOf(x);
           return '<div class="item-line"><span class="nm">' + UI.esc(BIZ.domain.lineDisplayName(x)) +
             ' <span class="item-tag tone-' + bk + '">' + UI.esc(BIZ.budget.SHORT[bk] || '') + '</span>' +
-            itemTags(x) +
             '<small>' + UI.esc(x.spec || '') + ' · ' + UI.esc(x.supplier || '') + '</small></span>' +
             '<span class="qty">×' + x.qty + '</span>' +
             '<span class="amt">¥' + UI.money(Number(x.price || 0) * Number(x.qty || 0)) + '</span></div>';
@@ -8535,96 +8474,6 @@ module.exports = {
         '<div class="divider"></div>' +
         '<div class="between"><span class="small muted">合计</span><span class="money" style="font-size:17px">¥' + UI.money(order.total) + '</span></div>' +
       '</div>' +
-
-      '<div class="card card-pad mt12">' +
-        '<div class="section-title mb8">供应商履约</div>' +
-        records.map(function (x) {
-          const rec = x.rec;
-          const deliveries = rec.deliveries || [];
-          return '<div class="rec-block">' +
-            '<div class="rec-head">' + UI.icon('truck', 'sm') + '<span class="rec-name">' + UI.esc(x.name) + '</span>' +
-              UI.supplierPill(rec.status) + '</div>' +
-            (rec.issue ? '<div class="tiny" style="color:var(--bad);margin-top:6px">拒单原因：' + UI.esc(rec.issue) + '</div>' : '') +
-            (deliveries.length
-              ? deliveries.map(function (d) {
-                  const sp = d.shipping || {};
-                  return '<div class="rec-del">' +
-                    '<div class="between"><span class="strong">第 ' + d.batchNo + ' 批</span>' +
-                      '<span class="tiny muted">' + UI.esc(BIZ.fmt.fullTime(d.at)) + '</span></div>' +
-                    '<div class="tiny muted mt4">' + UI.esc(SHIP[sp.method] || sp.method || '') +
-                      (sp.carrier ? ' · ' + UI.esc(sp.carrier) : '') +
-                      (sp.trackingNo ? ' · 单号 ' + UI.esc(sp.trackingNo) : '') + '</div>' +
-                    '<div class="tiny muted">' + (sp.contact ? '联系人 ' + UI.esc(sp.contact) + ' · ' : '') +
-                      (sp.estimatedAt ? '预计 ' + UI.esc(UI.dateTimeText(sp.estimatedAt)) : '') + '</div>' +
-                    '<div class="tiny" style="margin-top:4px">' + d.lines.map(function (l) {
-                      return UI.esc(l.name) + ' ×' + l.qty;
-                    }).join('、') + '</div>' +
-                  '</div>';
-                }).join('')
-              : '<div class="tiny muted" style="margin-top:6px">' + (rec.status === 'pending' ? '等待供应商接单' : rec.status === 'issue' ? '供应商反馈无法接单' : '尚未登记配送') + '</div>') +
-          '</div>';
-        }).join('') +
-      '</div>' +
-
-      (acceptances.length || issues.length
-        ? '<div class="card card-pad mt12">' +
-            '<div class="section-title mb8">验收记录</div>' +
-            acceptances.map(function (a) {
-              return '<div class="rec-block"><div class="between"><span class="strong">第 ' + a.batchNo + ' 批 · 验收合格</span>' +
-                '<span class="tiny muted">' + UI.esc(BIZ.fmt.fullTime(a.at)) + '</span></div>' +
-                '<div class="tiny muted mt4">' + UI.esc(a.byName || a.by || '') + (a.note ? ' · ' + UI.esc(a.note) : '') + '</div>' +
-                '<div class="tiny mt4">' + (a.lines || []).map(function (l) { return UI.esc(l.name) + ' ×' + l.qty; }).join('、') + '</div>' +
-                photoBlockHtml(a, '第 ' + a.batchNo + ' 批验收照片') +
-              '</div>';
-            }).join('') +
-            issues.map(function (a) {
-              const resolved = a.status === 'resolved' || !!a.resolvedAt;
-              const canResolve = !resolved && (
-                me.role === 'central' ||
-                (me.role === 'supplier' && (!a.supplier || a.supplier === me.supplier)) ||
-                canAccept
-              );
-              return '<div class="rec-block" style="' + (resolved ? 'border-color:#d4ede2;background:#f7fcf9' : 'border-color:#f6d9d4;background:#fffaf9') + '">' +
-                '<div class="between"><span class="strong" style="color:' + (resolved ? 'var(--good)' : 'var(--bad)') + '">第 ' + a.batchNo + ' 批 · 异常反馈</span>' +
-                '<span class="pill ' + (resolved ? 'good' : 'warn') + '">' + (resolved ? ('已处理 · ' + UI.esc(a.planLabel || '已解决')) : '待响应') + '</span></div>' +
-                '<div class="tiny muted mt4">' + UI.esc(BIZ.fmt.fullTime(a.at)) + '</div>' +
-                '<div class="tiny mt4">' + UI.esc(a.note || '') + '</div>' +
-                (resolved && a.reply
-                  ? '<div class="note-box mt8" style="background:#fff"><b>处理方案：</b>' + UI.esc(a.reply) +
-                    '<div class="tiny muted mt4">' + UI.esc(a.resolvedBy || '') + ' · ' + UI.esc(BIZ.fmt.fullTime(a.resolvedAt)) + '</div></div>'
-                  : '') +
-                photoBlockHtml(a, '第 ' + a.batchNo + ' 批异常留证') +
-                (canResolve
-                  ? '<div class="mt8"><button class="btn soft xs" data-resolve-issue="' + UI.esc(a.id || '') + '" data-issue-sup="' + UI.esc(a.supplier || '') + '">登记处理方案</button></div>'
-                  : '') +
-              '</div>';
-            }).join('') +
-          '</div>'
-        : '') +
-
-      // 结算金额共同确认：验收完成后由门店填报、供应商确认，双方一致才进入对账
-      ((S || settleText)
-        ? '<div class="card card-pad mt12">' +
-            '<div class="between mb8"><span class="section-title">结算金额</span>' +
-              '<span class="pill ' + (S && S.status === 'confirmed' ? 'good' : 'warn') + '">' + UI.esc(S ? settleStatusText : settleText) + '</span></div>' +
-            (S
-              ? '<div class="kv"><span class="k">结算金额</span><span class="v money">¥' + UI.money(S.amount) + '</span></div>' +
-                '<div class="kv"><span class="k">实收核算</span><span class="v num">¥' + UI.money(S.itemsAmount) + '</span></div>' +
-                (Math.abs(Number(S.diff || 0)) > 0.004
-                  ? '<div class="kv"><span class="k">差异</span><span class="v">' + (Number(S.diff) < 0 ? '少结' : '多结') + ' ¥' + UI.money(Math.abs(Number(S.diff))) + '</span></div>' : '') +
-                (S.reason ? '<div class="kv"><span class="k">差异原因</span><span class="v">' + UI.esc(S.reason) + '</span></div>' : '') +
-                '<div class="kv"><span class="k">提交人</span><span class="v">' + UI.esc(S.byName || '') +
-                  (S.submittedAt ? ' · ' + UI.esc(BIZ.fmt.fullTime(S.submittedAt)) : '') + '</span></div>' +
-                (S.confirmedAt ? '<div class="kv"><span class="k">供应商确认</span><span class="v">' + UI.esc(BIZ.fmt.fullTime(S.confirmedAt)) + '</span></div>' : '') +
-                (S.disputes || []).map(function (d) {
-                  return '<div class="rec-block" style="border-color:#f6d9d4;background:#fffaf9">' +
-                    '<div class="between"><span class="strong" style="color:var(--bad)">供应商异议 · ' + UI.esc(d.supplier || d.by || '') + '</span>' +
-                    '<span class="tiny muted">' + UI.esc(BIZ.fmt.fullTime(d.at)) + '</span></div>' +
-                    '<div class="tiny mt4">' + UI.esc(d.reason || '') + '</div></div>';
-                }).join('')
-              : '<div class="tiny muted">验收完成后由门店填写实际结算金额，供应商在自己的账号确认，双方一致后进入统一对账。</div>') +
-          '</div>'
-        : '') +
 
       '<div class="card card-pad mt12">' +
         '<div class="section-title mb12">流转记录</div>' +
@@ -8650,13 +8499,8 @@ module.exports = {
       '<div class="actionbar">' +
         (canReorder ? '<button class="btn ghost" id="btn-reorder">再次下单</button>' : '') +
         (canCancel ? '<button class="btn danger" id="btn-cancel">撤销</button>' : '') +
-        (canClose ? '<button class="btn danger" id="btn-close">关闭订单</button>' : '') +
-        (canShortClose ? '<button class="btn soft" id="btn-short-close">短收结案</button>' : '') +
         (pendingApprovals ? '<button class="btn primary" id="btn-approve">去审批</button>' : '') +
-        (canAccept ? '<button class="btn primary" id="btn-accept">去验收</button>' : '') +
-        (canSettle || canSettleConfirm ? '<button class="btn primary" id="btn-settle">' + (canSettleConfirm ? '确认结算金额' : '填写结算金额') + '</button>' : '') +
-        (canSupply && ['supplier', 'preparing'].indexOf(order.status) >= 0 ? '<button class="btn primary" id="btn-supply">去处理</button>' : '') +
-        (!canReorder && !canCancel && !canClose && !canShortClose && !pendingApprovals && !canAccept && !canSupply && !canSettle && !canSettleConfirm
+        (!canReorder && !canCancel && !pendingApprovals
           ? '<button class="btn ghost" style="flex:1" onclick="history.back()">返回</button>'
           : '') +
       '</div>' +
@@ -8688,29 +8532,6 @@ module.exports = {
       App.go('/catalog');
     };
 
-    const shortClose = root.querySelector('#btn-short-close');
-    if (shortClose) shortClose.onclick = function () {
-      UI.sheet({
-        title: '办理短收结案',
-        sub: '适用于部分商品破损/缺货且供应商不再补发：将订单数量调整为已验收实收数量，释放未到货预算并进入结算确认。',
-        body: '<div class="field"><div class="label">短收结案原因<span class="req">*</span></div>' +
-          '<textarea class="textarea" id="sc-reason" maxlength="200" placeholder="请填写至少 4 个字的原因，如：剩余1件破损不再补货，按实收结算"></textarea></div>',
-        actions: [
-          { label: '取消', cls: 'ghost' },
-          { label: '确认短收结案', cls: 'primary', onClick: function (_done, bodyEl) {
-              const reason = bodyEl.querySelector('#sc-reason').value.trim();
-              try {
-                App.mutate(function (st, ses) {
-                  return BIZ.domain.finalizeShortDelivery(st, ses, { orderId: order.id, reason: reason });
-                });
-                UI.toast('已完成短收结案，请确认结算金额', 'good');
-                App.reload();
-              } catch (e) { UI.toast(e.message, 'error', 2600); return false; }
-            } }
-        ]
-      });
-    };
-
     const cancel = root.querySelector('#btn-cancel');
     if (cancel) cancel.onclick = function () {
       UI.confirm({
@@ -8728,93 +8549,9 @@ module.exports = {
       });
     };
 
-    const close = root.querySelector('#btn-close');
-    if (close) close.onclick = function () {
-      const s = UI.sheet({
-        title: '关闭停滞订单',
-        sub: '适用于供应商长期未接单、或接单后一直未发货。关闭后释放预算占用并留痕。',
-        body: '<div class="field"><div class="label">关闭原因</div>' +
-          '<textarea class="textarea" id="close-reason" maxlength="120" placeholder="例如：供应商无法供货，已电话确认"></textarea></div>',
-        actions: [
-          { label: '取消', cls: 'ghost' },
-          { label: '确认关闭', cls: 'danger-solid', onClick: function (done, body) {
-              const reason = body.querySelector('#close-reason').value.trim();
-              try {
-                App.mutate(function (st, ses) {
-                  return BIZ.domain.closeOrder(st, ses, { orderId: order.id, reason: reason });
-                });
-                UI.toast('订单已关闭', 'good');
-                App.reload();
-              } catch (e) { UI.toast(e.message, 'error', 2600); return false; }
-            } }
-        ]
-      });
-    };
-
     const approve = root.querySelector('#btn-approve');
     if (approve) approve.onclick = function () { App.go('/approvals'); };
 
-    const accept = root.querySelector('#btn-accept');
-    if (accept) accept.onclick = function () { App.go('/accept/' + order.id); };
-
-    const supply = root.querySelector('#btn-supply');
-    if (supply) supply.onclick = function () { App.go('/supplier'); };
-
-    const settle = root.querySelector('#btn-settle');
-    if (settle) settle.onclick = function () { App.go('/settle/' + order.id); };
-
-    root.addEventListener('click', function (e) {
-      const btn = e.target.closest('[data-preview-src]');
-      if (btn) {
-        UI.sheet({
-          title: btn.dataset.previewTitle || '验收照片',
-          body: '<img src="' + UI.esc(btn.dataset.previewSrc) + '" style="width:100%;border-radius:12px;display:block">',
-          actions: [{ label: '关闭', cls: 'ghost' }]
-        });
-        return;
-      }
-
-      const ri = e.target.closest('[data-resolve-issue]');
-      if (ri) {
-        let plan = 'reship';
-        UI.sheet({
-          title: '处理验收异常 · ' + order.id,
-          sub: '填写处理方案后将关闭该条异常待办提醒并记录流转审计',
-          body:
-            '<div class="field"><div class="label">处理方案<span class="req">*</span></div>' +
-              '<div class="radio-cards" id="od-ri-plans">' +
-                '<label class="radio-card on" data-p="reship"><span class="rd"></span><span class="grow"><span>安排补发 / 换货</span><span class="d">补充交付缺失或破损物资</span></span></label>' +
-                '<label class="radio-card" data-p="discount"><span class="rd"></span><span class="grow"><span>转结算折让</span><span class="d">不再补发，按实际协商价在结算页减免</span></span></label>' +
-                '<label class="radio-card" data-p="resolved"><span class="rd"></span><span class="grow"><span>协商结案</span><span class="d">双方已确认处理完毕</span></span></label>' +
-              '</div></div>' +
-            '<div class="field"><div class="label">处理说明<span class="req">*</span></div>' +
-              '<textarea class="textarea" id="od-ri-reply" maxlength="300" placeholder="请填写处理结果或预计补发时间"></textarea></div>',
-          mount: function (bodyEl) {
-            bodyEl.querySelector('#od-ri-plans').addEventListener('click', function (ev) {
-              const cardEl = ev.target.closest('[data-p]');
-              if (!cardEl) return;
-              plan = cardEl.dataset.p;
-              bodyEl.querySelectorAll('[data-p]').forEach(function (x) { x.classList.toggle('on', x.dataset.p === plan); });
-            });
-          },
-          actions: [
-            { label: '取消', cls: 'ghost' },
-            { label: '确认提交', cls: 'primary', onClick: function (_close, bodyEl) {
-                const reply = bodyEl.querySelector('#od-ri-reply').value.trim();
-                try {
-                  App.mutate(function (st, ses) {
-                    return domain.resolveAcceptanceIssue(st, ses, {
-                      orderId: order.id, issueId: ri.dataset.resolveIssue || '', supplier: ri.dataset.issueSup || '', plan: plan, reply: reply
-                    });
-                  });
-                  UI.toast('已登记异常处理方案', 'good');
-                  App.reload();
-                } catch (err) { UI.toast(err.message, 'error', 2600); return false; }
-              } }
-          ]
-        });
-      }
-    });
   };
 })(window.Views);
 
@@ -11511,6 +11248,7 @@ module.exports = {
       let optGroups = (existing && Array.isArray(existing.optionGroups) ? existing.optionGroups : []).map(function (g) {
         return {
           key: g.key || '', label: g.label || '', required: g.required !== false,
+          defaultValue: g.defaultValue || '',
           values: Array.isArray(g.values) ? g.values.slice() : [], hint: g.hint || ''
         };
       });
@@ -11530,6 +11268,13 @@ module.exports = {
               '<input class="input" data-opt-values="' + i + '" value="' + UI.esc(g.values.join('，')) + '" placeholder="灰色，米白，雾蓝"></div>' +
             '<div class="field"><div class="label">提示语（选填）</div>' +
               '<input class="input" data-opt-hint="' + i + '" maxlength="80" value="' + UI.esc(g.hint) + '" placeholder="合同约定 2-3 种颜色可选"></div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">是否必选</div>' +
+                '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;min-height:36px">' +
+                  '<input type="checkbox" data-opt-required="' + i + '"' + (g.required ? ' checked' : '') + '> 门店必须选择</label></div>' +
+              '<div class="field"><div class="label">不选时默认填入（选填）</div>' +
+                '<input class="input" data-opt-default="' + i + '" maxlength="40" value="' + UI.esc(g.defaultValue || '') + '" placeholder="随机"></div>' +
+            '</div>' +
             '<button type="button" class="btn ghost xs" data-opt-del="' + i + '">删除这个选项</button>' +
           '</div>';
         }).join('');
@@ -11542,8 +11287,13 @@ module.exports = {
           const key = (row.querySelector('[data-opt-key="' + i + '"]').value || '').trim();
           const raw = (row.querySelector('[data-opt-values="' + i + '"]').value || '').trim();
           const values = raw ? raw.split(/[,，、;；\s]+/).map(function (v) { return v.trim(); }).filter(Boolean) : [];
+          const reqEl = row.querySelector('[data-opt-required="' + i + '"]');
+          const defEl = row.querySelector('[data-opt-default="' + i + '"]');
           out.push({
-            key: key, label: label, required: true, values: values,
+            key: key, label: label,
+            required: reqEl ? reqEl.checked : true,
+            defaultValue: defEl ? defEl.value.trim().slice(0, 40) : '',
+            values: values,
             hint: (row.querySelector('[data-opt-hint="' + i + '"]').value || '').trim()
           });
         });
@@ -11660,7 +11410,7 @@ module.exports = {
             optAdd.onclick = function () {
               syncOpts();
               if (optGroups.length >= 4) { UI.toast('最多 4 个选项维度', 'error'); return; }
-              optGroups.push({ key: '', label: '', required: true, values: [], hint: '' });
+              optGroups.push({ key: '', label: '', required: true, defaultValue: '', values: [], hint: '' });
               redrawOpts();
             };
           }

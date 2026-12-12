@@ -191,7 +191,7 @@ test('12. 增值服务商品必须出现在下单页目录索引里', () => {
 const SUPPLIER_SESSION = { id: 'SUP-1', name: '供应商', role: 'supplier', supplier: '深圳市宝株林云商实业发展有限公司' };
 const CENTRAL_ADMIN = { id: 'LiuPeng', name: '刘鹏', role: 'central', stores: [] };
 
-test('13. 合同里带颜色/花色/尺码的商品必须选选项才能下单', () => {
+test('13. 增值服务颜色/花色选填默认随机，尺码必选且提供多款选择', () => {
   const st = freshState();
   const cat = domain.catalogMapOf(st);
   // 合同清单里 6 项带选择：床笠、垃圾袋（颜色）、三季四件套（花色）、拖鞋（尺码）
@@ -199,8 +199,14 @@ test('13. 合同里带颜色/花色/尺码的商品必须选选项才能下单',
   withOpt.forEach(function (id) {
     assert.ok(domain.hasOptions(cat[id]), id + ' 应带下单选项');
   });
-  // 不选就被拦
-  assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2 }])), /请选择颜色/);
+  // 颜色 / 花色不选也能下单，自动按随机处理
+  const colorQ = domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2 }]));
+  assert.equal(colorQ.total, 42);
+  assert.equal(colorQ.items[0].options.color, '随机');
+  assert.equal(domain.optionsText(cat['RV-001'], colorQ.items[0].options), '随机');
+  const patternQ = domain.computeQuote(st, orderInput([{ id: 'RV-017', qty: 1 }]));
+  assert.equal(patternQ.items[0].options.pattern, '随机');
+  // 尺码是客观规格，不选仍被拦
   assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-005', qty: 2 }])), /请选择尺码/);
   // 拖鞋尺码在合同规格内
   const q = domain.computeQuote(st, orderInput([{ id: 'RV-005', qty: 2, options: { size: '37码' } }]));
@@ -214,13 +220,16 @@ test('14. 中台维护色卡后门店只能从色卡里选，编辑其它字段�
     isEdit: true, id: 'RV-001', name: '纯色床笠', category: '增值服务',
     spec: '床垫尺寸：1500*2000+150mm', unit: '套', price: 21,
     supplier: '深圳市宝株林云商实业发展有限公司', note: 'x',
-    optionGroups: [{ key: 'color', label: '颜色', values: ['灰色', '米白', '雾蓝'] }]
+    optionGroups: [{ key: 'color', label: '颜色', required: false, defaultValue: '随机', values: ['灰色', '米白', '雾蓝'] }]
   });
   assert.deepEqual(domain.optionGroupsOf(saved.item)[0].values, ['灰色', '米白', '雾蓝']);
   // 色卡外的颜色被拒
   assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2, options: { color: '红色' } }])), /不在可选范围内/);
   const q = domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2, options: { color: '雾蓝' } }]));
   assert.equal(q.total, 42);
+  // 维护色卡后，不选仍按随机处理，且「随机」不算越界
+  const def = domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2 }]));
+  assert.equal(def.items[0].options.color, '随机');
   // 再编辑其它字段但不传 optionGroups，色卡必须保留
   const again = domain.saveCatalogItem(st, CENTRAL_ADMIN, {
     isEdit: true, id: 'RV-001', name: '纯色床笠', category: '增值服务',

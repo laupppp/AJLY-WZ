@@ -55,7 +55,7 @@
         ? budgets.reduce(function (s, b) { return s + b.available; }, 0)
         : null;
       stats = [
-        { k: '待我处理', v: domain.actionCount(st, me), d: '验收 / 结算' },
+        { k: '待我处理', v: domain.actionCount(st, me), d: '审批 / 确认' },
         { k: '在途订单', v: active.length, d: '未完成' },
         { k: '累计采购', v: '¥' + UI.money(totalAmount), d: '含审批中' },
         { k: me.role === 'store' ? '可用预算' : '部门采购', v: me.role === 'store' ? '¥' + UI.money(mine) : orders.length + ' 单', d: me.role === 'store' ? '含在途占用' : '全部批次' }
@@ -153,7 +153,7 @@
           '<div class="hero-date">' + dateText() + '</div>' +
         '</div>' +
         '<div class="hero-foot">' +
-          // 待办数统一取 actionCount：含验收、结算共同确认等所有待我动作
+          // 待办数统一取 actionCount：含审批、确认等所有待我动作
           '<div class="hero-metric"><div class="k">待办</div><div class="v">' + domain.actionCount(st, me) + '</div></div>' +
           '<div class="hero-metric"><div class="k">在途</div><div class="v">' + active.length + '</div></div>' +
           '<div class="hero-metric"><div class="k">超时</div><div class="v">' + overdue + '</div></div>' +

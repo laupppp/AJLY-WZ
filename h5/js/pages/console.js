@@ -346,6 +346,7 @@
       let optGroups = (existing && Array.isArray(existing.optionGroups) ? existing.optionGroups : []).map(function (g) {
         return {
           key: g.key || '', label: g.label || '', required: g.required !== false,
+          defaultValue: g.defaultValue || '',
           values: Array.isArray(g.values) ? g.values.slice() : [], hint: g.hint || ''
         };
       });
@@ -365,6 +366,13 @@
               '<input class="input" data-opt-values="' + i + '" value="' + UI.esc(g.values.join('，')) + '" placeholder="灰色，米白，雾蓝"></div>' +
             '<div class="field"><div class="label">提示语（选填）</div>' +
               '<input class="input" data-opt-hint="' + i + '" maxlength="80" value="' + UI.esc(g.hint) + '" placeholder="合同约定 2-3 种颜色可选"></div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">是否必选</div>' +
+                '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;min-height:36px">' +
+                  '<input type="checkbox" data-opt-required="' + i + '"' + (g.required ? ' checked' : '') + '> 门店必须选择</label></div>' +
+              '<div class="field"><div class="label">不选时默认填入（选填）</div>' +
+                '<input class="input" data-opt-default="' + i + '" maxlength="40" value="' + UI.esc(g.defaultValue || '') + '" placeholder="随机"></div>' +
+            '</div>' +
             '<button type="button" class="btn ghost xs" data-opt-del="' + i + '">删除这个选项</button>' +
           '</div>';
         }).join('');
@@ -377,8 +385,13 @@
           const key = (row.querySelector('[data-opt-key="' + i + '"]').value || '').trim();
           const raw = (row.querySelector('[data-opt-values="' + i + '"]').value || '').trim();
           const values = raw ? raw.split(/[,，、;；\s]+/).map(function (v) { return v.trim(); }).filter(Boolean) : [];
+          const reqEl = row.querySelector('[data-opt-required="' + i + '"]');
+          const defEl = row.querySelector('[data-opt-default="' + i + '"]');
           out.push({
-            key: key, label: label, required: true, values: values,
+            key: key, label: label,
+            required: reqEl ? reqEl.checked : true,
+            defaultValue: defEl ? defEl.value.trim().slice(0, 40) : '',
+            values: values,
             hint: (row.querySelector('[data-opt-hint="' + i + '"]').value || '').trim()
           });
         });
@@ -495,7 +508,7 @@
             optAdd.onclick = function () {
               syncOpts();
               if (optGroups.length >= 4) { UI.toast('最多 4 个选项维度', 'error'); return; }
-              optGroups.push({ key: '', label: '', required: true, values: [], hint: '' });
+              optGroups.push({ key: '', label: '', required: true, defaultValue: '', values: [], hint: '' });
               redrawOpts();
             };
           }

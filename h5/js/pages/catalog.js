@@ -446,7 +446,20 @@
       const next = (cart.lines[id] || 0) + delta;
       if (next <= 0) delete cart.lines[id];
       else if (next > 9999) { UI.toast('单个商品最多 9999 件', 'error'); return; }
-      else cart.lines[id] = next;
+      else {
+        // 一张订单只能含同一类物料合同：加购时即拦截不同类型混选
+        const addingType = BIZ.domain.approvalTypeOfItem(p);
+        const conflict = Object.keys(cart.lines).some(function (otherId) {
+          if (otherId === id || !(cart.lines[otherId] > 0)) return false;
+          const op = PMAP[otherId];
+          return op && BIZ.domain.approvalTypeOfItem(op) !== addingType;
+        });
+        if (conflict) {
+          UI.toast('一张订单只能选同一类物料（' + (BIZ.domain.APPROVAL_TYPE_LABEL[addingType] || addingType) + '），不同类型请分开下单', 'error', 3000);
+          return;
+        }
+        cart.lines[id] = next;
+      }
       persist();
       const counter = root.querySelector('#cat-count');
       if (counter) { /* 数量变化不影响条目数 */ }
@@ -594,6 +607,16 @@
     root.querySelector('#cart-open').onclick = openCart;
     root.querySelector('#cart-go').onclick = function () {
       if (!totals().qty) { UI.toast('请先选择商品', 'error'); return; }
+      const types = {};
+      Object.keys(cart.lines).forEach(function (id) {
+        if (!(cart.lines[id] > 0)) return;
+        const p = PMAP[id];
+        if (p) types[BIZ.domain.approvalTypeOfItem(p)] = 1;
+      });
+      if (Object.keys(types).length > 1) {
+        UI.toast('购物车混用了不同物料合同，请先只保留同一类物料再结算', 'error', 3000);
+        return;
+      }
       App.go('/checkout');
     };
 

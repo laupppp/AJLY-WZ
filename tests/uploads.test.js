@@ -93,13 +93,18 @@ test('删除文件：本人可删，非本人被拒；删除后索引移除', ()
   assert.equal(fs.existsSync(uploads.filePathFor(DATA, rec)), false);
 });
 
-test('normalizeCustoms：印刷品缺尺寸/缺预览/缺源文件都被拒绝', () => {
+test('normalizeCustoms：印刷品尺寸 / 预览图 / 源文件均为选填，填了照常保存', () => {
   const domain = require('../miniprogram/utils/domain');
   const items = [{ id: 'AD-001', name: '海报', category: '印刷品物料' }];
   const wrap = (customs) => ({ customs: customs });
-  assert.throws(() => domain.normalizeCustoms({}, items), /未填写画面尺寸/);
-  assert.throws(() => domain.normalizeCustoms(wrap({ 'AD-001': { size: 'A3' } }), items), /未上传画面预览图/);
-  assert.throws(() => domain.normalizeCustoms(wrap({ 'AD-001': { size: 'A3', uploads: [{ uploadId: 'F-1', kind: 'preview' }] } }), items), /未上传制作源文件/);
+  // 三项全空也能下单，不再拦截
+  const empty = domain.normalizeCustoms({}, items);
+  assert.equal(empty['AD-001'].size, '');
+  assert.equal(empty['AD-001'].uploads.length, 0);
+  // 只填尺寸、不传文件同样通过
+  const one = domain.normalizeCustoms(wrap({ 'AD-001': { size: 'A3' } }), items);
+  assert.equal(one['AD-001'].size, 'A3');
+  // 完整填写照常保留
   const ok = domain.normalizeCustoms(wrap({
     'AD-001': { size: 'A3', craft: '覆膜', uploads: [
       { uploadId: 'F-' + 'a'.repeat(20), kind: 'preview', name: 'a.jpg', ext: 'jpg' },
@@ -107,7 +112,13 @@ test('normalizeCustoms：印刷品缺尺寸/缺预览/缺源文件都被拒绝',
     ] }
   }), items);
   assert.equal(ok['AD-001'].size, 'A3');
+  assert.equal(ok['AD-001'].craft, '覆膜');
   assert.equal(ok['AD-001'].uploads.length, 2);
+  // 非法 uploadId 仍要过滤，避免伪造文件引用
+  const bad = domain.normalizeCustoms(wrap({
+    'AD-001': { uploads: [{ uploadId: 'x', kind: 'preview' }] }
+  }), items);
+  assert.equal(bad['AD-001'].uploads.length, 0);
   // 普通物料不需要定制信息
   assert.deepEqual(domain.normalizeCustoms({}, [{ id: 'WZ-001', category: '客诉维护物资' }]), {});
 });
