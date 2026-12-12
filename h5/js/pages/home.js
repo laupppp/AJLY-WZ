@@ -45,8 +45,13 @@
     const overdue = sla.filter(function (x) { return x.level === 'overdue'; }).length;
     const warning = sla.filter(function (x) { return x.level === 'warning'; }).length;
 
-    const totalAmount = orders.filter(function (o) { return ['cancelled', 'rejected'].indexOf(o.status) < 0; })
-      .reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+    const validOrders = orders.filter(function (o) { return ['cancelled', 'rejected'].indexOf(o.status) < 0; });
+    const inApproval = validOrders.filter(function (o) { return domain.APPROVAL_STATUS.indexOf(o.status) >= 0; });
+    const sentOrders = validOrders.filter(function (o) { return domain.APPROVAL_STATUS.indexOf(o.status) < 0; });
+    const curMonth = new Date().toISOString().slice(0, 7);
+    const monthOrders = validOrders.filter(function (o) { return String(o.createdAt || '').slice(0, 7) === curMonth; });
+    const totalAmount = validOrders.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+    const monthAmount = monthOrders.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
 
     // 统计卡：按角色换口径
     let stats = [];
@@ -55,24 +60,24 @@
         ? budgets.reduce(function (s, b) { return s + b.available; }, 0)
         : null;
       stats = [
-        { k: '待我处理', v: domain.actionCount(st, me), d: '审批 / 确认' },
-        { k: '在途订单', v: active.length, d: '未完成' },
-        { k: '累计采购', v: '¥' + UI.money(totalAmount), d: '含审批中' },
-        { k: me.role === 'store' ? '可用预算' : '部门采购', v: me.role === 'store' ? '¥' + UI.money(mine) : orders.length + ' 单', d: me.role === 'store' ? '含在途占用' : '全部批次' }
+        { k: '审批中', v: inApproval.length, d: '待战区 / 中台' },
+        { k: '已发供应商', v: sentOrders.length, d: '已进入履约' },
+        { k: '累计采购', v: '¥' + UI.money(totalAmount), d: '有效订单' },
+        { k: me.role === 'store' ? '可用预算' : '本月下单', v: me.role === 'store' ? '¥' + UI.money(mine) : monthOrders.length + ' 单', d: me.role === 'store' ? '含已下单占用' : '本月有效单' }
       ];
     } else if (me.role === 'region') {
       stats = [
-        { k: '待我审批', v: approvals.length, d: '战区 / 中台' },
-        { k: '战区在途', v: active.length, d: '未完成订单' },
-        { k: '战区采购额', v: '¥' + UI.money(totalAmount), d: '含审批中' },
+        { k: '待我审批', v: approvals.length, d: '战区审核' },
+        { k: '战区审批中', v: inApproval.length, d: '含待中台' },
+        { k: '战区采购额', v: '¥' + UI.money(totalAmount), d: '有效订单' },
         { k: '超时预警', v: overdue, d: warning ? warning + ' 单临近超时' : '暂无临近' }
       ];
     } else if (me.role === 'central') {
       stats = [
-        { k: '待我处理', v: approvals.length, d: '核定 / 确认' },
-        { k: '在途订单', v: active.length, d: '全公司' },
-        { k: '采购总额', v: '¥' + UI.money(report.totals.requested), d: '有效订单' },
-        { k: '待对账金额', v: '¥' + UI.money(report.totals.unreconciledAccepted), d: '已验收未对账' }
+        { k: '待我审批', v: approvals.length, d: '按物料 / 部门' },
+        { k: '本月下单', v: monthOrders.length, d: '本月有效单' },
+        { k: '本月采购额', v: '¥' + UI.money(monthAmount), d: '本月合计' },
+        { k: '累计采购额', v: '¥' + UI.money(totalAmount), d: '全部有效单' }
       ];
     } else {
       const mineOrders = orders.filter(function (o) {
@@ -111,7 +116,14 @@
         };
       });
     } else if (me.role === 'store' || me.role === 'department') {
-      todos = [];
+      todos = inApproval.slice(0, 3).map(function (o) {
+        return {
+          icon: 'clock', tone: 'info',
+          title: o.id + ' ' + BIZ.fmt.statusLabel(o.status),
+          sub: (o.store || o.department || '') + ' · ¥' + UI.money(o.total),
+          hash: '/order/' + o.id
+        };
+      });
     } else {
       todos = orders.filter(function (o) {
         const rec = (o.supplierRecords || {})[me.supplier];
@@ -137,7 +149,7 @@
     });
     if (settleTodos.length) todos = settleTodos.concat(todos).slice(0, 4);
 
-    const entries = perm.homeEntries(me);
+    const entries = perm.homeEntries(me).filter(function (e) { return e.key !== 'accept'; });
     const meta = perm.roleMeta(me.role);
 
     root.innerHTML =
@@ -153,9 +165,8 @@
           '<div class="hero-date">' + dateText() + '</div>' +
         '</div>' +
         '<div class="hero-foot">' +
-          // 待办数统一取 actionCount：含审批、确认等所有待我动作
           '<div class="hero-metric"><div class="k">待办</div><div class="v">' + domain.actionCount(st, me) + '</div></div>' +
-          '<div class="hero-metric"><div class="k">在途</div><div class="v">' + active.length + '</div></div>' +
+          '<div class="hero-metric"><div class="k">有效单</div><div class="v">' + validOrders.length + '</div></div>' +
           '<div class="hero-metric"><div class="k">超时</div><div class="v">' + overdue + '</div></div>' +
           '<a class="hero-switch" href="#/profile">' + (Session.isExternal() ? '我的' : '切换身份') + UI.icon('right', 'xs') + '</a>' +
         '</div>' +
@@ -194,13 +205,13 @@
             '<div class="between" style="margin-bottom:6px"><span class="section-title">预算占用</span>' +
             '<a class="section-more" href="#/reports">明细 ' + UI.icon('right', 'xs') + '</a></div>' +
             budgets.slice(0, 4).map(budgetRow).join('') +
-            '<div class="tiny muted" style="margin-top:8px">占用率 = （基础已用 + 在途占用 + 已验收）/ 额度</div>' +
+            '<div class="tiny muted" style="margin-top:8px">占用率 = （期初已用 + 已下单占用）/ 额度</div>' +
           '</div></div>'
         : '') +
 
       '<div class="section">' +
         '<div class="section-head"><span class="section-title">待办</span>' +
-          '<a class="section-more" href="#' + (me.role === 'supplier' ? '/supplier' : me.role === 'store' || me.role === 'department' ? '/accept' : '/approvals') + '">全部 ' + UI.icon('right', 'xs') + '</a>' +
+          '<a class="section-more" href="#' + (me.role === 'supplier' ? '/supplier' : (me.role === 'store' || me.role === 'department') ? '/orders' : '/approvals') + '">全部 ' + UI.icon('right', 'xs') + '</a>' +
         '</div>' +
         (todos.length
           ? '<div class="card">' + todos.map(function (t) {
@@ -215,12 +226,12 @@
 
       (me.role === 'central' || me.role === 'region'
         ? '<div class="section"><div class="card card-pad">' +
-            '<div class="between" style="margin-bottom:8px"><span class="section-title">金额口径</span>' +
+            '<div class="between" style="margin-bottom:8px"><span class="section-title">采购汇总</span>' +
             '<a class="section-more" href="#/reports">看板 ' + UI.icon('right', 'xs') + '</a></div>' +
-            '<div class="kv"><span class="k">已申请</span><span class="v num">¥' + UI.money(report.totals.requested) + '</span></div>' +
-            '<div class="kv"><span class="k">已验收</span><span class="v num">¥' + UI.money(report.totals.accepted) + '</span></div>' +
-            '<div class="kv"><span class="k">已对账</span><span class="v num">¥' + UI.money(report.totals.reconciled) + '</span></div>' +
-            '<div class="kv"><span class="k">待对账</span><span class="v num money red">¥' + UI.money(report.totals.unreconciledAccepted) + '</span></div>' +
+            '<div class="kv"><span class="k">有效订单</span><span class="v num">' + validOrders.length + ' 单</span></div>' +
+            '<div class="kv"><span class="k">审批中金额</span><span class="v num">¥' + UI.money(inApproval.reduce(function (s, o) { return s + Number(o.total || 0); }, 0)) + '</span></div>' +
+            '<div class="kv"><span class="k">已发供应商金额</span><span class="v num">¥' + UI.money(sentOrders.reduce(function (s, o) { return s + Number(o.total || 0); }, 0)) + '</span></div>' +
+            '<div class="kv"><span class="k">本月下单金额</span><span class="v num">¥' + UI.money(monthAmount) + '</span></div>' +
           '</div></div>'
         : '');
   };

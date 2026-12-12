@@ -1,7 +1,7 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T09:26:29.432Z
+ * 生成时间：2026-12-12T09:33:37.135Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
  * 源文件指纹：52e0a0fb0158a086
  */

@@ -47,7 +47,7 @@
         '<div class="st">' + UI.icon('box', 'sm') + UI.statusPill(order.status) +
         '</div>' +
         '<div class="id">' + UI.esc(order.id) +
-          '<button class="icon-btn plain" id="copy-id" style="color:#fff;width:26px;height:26px;vertical-align:2px" title="复制单号">' + UI.icon('copy', 'xs') + '</button>' +
+          '<button class="icon-btn plain" id="copy-id" style="color:var(--muted);width:26px;height:26px;vertical-align:2px" title="复制单号">' + UI.icon('copy', 'xs') + '</button>' +
         '</div>' +
         '<div class="amt">¥' + UI.money(order.total) + '<small>含 ' + (order.items || []).length + ' 种商品</small></div>' +
         '<div class="meta">' + heroMeta.map(function (t) { return '<span>' + UI.esc(t) + '</span>'; }).join('') + '</div>' +
@@ -70,6 +70,11 @@
         '<div class="kv"><span class="k">地址</span><span class="v">' + UI.esc(order.address || '') + '</span></div>' +
         '<div class="kv"><span class="k">用途</span><span class="v">' + UI.esc(order.purpose || '') + '</span></div>' +
         '<div class="kv"><span class="k">期望到货</span><span class="v">' + UI.esc(order.due || '待供应商确认') + '</span></div>' +
+        (order.mailSentAt || order.status === 'supplier'
+          ? '<div class="kv"><span class="k">邮件通知</span><span class="v">' +
+              (order.mailSentAt ? ('已于 ' + UI.esc(BIZ.fmt.fullTime(order.mailSentAt)) + ' 发给供应商') : '待定时汇总发送给供应商') +
+            '</span></div>'
+          : '') +
         (order.note ? '<div class="kv"><span class="k">备注</span><span class="v">' + UI.esc(order.note) + '</span></div>' : '') +
         (order.overReason ? '<div class="kv"><span class="k">超预算说明</span><span class="v">' + UI.esc(order.overReason) + '</span></div>' : '') +
         (order.shortClosed ? '<div class="kv"><span class="k">短收结案</span><span class="v">' + UI.esc(order.shortClosed.reason) + '</span></div>' : '') +
