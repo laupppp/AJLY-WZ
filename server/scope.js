@@ -6,11 +6,35 @@
  * 重要：合成 profile 里店长也带 zone 字段（来自花名册），
  * 所以判定必须严格按 role 分支，不能看到 zone 匹配就放行，
  * 否则店长会看到整个战区的订单。
+ * 唯一例外是运营官（profile.isOperator，由授权 reason 明确标记）：
+ * 组织架构在店长之上、战区负责人之下，阅读范围 = 所在战区全部门店。
  */
 'use strict';
 
+const perm = require('../miniprogram/utils/perm');
+const isAdmin = perm.isAdmin;
+
 function asSet(arr) {
   return new Set(Array.isArray(arr) ? arr.filter(Boolean).map(String) : []);
+}
+
+/* 该订单是否正等待该中台账号审批（口径与 domain.pendingApprovals 一致）。
+ * 放行这些单，普通中台才能完成自己的审批工作。 */
+function centralApprovable(o, profile) {
+  const me = String(profile.id || '');
+  const status = o.status;
+  // 预算内中台确认 / 金额审批（非战区档）
+  if (['budget-central', 'dept-approval'].indexOf(status) >= 0) return true;
+  if (status === 'amount-approval' && o.tier !== 'region') return true;
+  // 增值服务：仅指定审批人
+  if (status === 'revenue-approval') {
+    return me && String(o.revenueApprover || '') === me;
+  }
+  // 合同分流审批：指定人，或客诉类任意中台
+  if (status === 'central-approval') {
+    return !o.approvalAssignee || (me && String(o.approvalAssignee) === me);
+  }
+  return false;
 }
 
 /* 返回该身份可见的订单 id 集合 */
@@ -19,7 +43,29 @@ function visibleOrderIds(state, profile) {
   const orders = Array.isArray(state && state.orders) ? state.orders : [];
   if (!profile) return ids;
   if (profile.role === 'central') {
-    orders.forEach(function (o) { if (o && o.id) ids.add(o.id); });
+    // 超管（系统管理员/开发者）：看全部订单。
+    if (typeof isAdmin === 'function' && isAdmin(profile)) {
+      orders.forEach(function (o) { if (o && o.id) ids.add(o.id); });
+      return ids;
+    }
+    // 普通中台：默认只看与自己相关的订单——
+    //   ① 自己提交的；② 待自己审批的；③ 自己审批过的（审计记录 actor = 本人）。
+    // 其它门店/他人的订单不下发，前端即使切到"全部"也拿不到。
+    const me = String(profile.id || '');
+    const audits = Array.isArray(state && state.serverAudit) ? state.serverAudit : [];
+    const approvedIds = new Set();
+    audits.forEach(function (a) {
+      if (!a || !a.orderId) return;
+      const actor = String(a.actor || '');
+      if (actor === me || (typeof a.role === 'string' && a.role.indexOf('（' + me + '）') >= 0)) {
+        approvedIds.add(String(a.orderId));
+      }
+    });
+    orders.forEach(function (o) {
+      if (!o || !o.id) return;
+      const submittedByMe = me && String(o.submittedBy || '') === me;
+      if (submittedByMe || approvedIds.has(String(o.id)) || centralApprovable(o, profile)) ids.add(o.id);
+    });
     return ids;
   }
 
@@ -32,8 +78,11 @@ function visibleOrderIds(state, profile) {
   orders.forEach(function (o) {
     if (!o || !o.id) return;
     let ok = false;
-    if (profile.role === 'store' && stores.size && stores.has(String(o.store))) {
-      ok = true;
+    if (profile.role === 'store') {
+      if (stores.size && stores.has(String(o.store))) ok = true;
+      // 运营官（isOperator 由授权 reason 明确标记）：阅读范围 = 所在战区全部门店，
+      // 含尚未列入授权门店清单的新店；普通店长即使 profile 带 zone 也不走这里。
+      else if (profile.isOperator && zone && String(o.zone) === zone) ok = true;
     } else if (profile.role === 'region' && zone && String(o.zone) === zone) {
       ok = true;
     } else if (profile.role === 'department' && department &&
@@ -71,7 +120,16 @@ function visibleRecons(state, profile) {
 function visibleAudit(state, profile, ids) {
   const audits = Array.isArray(state && state.serverAudit) ? state.serverAudit : [];
   if (!profile) return [];
-  if (profile.role === 'central') return audits.slice();
+  if (profile.role === 'central') {
+    if (isAdmin(profile)) return audits.slice();
+    // 普通中台：全局操作（无 orderId，如改预算/合同/审批配置）要看，
+    // 订单级操作只保留自己可见订单的，避免从审计里看到无权订单的信息。
+    return audits.filter(function (a) {
+      if (!a) return false;
+      if (!a.orderId) return true;
+      return ids.has(String(a.orderId));
+    });
+  }
   return audits.filter(function (a) { return a && a.orderId && ids.has(String(a.orderId)); });
 }
 

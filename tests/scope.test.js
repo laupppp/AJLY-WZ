@@ -2,12 +2,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const scope = require('../server/scope');
+const identity = require('../server/identity');
 const supplierFromState = scope.supplierFromState;
 
 const CENTRAL = { id: 'C', role: 'central', stores: [], zone: null, department: '运营管理部' };
+const ADMIN = { id: 'LiuPeng', role: 'central', stores: [], zone: null, department: '运营管理部' };
 // 注意：店长 profile 里也带 zone（来自花名册），绝不能因此放行整个战区
 const STORE_A = { id: 'SA', role: 'store', stores: ['门店A'], zone: '战区一' };
 const STORE_B = { id: 'SB', role: 'store', stores: ['门店B'], zone: '战区一' };
+// 运营官：role=store + 授权 reason 含「运营官」→ composeProfile 打 isOperator 标记
+const OPERATOR = { id: 'OP1', role: 'store', stores: ['门店A'], zone: '战区一', isOperator: true };
 const REGION = { id: 'R', role: 'region', stores: [], zone: '战区一' };
 const DEPT = { id: 'D', role: 'department', stores: [], zone: null, department: '人力资源部' };
 const SUP_A = { id: 'SUPA', role: 'supplier', stores: [], supplier: '供应商甲', contracts: ['HT-A'] };
@@ -47,11 +51,29 @@ function makeState() {
 }
 const ids = (s) => s.orders.map((o) => o.id).sort();
 
-test('中台看到全部订单、对账单与审计', () => {
-  const out = scope.visibleState(makeState(), CENTRAL);
+test('超管（刘鹏）看到全部订单、对账单与审计', () => {
+  const out = scope.visibleState(makeState(), ADMIN);
   assert.deepEqual(ids(out), ['D1', 'D2', 'O1', 'O2', 'O3']);
   assert.equal(out.recons.length, 2);
   assert.equal(out.serverAudit.length, 4);
+});
+
+test('普通中台默认只看自己提交 + 待自己审批 + 自己审批过的订单', () => {
+  const st = makeState();
+  // C 提交 D1；待 C 审批 O2（central-approval 指定 C）；C 审批过 O3；O1 与 C 无关
+  st.orders[0].status = 'done';                                   // O1 无关
+  st.orders[1].status = 'central-approval'; st.orders[1].approvalAssignee = 'C'; // O2 待 C 审批
+  st.orders[2].status = 'done';                                   // O3 由 C 审批过
+  st.orders[3].submittedBy = 'C';                                 // D1 由 C 提交
+  st.serverAudit = [
+    { orderId: 'O3', kind: 'approval', actor: 'C' },
+    { kind: 'budget', note: '调整总预算' }
+  ];
+  const out = scope.visibleState(st, CENTRAL);
+  assert.deepEqual(ids(out), ['D1', 'O2', 'O3']);
+  // 全局审计保留；O1 的订单级审计不下发
+  assert.equal(out.serverAudit.length, 2);
+  assert.deepEqual(out.serverAudit.map((a) => a.orderId).filter(Boolean), ['O3']);
 });
 
 test('店长只看本门店，即使 profile 带 zone 也不看整个战区', () => {
@@ -60,6 +82,44 @@ test('店长只看本门店，即使 profile 带 zone 也不看整个战区', ()
   assert.deepEqual(ids(scope.visibleState(makeState(), STORE_B)), ['O2']);
   assert.equal(out.recons.length, 0);
   assert.deepEqual(out.serverAudit.map((a) => a.orderId), ['O1']);
+});
+
+test('composeProfile 只给「运营官代下单」授权打 isOperator 标记', () => {
+  const account = { id: 'OP1', name: '测试运营官', active: true };
+  const grants = [
+    { account: 'OP1', role: 'store', dimension: 'stores', value: ['门店A'], zone: '战区一',
+      reason: '运营官代下单（第一战区全部门店）', active: true },
+    { account: 'OP1', role: 'store', dimension: 'stores', value: ['门店B'], zone: '战区一',
+      reason: '本职', active: true }
+  ];
+  const p = identity.composeProfile(account, grants, {}, '2026-12-12');
+  assert.equal(p.role, 'store');
+  assert.equal(p.isOperator, true);
+  assert.equal(p.zone, '战区一');
+  assert.deepEqual(p.stores, ['门店A', '门店B']);
+  // 普通多店店长：reason 是「本职」，绝不能误判为运营官
+  const normal = identity.composeProfile(
+    { id: 'SA', name: '多店店长', active: true },
+    [{ account: 'SA', role: 'store', dimension: 'stores', value: ['门店A', '门店B'],
+       zone: '战区一', reason: '本职', active: true }], {}, '2026-12-12');
+  assert.equal(normal.isOperator, false);
+});
+
+test('运营官看本战区全部门店订单（含授权清单外的新店），不看别的战区和总部部门单', () => {
+  const st = makeState();
+  st.orders.push({ id: 'O4', store: '新开门店X', zone: '战区一', purchaseType: 'store',
+    supplierRecords: {}, items: [] });
+  const out = scope.visibleState(st, OPERATOR);
+  assert.deepEqual(ids(out), ['O1', 'O2', 'O4']);
+  assert.equal(out.recons.length, 0);
+  assert.deepEqual(out.serverAudit.map((a) => a.orderId), ['O1', 'O2']);
+});
+
+test('带 zone 但无 isOperator 标记的多店店长不会看到战区其它门店', () => {
+  const p = { id: 'MULTI', role: 'store', stores: ['门店A', '门店B'], zone: '战区一' };
+  const st = makeState();
+  st.orders.push({ id: 'O4', store: '新开门店X', zone: '战区一', purchaseType: 'store' });
+  assert.deepEqual(ids(scope.visibleState(st, p)), ['O1', 'O2']);
 });
 
 test('战区负责人看本战区所有门店订单，不看别的战区和总部部门单', () => {

@@ -32,6 +32,7 @@ function seedIdentity() {
     }, grant));
   }
   add('C', '中台', 'central', { role: 'central', dimension: 'department', value: ['运营管理部'] });
+  add('LiuPeng', '超管刘鹏', 'admin', { role: 'central', dimension: 'all', value: [] });
   add('SA', '店长甲', 'storea', { role: 'store', dimension: 'stores', value: ['门店A'] });
   add('SB', '店长乙', 'storeb', { role: 'store', dimension: 'stores', value: ['门店B'] });
   add('R', '战区负责人', 'region', { role: 'region', dimension: 'zone', value: [], zone: '战区一' });
@@ -121,8 +122,8 @@ test('未带令牌访问 /api/state 返回 401', async () => {
   assert.equal(r.status, 401);
 });
 
-test('中台拿到全量，店长/战区/供应商拿到的订单各不相同', async () => {
-  const central = await getState('C');
+test('超管拿到全量，店长/战区/供应商拿到的订单各不相同', async () => {
+  const central = await getState('LiuPeng');
   const sa = await getState('SA');
   const sb = await getState('SB');
   const region = await getState('R');
@@ -143,9 +144,17 @@ test('中台拿到全量，店长/战区/供应商拿到的订单各不相同', 
   assert.notEqual(digest(sup1), digest(central));
 });
 
+test('普通中台 API 层看不到与自己无关的订单', async () => {
+  const st = await getState('C');
+  const admin = await getState('LiuPeng');
+  // 测试种子里 C 既没提交也没待审、没有审批记录，应看不到任何门店订单
+  assert.deepEqual(orderIds(st), []);
+  assert.ok(orderIds(admin).length > 0, '超管仍应看到全量');
+});
+
 test('对账单和审计按身份下发', async () => {
-  assert.equal((await getState('C')).recons.length, 2);
-  assert.equal((await getState('C')).serverAudit.length, 4);
+  assert.equal((await getState('LiuPeng')).recons.length, 2);
+  assert.equal((await getState('LiuPeng')).serverAudit.length, 4);
   assert.equal((await getState('SA')).recons.length, 0);
   assert.deepEqual((await getState('SA')).serverAudit.map((a) => a.orderId), ['O1']);
   assert.deepEqual((await getState('SUP1')).recons.map((r) => r.id), ['DZ-001']);
@@ -154,7 +163,7 @@ test('对账单和审计按身份下发', async () => {
 });
 
 test('订单带独立版本号，且全局 revision 落后不再直接拒绝', async () => {
-  const st = await getState('C');
+  const st = await getState('LiuPeng');
   assert.equal(st.orders[0]._rev, 1);
   const r = await fetch(base + '/api/action', {
     method: 'POST',

@@ -117,6 +117,8 @@
       role: raw.role,
       zone: raw.zone || null,
       stores: Array.isArray(raw.stores) ? raw.stores : [],
+      // 运营官（店长角色 + 整战区门店授权）：订单页默认只看自己提交的单，可切本战区全部
+      isOperator: !!raw.isOperator,
       department: raw.department || null,
       supplier: raw.supplier || null,
       desc: raw.desc || '企业微信身份',

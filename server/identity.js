@@ -120,9 +120,13 @@ function composeProfile(account, grants, contractSupplier, today) {
   let zone = account.zone || '';
   let department = '';
   let supplier = '';
+  // 运营官：组织架构上在店长之上、战区负责人之下，按「店长角色 + 整战区门店授权」实现。
+  // 授权 reason 带「运营官」是唯一可靠标识（普通多店店长不带此标记）。
+  let isOperator = false;
 
   mine.forEach(function (g) {
     if (g.zone) zone = g.zone;
+    if (g.role === 'store' && String(g.reason || '').indexOf('运营官') >= 0) isOperator = true;
     (g.value || []).forEach(function (v) {
       if (g.dimension === 'stores' && stores.indexOf(v) < 0) stores.push(v);
       if (g.dimension === 'contracts') {
@@ -142,6 +146,7 @@ function composeProfile(account, grants, contractSupplier, today) {
     role: role,
     zone: zone || null,
     stores: stores,
+    isOperator: isOperator && role === 'store',
     department: department || null,
     supplier: supplier,
     contracts: contracts,
@@ -257,6 +262,7 @@ function resetPassword(DATA, id) {
 
 module.exports = {
   buildIndex: buildIndex,
+  composeProfile: composeProfile,
   writeAccountSheet: writeAccountSheet,
   activeGrant: activeGrant,
   bindWecomUserid: bindWecomUserid,

@@ -3295,7 +3295,11 @@ function visibleOrders(state, session) {
   const orders = (state.orders || []).slice();
   if (!session) return [];
   if (session.role === 'store') {
-    return orders.filter(function (o) { return session.stores.indexOf(o.store) >= 0; });
+    return orders.filter(function (o) {
+      if ((session.stores || []).indexOf(o.store) >= 0) return true;
+      // 运营官：阅读范围 = 所在战区全部门店（与服务端 scope.js 口径一致）
+      return !!(session.isOperator && session.zone && o.zone === session.zone);
+    });
   }
   if (session.role === 'department') {
     return orders.filter(function (o) { return o.purchaseType === 'department' && o.department === session.department; });

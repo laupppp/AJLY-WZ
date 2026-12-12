@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T08:40:39.840Z
+ * 生成时间：2026-12-12T09:12:50.434Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：be5842c95ce09cd7
+ * 源文件指纹：7774685114067526
  */
 (function (global) {
   var defs = {};
@@ -3824,7 +3824,11 @@ function visibleOrders(state, session) {
   const orders = (state.orders || []).slice();
   if (!session) return [];
   if (session.role === 'store') {
-    return orders.filter(function (o) { return session.stores.indexOf(o.store) >= 0; });
+    return orders.filter(function (o) {
+      if ((session.stores || []).indexOf(o.store) >= 0) return true;
+      // 运营官：阅读范围 = 所在战区全部门店（与服务端 scope.js 口径一致）
+      return !!(session.isOperator && session.zone && o.zone === session.zone);
+    });
   }
   if (session.role === 'department') {
     return orders.filter(function (o) { return o.purchaseType === 'department' && o.department === session.department; });
@@ -4144,6 +4148,7 @@ const TABS = {
   central: [
     { key: 'home', label: '首页', icon: '🏠', url: '/pages/index/index' },
     { key: 'catalog', label: '下单', icon: '🛒', url: '/pages/catalog/catalog' },
+    { key: 'orders', label: '订单', icon: '📋', url: '/pages/orders/orders' },
     { key: 'approve', label: '审批', icon: '✅', url: '/pages/approvals/approvals' },
     { key: 'reports', label: '看板', icon: '📊', url: '/pages/reports/reports' },
     { key: 'me', label: '我的', icon: '👤', url: '/pages/identity/identity' }
@@ -4167,7 +4172,7 @@ const TABS = {
 const HOME_ENTRIES = {
   store: ['order', 'orders', 'accept', 'drafts'],
   department: ['order', 'orders', 'accept', 'drafts'],
-  central: ['console', 'approve', 'budget', 'order'],
+  central: ['console', 'approve', 'orders', 'budget', 'order'],
   region: ['approve', 'orders', 'reports'],
   supplier: ['supply', 'orders', 'recon']
 };
@@ -4189,8 +4194,18 @@ function caps(role) {
   return CAPS[role] || [];
 }
 
+// 超级管理员：账号 id 在这里列出的，可查看全量订单（默认查看范围外的门店/他人订单）。
+// 只有系统管理员/开发者本人，普通中台（含各合同审批人）都不在列。
+const ADMIN_IDS = ['LiuPeng'];
+
+function isAdmin(me) {
+  return !!me && me.role === 'central' && ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
+}
+
 function can(me, cap) {
   if (!me || !me.role) return false;
+  // 全量订单查看：仅超管具备，不随角色开放。
+  if (cap === 'order.viewAll') return isAdmin(me);
   return caps(me.role).indexOf(cap) >= 0;
 }
 
@@ -4239,8 +4254,8 @@ function guard(me, cap, redirectHome) {
 }
 
 module.exports = {
-  CAPS, ROLE_META, TABS, ENTRY_META,
-  caps, can, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
+  CAPS, ROLE_META, TABS, ENTRY_META, ADMIN_IDS,
+  caps, can, isAdmin, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
 };
 
 });

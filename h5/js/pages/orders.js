@@ -16,6 +16,17 @@
     const state = ctx.state;
     const orders = domain.visibleOrders(state, me);
 
+    // 查看范围（只给中台与运营官）：默认只看自己提交的单（submittedBy = 当前账号）。
+    // 超管（系统管理员/开发者）可切到「全部门店/所有人」，并按下单人、门店筛选；
+    // 运营官（店长之上、战区负责人之下）可切到「本战区全部订单」，数据由服务端按战区下发；
+    // 普通中台/普通店长没有切换入口，也拿不到范围外的数据。
+    const isCentral = me && me.role === 'central';
+    const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+    const isOperator = !!(me && me.role === 'store' && me.isOperator && me.zone);
+    const hasScopeBar = isCentral || isOperator;
+    let scope = hasScopeBar ? 'mine' : 'all';
+    let submitterFilter = '';
+
     let filter = r.query.tab && GROUPS.some(function (g) { return g.key === r.query.tab; }) ? r.query.tab : 'all';
     let keyword = '';
     let amountRange = '';
@@ -31,6 +42,17 @@
       orders.forEach(function (o) { if (o.store) set[o.store] = 1; });
       return Object.keys(set).sort();
     })();
+    // 下单人选项：只给超管的「全部」视图用。按 submittedBy（账号）去重，显示下单人姓名。
+    const submitterOptions = (function () {
+      const map = {};
+      orders.forEach(function (o) {
+        const id = String(o.submittedBy || '');
+        if (id) map[id] = o.manager || id;
+      });
+      return Object.keys(map).sort(function (a, b) { return String(map[a]).localeCompare(String(map[b])); })
+        .map(function (id) { return { id: id, name: map[id] }; });
+    })();
+    const myId = String((me && me.id) || '');
 
     const slaRows = domain.slaEntries(state);
     const slaByOrder = {};
@@ -41,6 +63,9 @@
     });
 
     function matches(o, g) {
+      // 查看范围：mine = 只看自己提交；all/zone = 该身份可见的全部（中台超管 / 运营官战区）
+      if (scope === 'mine' && String(o.submittedBy || '') !== myId) return false;
+      if (submitterFilter && String(o.submittedBy || '') !== submitterFilter) return false;
       if (!GROUPS.filter(function (x) { return x.key === g; })[0].test(o.status)) return false;
       if (amountRange) {
         const band = AMOUNTS.filter(function (a) { return a.key === amountRange; })[0];
@@ -97,6 +122,9 @@
         .sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
       const c = counts();
 
+      root.querySelectorAll('[data-scope]').forEach(function (b) {
+        b.classList.toggle('on', b.dataset.scope === scope);
+      });
       root.querySelector('#chips').innerHTML = GROUPS.map(function (g) {
         return '<button class="chip' + (filter === g.key ? ' on' : '') + '" data-f="' + g.key + '">' +
           g.label + (c[g.key] ? '<span class="n">' + c[g.key] + '</span>' : '') + '</button>';
@@ -119,30 +147,60 @@
         '</div>' +
         '<span class="tiny muted nowrap" id="list-count"></span>' +
       '</div>' +
-      (storeOptions.length || true
-        ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-            '<select class="select" id="f-amount" style="width:auto;min-width:130px">' +
-              AMOUNTS.map(function (a) { return '<option value="' + a.key + '">' + a.label + '</option>'; }).join('') +
-            '</select>' +
-            '<select class="select" id="f-store" style="width:auto;min-width:150px">' +
-              '<option value="">全部门店</option>' +
-              storeOptions.map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
-            '</select>' +
-            '<button class="btn ghost sm" type="button" id="f-reset">清除筛选</button>' +
+      (hasScopeBar
+        ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center">' +
+            '<span class="tiny muted">查看范围</span>' +
+            '<button class="chip' + (scope === 'mine' ? ' on' : '') + '" data-scope="mine">我的订单</button>' +
+            (isAdmin ? '<button class="chip' + (scope === 'all' ? ' on' : '') + '" data-scope="all">全部门店 / 所有人</button>' : '') +
+            (isOperator ? '<button class="chip' + (scope === 'zone' ? ' on' : '') + '" data-scope="zone">本战区全部订单</button>' : '') +
+            '<span class="tiny muted" style="margin-left:4px">' +
+              (isAdmin ? '可查看其他门店及其他人的下单情况'
+                : isOperator ? '默认仅显示你本人提交的订单，可切换查看所在战区全部门店'
+                : '仅显示你本人提交的订单') + '</span>' +
           '</div>'
         : '') +
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<select class="select" id="f-amount" style="width:auto;min-width:130px">' +
+            AMOUNTS.map(function (a) { return '<option value="' + a.key + '">' + a.label + '</option>'; }).join('') +
+          '</select>' +
+          '<select class="select" id="f-store" style="width:auto;min-width:150px">' +
+            '<option value="">全部门店</option>' +
+            storeOptions.map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
+          '</select>' +
+          (isAdmin ? '<select class="select" id="f-submitter" style="width:auto;min-width:150px">' +
+            '<option value="">全部下单人</option>' +
+            submitterOptions.map(function (p) { return '<option value="' + UI.esc(p.id) + '">' + UI.esc(p.name) + '</option>'; }).join('') +
+          '</select>' : '') +
+          '<button class="btn ghost sm" type="button" id="f-reset">清除筛选</button>' +
+        '</div>' +
       '<div class="chips" id="chips"></div>' +
       '<div id="order-list"></div>';
 
     const amountEl = root.querySelector('#f-amount');
     const storeEl = root.querySelector('#f-store');
+    const submitterEl = root.querySelector('#f-submitter');
     if (amountEl) amountEl.onchange = function () { amountRange = amountEl.value; renderList(); };
     if (storeEl) storeEl.onchange = function () { storeFilter = storeEl.value; renderList(); };
+    if (submitterEl) submitterEl.onchange = function () { submitterFilter = submitterEl.value; renderList(); };
+    const scopeBar = root.querySelector('[data-scope]') ? root.querySelector('[data-scope]').parentNode : null;
+    if (scopeBar) scopeBar.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-scope]');
+      if (!btn) return;
+      const next = btn.dataset.scope;
+      if (next === 'all' && !isAdmin) return;
+      if (next === 'zone' && !isOperator) return;
+      scope = next;
+      submitterFilter = ''; storeFilter = '';
+      if (submitterEl) submitterEl.value = '';
+      if (storeEl) storeEl.value = '';
+      renderList();
+    });
     const resetEl = root.querySelector('#f-reset');
     if (resetEl) resetEl.onclick = function () {
-      amountRange = ''; storeFilter = ''; keyword = '';
+      amountRange = ''; storeFilter = ''; keyword = ''; submitterFilter = '';
       if (amountEl) amountEl.value = '';
       if (storeEl) storeEl.value = '';
+      if (submitterEl) submitterEl.value = '';
       const q = root.querySelector('#q'); if (q) q.value = '';
       renderList();
     };
