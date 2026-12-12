@@ -36,8 +36,11 @@ function linesOf(order, supplier) {
     const c = customs[it.id];
     const extra = [];
     if (it.optionsText) extra.push(it.optionsText);
+    if (c && c.sourceMode === 'standard') extra.push('沿用公司标准画面');
+    if (c && c.sourceMode === 'later') extra.push('待中台补传定稿');
     if (c && c.size) extra.push('尺寸 ' + c.size);
     if (c && c.craft) extra.push('工艺 ' + c.craft);
+    if (c && c.cloudLink) extra.push('源文件网盘：' + c.cloudLink);
     return {
       name: it.name,
       spec: it.spec || '',

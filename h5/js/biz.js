@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T09:49:05.872Z
+ * 生成时间：2026-12-12T09:55:18.673Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：798615bba67218a2
+ * 源文件指纹：530f14bc2e2f8c98
  */
 (function (global) {
   var defs = {};
@@ -749,6 +749,8 @@ function normalizeCustoms(input, items) {
     const c = raw[it.id] || {};
     const size = String(c.size || '').trim().slice(0, 80);
     const craft = String(c.craft || '').trim().slice(0, 200);
+    const sourceMode = ['standard', 'upload', 'later'].indexOf(c.sourceMode) >= 0 ? c.sourceMode : '';
+    const cloudLink = String(c.cloudLink || '').trim().slice(0, 240);
     const uploads = Array.isArray(c.uploads) ? c.uploads.slice(0, 8).map(function (u) {
       return {
         uploadId: String(u.uploadId || '').slice(0, 40),
@@ -759,7 +761,7 @@ function normalizeCustoms(input, items) {
       };
     }).filter(function (u) { return /^F-[0-9a-f]+$/.test(u.uploadId); }) : [];
     // 定制信息全部选填：填了就原样保存，不填也允许下单，后续由供应商制作前确认。
-    out[it.id] = { size: size, craft: craft, uploads: uploads };
+    out[it.id] = { size: size, craft: craft, sourceMode: sourceMode, cloudLink: cloudLink, uploads: uploads };
   });
   return out;
 }

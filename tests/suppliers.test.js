@@ -149,3 +149,15 @@ test('9. 汇总 CSV 包含快递回执列与到货异常邮件正文生成', () 
   assert.ok(issueBody.includes('SQ-2001'));
   assert.ok(issueBody.includes('少发1箱'));
 });
+
+test('10. 印刷品画面来源与网盘链接随供应商邮件明细带出', () => {
+  const lines = notify.linesOf({
+    items: [{ id: 'AD-006', supplier: '广告印刷供应商（待确认）', name: '易拉宝', spec: '80×180cm', unit: '个', qty: 2, price: 45 }],
+    customs: {
+      'AD-006': { sourceMode: 'upload', size: '80×180cm 易拉宝', craft: '覆哑膜', cloudLink: 'https://pan.baidu.com/s/test 提取码 1234' }
+    }
+  }, '广告印刷供应商（待确认）');
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].custom.includes('尺寸 80×180cm 易拉宝'));
+  assert.ok(lines[0].custom.includes('源文件网盘：https://pan.baidu.com/s/test 提取码 1234'));
+});

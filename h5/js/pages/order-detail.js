@@ -102,9 +102,20 @@
           '<span class="tiny muted">' + (order.items || []).length + ' 种</span></div>' +
         (order.items || []).map(function (x) {
           const bk = UI.budgetKeyOf(x);
+          const c = (order.customs && order.customs[x.id]) || null;
+          const cParts = [];
+          if (c) {
+            if (c.sourceMode === 'standard') cParts.push('沿用标准画面');
+            else if (c.sourceMode === 'later') cParts.push('待中台补传定稿');
+            if (c.size) cParts.push('尺寸 ' + c.size);
+            if (c.craft) cParts.push(c.craft);
+            if (c.cloudLink) cParts.push('网盘 ' + c.cloudLink);
+            if (c.uploads && c.uploads.length) cParts.push('附件 ' + c.uploads.length + ' 个');
+          }
           return '<div class="item-line"><span class="nm">' + UI.esc(BIZ.domain.lineDisplayName(x)) +
             ' <span class="item-tag tone-' + bk + '">' + UI.esc(BIZ.budget.SHORT[bk] || '') + '</span>' +
-            '<small>' + UI.esc(x.spec || '') + ' · ' + UI.esc(x.supplier || '') + '</small></span>' +
+            '<small>' + UI.esc(x.spec || '') + ' · ' + UI.esc(x.supplier || '') +
+              (cParts.length ? ' · ' + UI.esc(cParts.join('；')) : '') + '</small></span>' +
             '<span class="qty">×' + x.qty + '</span>' +
             '<span class="amt">¥' + UI.money(Number(x.price || 0) * Number(x.qty || 0)) + '</span></div>';
         }).join('') +

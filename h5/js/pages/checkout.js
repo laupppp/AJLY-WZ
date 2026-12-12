@@ -158,33 +158,61 @@
       return p && p.category === CUSTOM_CATEGORY;
     });
     const customs = {};
-    customItems.forEach(function (x) { customs[x.id] = { size: '', craft: '', uploads: [] }; });
+    customItems.forEach(function (x) { customs[x.id] = { sourceMode: 'standard', size: '', craft: '', cloudLink: '', uploads: [] }; });
+
+    const SIZE_PRESETS = ['按标准规格', 'A4', 'A3', '60×80cm', '80×180cm 易拉宝'];
+    const MODE_OPTIONS = [
+      { key: 'standard', label: '沿用标准画面' },
+      { key: 'upload', label: '上传文件 / 网盘' },
+      { key: 'later', label: '先下单，中台补传' }
+    ];
 
     function customHtml() {
       if (!customItems.length) return '';
       return '<div class="card card-pad mt12">' +
-        '<div class="section-title mb12">画面定制信息<span class="tiny muted" style="font-weight:400;margin-left:6px">全部选填，有就填，没有可先下单后补</span></div>' +
+        '<div class="section-title mb12">画面定制信息<span class="tiny muted" style="font-weight:400;margin-left:6px">默认沿用标准画面，有定制需求可按需填写</span></div>' +
         customItems.map(function (x) {
           const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
           const c = customs[x.id];
-          return '<div class="custom-item" data-cid="' + UI.esc(x.id) + '" style="border:1px solid var(--line-2);border-radius:10px;padding:11px;margin-bottom:10px">' +
-            '<div class="between"><span style="font-weight:500">' + UI.esc(p.name) + ' ×' + x.qty + '</span>' +
+          const isUpload = c.sourceMode === 'upload';
+          const isLater = c.sourceMode === 'later';
+          return '<div class="custom-item" data-cid="' + UI.esc(x.id) + '" style="border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:10px">' +
+            '<div class="between"><span style="font-weight:600">' + UI.esc(p.name) + ' ×' + x.qty + '</span>' +
               '<span class="pill">印刷品</span></div>' +
-            '<div class="field" style="margin-top:9px"><div class="label">画面尺寸<span class="tiny muted" style="font-weight:400">（选填）</span></div>' +
-              '<input class="input" data-csize="' + UI.esc(x.id) + '" maxlength="80" placeholder="例如 60cm×40cm 或 A3 横版" value="' + UI.esc(c.size) + '"></div>' +
-            '<div class="field"><div class="label">工艺备注（选填）</div>' +
-              '<input class="input" data-ccraft="' + UI.esc(x.id) + '" maxlength="200" placeholder="例如 覆哑膜、出血3mm、CMYK、文字转曲" value="' + UI.esc(c.craft) + '"></div>' +
-            '<div class="field"><div class="label">画面预览图<span class="tiny muted" style="font-weight:400">（选填，JPG / PNG / PDF，可在线预览）</span></div>' +
-              '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择预览图' +
-                '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="preview" accept=".jpg,.jpeg,.png,.pdf" multiple style="display:none"></label>' +
-              '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
-            '<div class="field"><div class="label">制作源文件<span class="tiny muted" style="font-weight:400">（选填，AI / PSD / PDF / TIFF，供供应商制作）</span></div>' +
-              '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">选择源文件' +
-                '<input type="file" data-cfile="' + UI.esc(x.id) + '" data-kind="source" accept=".ai,.psd,.pdf,.tif,.tiff" multiple style="display:none"></label>' +
-              '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div></div>' +
+            '<div class="field" style="margin-top:10px"><div class="label">画面来源</div>' +
+              '<div class="chips" style="margin:4px 0 0">' +
+                MODE_OPTIONS.map(function (m) {
+                  return '<button type="button" class="chip' + (c.sourceMode === m.key ? ' on' : '') + '" data-cmode="' + UI.esc(x.id) + '" data-val="' + m.key + '">' + m.label + '</button>';
+                }).join('') +
+              '</div>' +
+              '<div class="tiny muted mt4" data-cmode-hint="' + UI.esc(x.id) + '">' +
+                (isLater ? '提交后由中台审批人在审批或订单详情页补传最终定稿文件。'
+                  : isUpload ? '支持直接上传（≤30MB 随邮件发出），超大文件建议填网盘链接。'
+                  : '沿用公司标准画面，无需上传文件；如需替换门店名称/电话请在下方备注。') +
+              '</div>' +
+            '</div>' +
+            '<div data-cupload-box="' + UI.esc(x.id) + '" style="display:' + (isUpload ? 'block' : 'none') + '">' +
+              '<div class="field"><div class="label">画面 / 制作文件<span class="tiny muted" style="font-weight:400">（自动识别 JPG/PNG 预览图与 AI/PSD/PDF 源文件）</span></div>' +
+                '<label class="btn ghost sm" style="display:inline-flex;cursor:pointer">上传画面 / 源文件' +
+                  '<input type="file" data-cfile="' + UI.esc(x.id) + '" accept=".jpg,.jpeg,.png,.pdf,.ai,.psd,.tif,.tiff" multiple style="display:none"></label>' +
+                '<div class="custom-files" data-clist="' + UI.esc(x.id) + '"></div>' +
+                '<div class="tiny" data-cwarn="' + UI.esc(x.id) + '" style="color:var(--bad);margin-top:4px;display:none"></div>' +
+              '</div>' +
+              '<div class="field"><div class="label">网盘链接 / 提取码<span class="tiny muted" style="font-weight:400">（超过 30MB 大文件推荐填写，随邮件发给供应商）</span></div>' +
+                '<input class="input" data-ccloud="' + UI.esc(x.id) + '" maxlength="240" placeholder="例如 https://pan.baidu.com/s/xxx 提取码 1234" value="' + UI.esc(c.cloudLink) + '"></div>' +
+            '</div>' +
+            '<div class="field"><div class="label">画面尺寸<span class="tiny muted" style="font-weight:400">（选填，可点选常用规格）</span></div>' +
+              '<input class="input" data-csize="' + UI.esc(x.id) + '" maxlength="80" placeholder="例如 60cm×40cm 或 A3 横版" value="' + UI.esc(c.size) + '">' +
+              '<div class="chips" style="margin:6px 0 0">' +
+                SIZE_PRESETS.map(function (sp) {
+                  return '<button type="button" class="chip" data-csize-preset="' + UI.esc(x.id) + '" data-val="' + UI.esc(sp) + '">' + UI.esc(sp) + '</button>';
+                }).join('') +
+              '</div>' +
+            '</div>' +
+            '<div class="field" style="margin-bottom:0"><div class="label">修改 / 工艺备注<span class="tiny muted" style="font-weight:400">（选填）</span></div>' +
+              '<input class="input" data-ccraft="' + UI.esc(x.id) + '" maxlength="200" placeholder="例如：替换门店名称与联系电话、常规覆哑膜" value="' + UI.esc(c.craft) + '"></div>' +
           '</div>';
         }).join('') +
-        '<div class="tiny muted">单个文件上限 200MB。AI 文件请转曲文字并嵌入图片，或另附 PDF 备份，避免字体缺失。</div>' +
       '</div>';
     }
 
@@ -199,6 +227,17 @@
             ' <span class="muted">' + (u.kind === 'source' ? '源文件' : '预览图') + ' · ' + Math.ceil(u.size / 1024) + 'KB</span></span>' +
           '<button type="button" data-cdel="' + i + '" data-cid="' + UI.esc(cid) + '" style="border:0;background:none;color:var(--bad);font-size:12px;padding:2px 4px;cursor:pointer">移除</button></div>';
       }).join('');
+      const warnEl = root.querySelector('[data-cwarn="' + cid + '"]');
+      if (warnEl) {
+        const sourceBytes = c.uploads.filter(function (u) { return u.kind === 'source'; })
+          .reduce(function (s, u) { return s + (Number(u.size) || 0); }, 0);
+        if (sourceBytes > 30 * 1024 * 1024) {
+          warnEl.textContent = '源文件已超过邮件附件 30MB 上限，建议改填下方网盘链接发给供应商。';
+          warnEl.style.display = 'block';
+        } else {
+          warnEl.style.display = 'none';
+        }
+      }
     }
 
     // 一张订单只能含同一类物料合同：按审批类型判断，不同类型必须分开下单。
@@ -737,11 +776,13 @@
     root.querySelectorAll('[data-ccraft]').forEach(function (el) {
       el.oninput = function () { customs[el.dataset.ccraft].craft = el.value; };
     });
+    root.querySelectorAll('[data-ccloud]').forEach(function (el) {
+      el.oninput = function () { customs[el.dataset.ccloud].cloudLink = el.value; };
+    });
     customItems.forEach(function (x) { renderCustomFiles(x.id); });
     root.querySelectorAll('[data-cfile]').forEach(function (el) {
       el.onchange = function () {
         const cid = el.dataset.cfile;
-        const kind = el.dataset.kind;
         const files = Array.prototype.slice.call(el.files || []);
         if (!files.length) return;
         if (!window.Remote || !Remote.enabled) { UI.toast('演示模式不支持上传画面文件，请在共享模式（服务端）下下单', 'error'); el.value = ''; return; }
@@ -749,6 +790,7 @@
         const btn = root.querySelector('#btn-submit');
         if (btn) { btn.disabled = true; btn.textContent = '上传中…'; }
         Promise.all(files.map(function (f) {
+          const kind = /\.(ai|psd|pdf|tif|tiff)$/i.test(f.name) ? 'source' : 'preview';
           return Remote.uploadFile(f, kind).then(function (rec) {
             customs[cid].uploads.push({
               uploadId: rec.id, name: rec.name, ext: rec.ext,
@@ -768,6 +810,35 @@
       };
     });
     root.addEventListener('click', function (e) {
+      const modeBtn = e.target.closest('[data-cmode]');
+      if (modeBtn) {
+        const cid = modeBtn.dataset.cmode;
+        const val = modeBtn.dataset.val;
+        customs[cid].sourceMode = val;
+        root.querySelectorAll('[data-cmode="' + cid + '"]').forEach(function (b) {
+          b.classList.toggle('on', b.dataset.val === val);
+        });
+        const box = root.querySelector('[data-cupload-box="' + cid + '"]');
+        if (box) box.style.display = val === 'upload' ? 'block' : 'none';
+        const hintEl = root.querySelector('[data-cmode-hint="' + cid + '"]');
+        if (hintEl) {
+          hintEl.textContent = val === 'later'
+            ? '提交后由中台审批人在审批或订单详情页补传最终定稿文件。'
+            : val === 'upload'
+              ? '支持直接上传（≤30MB 随邮件发出），超大文件建议填网盘链接。'
+              : '沿用公司标准画面，无需上传文件；如需替换门店名称/电话请在下方备注。';
+        }
+        return;
+      }
+      const presetBtn = e.target.closest('[data-csize-preset]');
+      if (presetBtn) {
+        const cid = presetBtn.dataset.csizePreset;
+        const val = presetBtn.dataset.val;
+        customs[cid].size = val;
+        const inp = root.querySelector('[data-csize="' + cid + '"]');
+        if (inp) inp.value = val;
+        return;
+      }
       const del = e.target.closest('[data-cdel]');
       if (!del) return;
       const cid = del.dataset.cid;

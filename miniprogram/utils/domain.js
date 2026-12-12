@@ -220,6 +220,8 @@ function normalizeCustoms(input, items) {
     const c = raw[it.id] || {};
     const size = String(c.size || '').trim().slice(0, 80);
     const craft = String(c.craft || '').trim().slice(0, 200);
+    const sourceMode = ['standard', 'upload', 'later'].indexOf(c.sourceMode) >= 0 ? c.sourceMode : '';
+    const cloudLink = String(c.cloudLink || '').trim().slice(0, 240);
     const uploads = Array.isArray(c.uploads) ? c.uploads.slice(0, 8).map(function (u) {
       return {
         uploadId: String(u.uploadId || '').slice(0, 40),
@@ -230,7 +232,7 @@ function normalizeCustoms(input, items) {
       };
     }).filter(function (u) { return /^F-[0-9a-f]+$/.test(u.uploadId); }) : [];
     // 定制信息全部选填：填了就原样保存，不填也允许下单，后续由供应商制作前确认。
-    out[it.id] = { size: size, craft: craft, uploads: uploads };
+    out[it.id] = { size: size, craft: craft, sourceMode: sourceMode, cloudLink: cloudLink, uploads: uploads };
   });
   return out;
 }
