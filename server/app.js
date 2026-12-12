@@ -915,7 +915,7 @@ if (require.main === module) {
       const cfg = domain.approvalConfigOf(load());
       if (!cfg.supplierMailDigest) return;
       const now = new Date();
-      const today = now.toISOString().slice(0, 10);
+      const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
       if (now.getHours() === Number(cfg.supplierMailDigestHour) && lastDigestDate !== today) {
         lastDigestDate = today;
         notify.notifySupplierDailyDigest(DB, DATA, { windowHours: 24 }).catch(function () { /* 定时汇总失败不影响服务 */ });

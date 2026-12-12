@@ -967,7 +967,7 @@
           '</div>' +
           '<div class="field"><div class="label">每日自动汇总发送时间（0–23 点，默认 16 点）</div>' +
             '<input class="input" id="r-mail-digest-hour" type="number" min="0" max="23" step="1" value="' + (ac.supplierMailDigestHour !== undefined ? ac.supplierMailDigestHour : 16) + '">' +
-            (window.AJLY_REMOTE && window.AJLY_REMOTE.enabled
+            (window.Remote && Remote.enabled
               ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>'
               : '') +
           '</div>' +
@@ -1183,9 +1183,18 @@
                 try { text = new TextDecoder('gbk').decode(buf); } catch (e2) { /* fallback */ }
               }
               const rows = parseCsvText(text);
-              const res = App.mutate(function (st, ses) { return domain.importTrackingBatch(st, ses, { rows: rows }); });
-              if (msgEl) msgEl.textContent = '成功导入 ' + res.updated + ' 笔（跳过 ' + res.skipped + ' 行）';
-              UI.toast('已成功导入 ' + res.updated + ' 笔订单的物流单号', 'good', 2800);
+              const res = App.mutate(function (st, ses) { return domain.importTrackingBatch(st, ses, { rows: rows }); }, {
+                confirmFlow: true,
+                onDone: function (err) {
+                  if (err) {
+                    if (msgEl) msgEl.textContent = '导入失败：' + err;
+                    UI.toast(err, 'error', 3000);
+                  } else {
+                    if (msgEl) msgEl.textContent = '成功导入 ' + res.updated + ' 笔（跳过 ' + res.skipped + ' 行）';
+                    UI.toast('已成功导入 ' + res.updated + ' 笔订单的物流单号', 'good', 2800);
+                  }
+                }
+              });
             } catch (err) {
               if (msgEl) msgEl.textContent = '导入失败：' + err.message;
               UI.toast(err.message, 'error', 3000);
@@ -1202,14 +1211,9 @@
       const digestBtn = e.target.closest('#btn-send-digest-now');
       if (digestBtn) {
         digestBtn.disabled = true;
-        fetch('/api/mail/digest', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ windowHours: 24 })
-        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        Remote.adminRequest('/api/mail/digest', { windowHours: 24 })
           .then(function (res) {
-            if (!res.ok) throw new Error((res.d && res.d.error) || '发送失败');
-            const cnt = res.d && res.d.orderCount ? res.d.orderCount : 0;
+            const cnt = res && res.orderCount ? res.orderCount : 0;
             UI.toast(cnt ? ('已汇总发送 ' + cnt + ' 笔订单邮件') : '当前暂无待发汇总订单', 'good', 2800);
           })
           .catch(function (err) { UI.toast(err.message, 'error', 2800); })

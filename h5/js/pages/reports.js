@@ -534,7 +534,7 @@
                       : me.role === 'central' && rec.status === 'supplier-confirmed'
                         ? '<button class="btn primary xs" data-lock="' + UI.esc(rec.id) + '">锁定对账单</button>'
                         : me.role === 'central' && rec.status === 'supplier-pending' && domain.approvalConfigOf(state).supplierEmailMode
-                          ? (window.AJLY_REMOTE && window.AJLY_REMOTE.enabled ? '<button class="btn ghost xs" data-mail-recon="' + UI.esc(rec.id) + '">邮件发对账单</button>' : '') +
+                          ? (window.Remote && Remote.enabled ? '<button class="btn ghost xs" data-mail-recon="' + UI.esc(rec.id) + '">邮件发对账单</button>' : '') +
                             '<button class="btn primary xs" data-lock="' + UI.esc(rec.id) + '">邮件已确认 · 直接锁定</button>'
                           : me.role === 'central' && rec.status === 'disputed'
                             ? '<button class="btn soft xs" data-reopen-recon="' + UI.esc(rec.id) + '">核对重发</button>' +
@@ -709,13 +709,8 @@
       if (mailReconBtn) {
         const rid = mailReconBtn.dataset.mailRecon;
         mailReconBtn.disabled = true;
-        fetch('/api/mail/recon', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reconId: rid })
-        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-          .then(function (res) {
-            if (!res.ok) throw new Error((res.d && res.d.error) || '发送失败');
+        Remote.adminRequest('/api/mail/recon', { reconId: rid })
+          .then(function () {
             UI.toast('对账单已邮件发送给供应商', 'good');
           })
           .catch(function (err) { UI.toast(err.message, 'error', 2800); })

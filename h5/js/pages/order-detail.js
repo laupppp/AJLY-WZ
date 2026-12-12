@@ -271,9 +271,13 @@
           { label: '确认关闭', cls: 'danger', onClick: function (s) {
               const reason = (s.body.querySelector('#close-reason').value || '').trim();
               try {
-                App.mutate(function (st, ses) { return BIZ.domain.closeOrder(st, ses, { orderId: order.id, reason: reason }); });
-                UI.toast('已关闭订单', 'good');
-                App.reload();
+                App.mutate(function (st, ses) { return BIZ.domain.closeOrder(st, ses, { orderId: order.id, reason: reason }); }, {
+                  confirmFlow: true,
+                  onDone: function (err) {
+                    if (err) UI.toast(err, 'error', 3000);
+                    else UI.toast('已关闭订单', 'good');
+                  }
+                });
               } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
             } }
         ]
@@ -290,9 +294,13 @@
       }).then(function (ok) {
         if (!ok) return;
         try {
-          App.mutate(function (st, ses) { return BIZ.domain.cancelOrder(st, ses, order.id); });
-          UI.toast('已撤销', 'good');
-          App.reload();
+          App.mutate(function (st, ses) { return BIZ.domain.cancelOrder(st, ses, order.id); }, {
+            confirmFlow: true,
+            onDone: function (err) {
+              if (err) UI.toast(err, 'error', 3000);
+              else UI.toast('已撤销', 'good');
+            }
+          });
         } catch (e) { UI.toast(e.message, 'error', 2600); }
       });
     };
