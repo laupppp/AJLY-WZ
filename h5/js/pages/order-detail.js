@@ -23,6 +23,13 @@
       !order.mailSentAt &&
       ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
     const canReorder = BIZ.perm.can(me, 'order.create');
+    const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+    const canClose = me.role === 'central' &&
+      ['supplier', 'preparing'].indexOf(order.status) >= 0 &&
+      (!order.mailSentAt || isAdmin ||
+        String(order.approvalAssignee || '') === String(me.id || '') ||
+        String(order.revenueApprover || '') === String(me.id || '') ||
+        String(order.submittedBy || '') === String(me.id || ''));
 
     const steps = UI.stepsOf(order);
     const audits = Store.listAudit(order.id).slice().sort(function (a, b) {
@@ -113,8 +120,9 @@
       '<div class="actionbar">' +
         (canReorder ? '<button class="btn ghost" id="btn-reorder">再次下单</button>' : '') +
         (canCancel ? '<button class="btn danger" id="btn-cancel">撤销</button>' : '') +
+        (canClose ? '<button class="btn danger" id="btn-close">关闭订单</button>' : '') +
         (pendingApprovals ? '<button class="btn primary" id="btn-approve">去审批</button>' : '') +
-        (!canReorder && !canCancel && !pendingApprovals
+        (!canReorder && !canCancel && !canClose && !pendingApprovals
           ? '<button class="btn ghost" style="flex:1" onclick="history.back()">返回</button>'
           : '') +
       '</div>' +
@@ -126,24 +134,71 @@
     const reorder = root.querySelector('#btn-reorder');
     if (reorder) reorder.onclick = function () {
       const catMap = domain.catalogMapOf(state);
-      const cart = Store.loadCart(me.id);
-      cart.lines = cart.lines || {};
-      let added = 0;
+      const validItems = [];
       let skipped = 0;
       (order.items || []).forEach(function (x) {
         const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
         if (!p || p.deleted || p.enabled === false || !domain.canActorBuyItem(p, me)) { skipped++; return; }
-        cart.lines[x.id] = Math.min(9999, (cart.lines[x.id] || 0) + Number(x.qty || 0));
-        added++;
+        validItems.push({ product: p, qty: Number(x.qty || 1) });
       });
-      if (!added) {
+      if (!validItems.length) {
         UI.toast('原订单商品已全部下架或删除，无法再次下单', 'error');
         return;
       }
-      if (order.purchaseType !== 'department') cart.store = order.store;
-      Store.saveCart(me.id, cart);
-      UI.toast(skipped ? ('已加入 ' + added + ' 项（已跳过 ' + skipped + ' 项下架商品）') : '已加入清单，可调整数量后提交', 'good');
-      App.go('/catalog');
+      const cart = Store.loadCart(me.id);
+      cart.lines = cart.lines || {};
+      const orderType = domain.approvalTypeOfItem(validItems[0].product);
+      const hasOtherType = Object.keys(cart.lines).some(function (cid) {
+        if (!(cart.lines[cid] > 0)) return false;
+        const cp = catMap[cid] || BIZ.domain.CATALOG_BY_ID[cid];
+        return cp && domain.approvalTypeOfItem(cp) !== orderType;
+      });
+      const applyReorder = function (clearOld) {
+        if (clearOld) cart.lines = {};
+        validItems.forEach(function (v) {
+          cart.lines[v.product.id] = Math.min(9999, (cart.lines[v.product.id] || 0) + v.qty);
+        });
+        if (order.purchaseType !== 'department') cart.store = order.store;
+        cart.reorderHint = {
+          store: order.store || '',
+          receiver: order.receiver || '',
+          phone: order.phone || '',
+          address: order.address || ''
+        };
+        Store.saveCart(me.id, cart);
+        UI.toast(skipped ? ('已加入 ' + validItems.length + ' 项（已跳过 ' + skipped + ' 项下架商品）') : '已加入清单，可调整数量后提交', 'good');
+        App.go('/catalog');
+      };
+      if (hasOtherType) {
+        UI.confirm({
+          title: '替换当前采购清单？',
+          sub: '当前清单中有其他类型的物料，是否清空后载入原订单商品？',
+          okText: '清空并载入'
+        }).then(function (ok) { if (ok) applyReorder(true); });
+      } else {
+        applyReorder(false);
+      }
+    };
+
+    const closeBtn = root.querySelector('#btn-close');
+    if (closeBtn) closeBtn.onclick = function () {
+      UI.sheet({
+        title: '关闭订单 ' + order.id + '？',
+        sub: order.mailSentAt ? '该订单已邮件发送给供应商，关闭后将自动发送取消通知邮件并释放预算占用。' : '关闭后将释放预算占用并留下审计记录。',
+        body: '<div class="field"><div class="label">关闭原因（选填）</div>' +
+          '<input class="input" id="close-reason" maxlength="120" placeholder="例如：门店需求变更，已通知供应商取消"></div>',
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '确认关闭', cls: 'danger', onClick: function (s) {
+              const reason = (s.body.querySelector('#close-reason').value || '').trim();
+              try {
+                App.mutate(function (st, ses) { return BIZ.domain.closeOrder(st, ses, { orderId: order.id, reason: reason }); });
+                UI.toast('已关闭订单', 'good');
+                App.reload();
+              } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
+            } }
+        ]
+      });
     };
 
     const cancel = root.querySelector('#btn-cancel');

@@ -447,15 +447,30 @@
       if (next <= 0) delete cart.lines[id];
       else if (next > 9999) { UI.toast('单个商品最多 9999 件', 'error'); return; }
       else {
-        // 一张订单只能含同一类物料合同：加购时即拦截不同类型混选
+        // 一张订单只能含同一类物料合同：加购时提示是否清空现有清单并切换类型
         const addingType = BIZ.domain.approvalTypeOfItem(p);
-        const conflict = Object.keys(cart.lines).some(function (otherId) {
-          if (otherId === id || !(cart.lines[otherId] > 0)) return false;
+        let conflictType = '';
+        Object.keys(cart.lines).forEach(function (otherId) {
+          if (conflictType || otherId === id || !(cart.lines[otherId] > 0)) return;
           const op = PMAP[otherId];
-          return op && BIZ.domain.approvalTypeOfItem(op) !== addingType;
+          if (op && BIZ.domain.approvalTypeOfItem(op) !== addingType) {
+            conflictType = BIZ.domain.approvalTypeOfItem(op);
+          }
         });
-        if (conflict) {
-          UI.toast('一张订单只能选同一类物料（' + (BIZ.domain.APPROVAL_TYPE_LABEL[addingType] || addingType) + '），不同类型请分开下单', 'error', 3000);
+        if (conflictType) {
+          const existingLabel = BIZ.domain.APPROVAL_TYPE_LABEL[conflictType] || conflictType;
+          const addingLabel = BIZ.domain.APPROVAL_TYPE_LABEL[addingType] || addingType;
+          UI.confirm({
+            title: '切换采购物料类型？',
+            sub: '一张订单只能包含同一类物料。当前清单已有「' + existingLabel + '」，是否清空现有清单并加入「' + addingLabel + '」？',
+            okText: '清空并加入'
+          }).then(function (ok) {
+            if (!ok) return;
+            cart.lines = {};
+            cart.lines[id] = next;
+            persist();
+            renderGrid();
+          });
           return;
         }
         cart.lines[id] = next;

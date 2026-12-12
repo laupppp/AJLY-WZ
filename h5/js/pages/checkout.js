@@ -61,10 +61,24 @@
       return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
     })();
 
+    function lastOrderContact(storeName, isDeptFlow) {
+      const list = (state.orders || []).filter(function (o) {
+        if (['cancelled', 'rejected'].indexOf(o.status) >= 0) return false;
+        if (!o.phone && !o.address) return false;
+        if (isDeptFlow) return o.purchaseType === 'department' && String(o.submittedBy || '') === String(me.id || '');
+        return o.purchaseType !== 'department' && o.store === storeName;
+      }).sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+      return list[0] || null;
+    }
+
+    const hint = cart.reorderHint && (isDept || cart.reorderHint.store === destStore)
+      ? cart.reorderHint
+      : lastOrderContact(destStore, isDept);
+
     const form = {
-      receiver: me.name,
-      phone: '',
-      address: isDept ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）',
+      receiver: (hint && (hint.receiver || hint.manager)) || me.name,
+      phone: (hint && hint.phone) || '',
+      address: (hint && hint.address) || (isDept ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）'),
       addressId: '',
       touched: false,
       purpose: isActivityService ? '社区活动执行服务' : (isDept ? '部门日常采购' : '门店日常运营'),
@@ -528,7 +542,16 @@
         form.addressId = '';
         prefillForStore();
         if (!form.addressId) {
-          form.address = destStore + ' 收货区（演示地址）';
+          const prev = lastOrderContact(destStore, false);
+          form.address = (prev && prev.address) || (destStore + ' 收货区（演示地址）');
+          if (prev && prev.receiver) {
+            form.receiver = prev.receiver;
+            root.querySelector('#f-receiver').value = form.receiver;
+          }
+          if (prev && prev.phone) {
+            form.phone = prev.phone;
+            root.querySelector('#f-phone').value = form.phone;
+          }
           root.querySelector('#f-address').value = form.address;
         }
         renderQuote();

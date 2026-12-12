@@ -1046,9 +1046,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T09:12:50.434Z
+ * 生成时间：2026-12-12T09:26:29.432Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：7774685114067526
+ * 源文件指纹：52e0a0fb0158a086
  */
 (function (global) {
   var defs = {};
@@ -1579,6 +1579,7 @@ const { SLA_HOURS, STAFF, SUPPLIERS } = require('../data/seed');
 const BUDGET = require('../data/budget');
 const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT, CONTRACT_APPROVAL_DEFAULT } = require('../data/rules');
 const fmt = require('./format');
+const perm = require('./perm');
 
 const CATALOG_BY_ID = {};
 CATALOG.forEach(function (p) { CATALOG_BY_ID[p.id] = p; });
@@ -3516,6 +3517,15 @@ function closeOrder(state, session, payload) {
   // 允许关闭「待接单」与「已接单但从未发货」的停滞订单：
   // 后者以前没有任何角色能处理，订单会永久卡在备货中并占着预算。
   if (['supplier', 'preparing'].indexOf(order.status) < 0) throw new Error('仅未发货订单可关闭');
+  if (order.mailSentAt) {
+    const meId = String(session.id || '');
+    const isOrig = (order.approvalAssignee && String(order.approvalAssignee) === meId) ||
+      (order.revenueApprover && String(order.revenueApprover) === meId) ||
+      (order.submittedBy && String(order.submittedBy) === meId);
+    if (!perm.isAdmin(session) && !isOrig) {
+      throw new Error('该订单已邮件发送给供应商，仅系统管理员或原审批人可关闭');
+    }
+  }
   const records = Object.keys(order.supplierRecords || {}).map(function (k) { return order.supplierRecords[k]; });
   if (!records.length) throw new Error('订单缺少供应商信息');
   const shipped = records.some(function (r) {
@@ -7158,15 +7168,30 @@ module.exports = {
       if (next <= 0) delete cart.lines[id];
       else if (next > 9999) { UI.toast('单个商品最多 9999 件', 'error'); return; }
       else {
-        // 一张订单只能含同一类物料合同：加购时即拦截不同类型混选
+        // 一张订单只能含同一类物料合同：加购时提示是否清空现有清单并切换类型
         const addingType = BIZ.domain.approvalTypeOfItem(p);
-        const conflict = Object.keys(cart.lines).some(function (otherId) {
-          if (otherId === id || !(cart.lines[otherId] > 0)) return false;
+        let conflictType = '';
+        Object.keys(cart.lines).forEach(function (otherId) {
+          if (conflictType || otherId === id || !(cart.lines[otherId] > 0)) return;
           const op = PMAP[otherId];
-          return op && BIZ.domain.approvalTypeOfItem(op) !== addingType;
+          if (op && BIZ.domain.approvalTypeOfItem(op) !== addingType) {
+            conflictType = BIZ.domain.approvalTypeOfItem(op);
+          }
         });
-        if (conflict) {
-          UI.toast('一张订单只能选同一类物料（' + (BIZ.domain.APPROVAL_TYPE_LABEL[addingType] || addingType) + '），不同类型请分开下单', 'error', 3000);
+        if (conflictType) {
+          const existingLabel = BIZ.domain.APPROVAL_TYPE_LABEL[conflictType] || conflictType;
+          const addingLabel = BIZ.domain.APPROVAL_TYPE_LABEL[addingType] || addingType;
+          UI.confirm({
+            title: '切换采购物料类型？',
+            sub: '一张订单只能包含同一类物料。当前清单已有「' + existingLabel + '」，是否清空现有清单并加入「' + addingLabel + '」？',
+            okText: '清空并加入'
+          }).then(function (ok) {
+            if (!ok) return;
+            cart.lines = {};
+            cart.lines[id] = next;
+            persist();
+            renderGrid();
+          });
           return;
         }
         cart.lines[id] = next;
@@ -7404,10 +7429,24 @@ module.exports = {
       return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
     })();
 
+    function lastOrderContact(storeName, isDeptFlow) {
+      const list = (state.orders || []).filter(function (o) {
+        if (['cancelled', 'rejected'].indexOf(o.status) >= 0) return false;
+        if (!o.phone && !o.address) return false;
+        if (isDeptFlow) return o.purchaseType === 'department' && String(o.submittedBy || '') === String(me.id || '');
+        return o.purchaseType !== 'department' && o.store === storeName;
+      }).sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+      return list[0] || null;
+    }
+
+    const hint = cart.reorderHint && (isDept || cart.reorderHint.store === destStore)
+      ? cart.reorderHint
+      : lastOrderContact(destStore, isDept);
+
     const form = {
-      receiver: me.name,
-      phone: '',
-      address: isDept ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）',
+      receiver: (hint && (hint.receiver || hint.manager)) || me.name,
+      phone: (hint && hint.phone) || '',
+      address: (hint && hint.address) || (isDept ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）'),
       addressId: '',
       touched: false,
       purpose: isActivityService ? '社区活动执行服务' : (isDept ? '部门日常采购' : '门店日常运营'),
@@ -7871,7 +7910,16 @@ module.exports = {
         form.addressId = '';
         prefillForStore();
         if (!form.addressId) {
-          form.address = destStore + ' 收货区（演示地址）';
+          const prev = lastOrderContact(destStore, false);
+          form.address = (prev && prev.address) || (destStore + ' 收货区（演示地址）');
+          if (prev && prev.receiver) {
+            form.receiver = prev.receiver;
+            root.querySelector('#f-receiver').value = form.receiver;
+          }
+          if (prev && prev.phone) {
+            form.phone = prev.phone;
+            root.querySelector('#f-phone').value = form.phone;
+          }
           root.querySelector('#f-address').value = form.address;
         }
         renderQuote();
@@ -8484,6 +8532,13 @@ module.exports = {
       !order.mailSentAt &&
       ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
     const canReorder = BIZ.perm.can(me, 'order.create');
+    const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+    const canClose = me.role === 'central' &&
+      ['supplier', 'preparing'].indexOf(order.status) >= 0 &&
+      (!order.mailSentAt || isAdmin ||
+        String(order.approvalAssignee || '') === String(me.id || '') ||
+        String(order.revenueApprover || '') === String(me.id || '') ||
+        String(order.submittedBy || '') === String(me.id || ''));
 
     const steps = UI.stepsOf(order);
     const audits = Store.listAudit(order.id).slice().sort(function (a, b) {
@@ -8574,8 +8629,9 @@ module.exports = {
       '<div class="actionbar">' +
         (canReorder ? '<button class="btn ghost" id="btn-reorder">再次下单</button>' : '') +
         (canCancel ? '<button class="btn danger" id="btn-cancel">撤销</button>' : '') +
+        (canClose ? '<button class="btn danger" id="btn-close">关闭订单</button>' : '') +
         (pendingApprovals ? '<button class="btn primary" id="btn-approve">去审批</button>' : '') +
-        (!canReorder && !canCancel && !pendingApprovals
+        (!canReorder && !canCancel && !canClose && !pendingApprovals
           ? '<button class="btn ghost" style="flex:1" onclick="history.back()">返回</button>'
           : '') +
       '</div>' +
@@ -8587,24 +8643,71 @@ module.exports = {
     const reorder = root.querySelector('#btn-reorder');
     if (reorder) reorder.onclick = function () {
       const catMap = domain.catalogMapOf(state);
-      const cart = Store.loadCart(me.id);
-      cart.lines = cart.lines || {};
-      let added = 0;
+      const validItems = [];
       let skipped = 0;
       (order.items || []).forEach(function (x) {
         const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
         if (!p || p.deleted || p.enabled === false || !domain.canActorBuyItem(p, me)) { skipped++; return; }
-        cart.lines[x.id] = Math.min(9999, (cart.lines[x.id] || 0) + Number(x.qty || 0));
-        added++;
+        validItems.push({ product: p, qty: Number(x.qty || 1) });
       });
-      if (!added) {
+      if (!validItems.length) {
         UI.toast('原订单商品已全部下架或删除，无法再次下单', 'error');
         return;
       }
-      if (order.purchaseType !== 'department') cart.store = order.store;
-      Store.saveCart(me.id, cart);
-      UI.toast(skipped ? ('已加入 ' + added + ' 项（已跳过 ' + skipped + ' 项下架商品）') : '已加入清单，可调整数量后提交', 'good');
-      App.go('/catalog');
+      const cart = Store.loadCart(me.id);
+      cart.lines = cart.lines || {};
+      const orderType = domain.approvalTypeOfItem(validItems[0].product);
+      const hasOtherType = Object.keys(cart.lines).some(function (cid) {
+        if (!(cart.lines[cid] > 0)) return false;
+        const cp = catMap[cid] || BIZ.domain.CATALOG_BY_ID[cid];
+        return cp && domain.approvalTypeOfItem(cp) !== orderType;
+      });
+      const applyReorder = function (clearOld) {
+        if (clearOld) cart.lines = {};
+        validItems.forEach(function (v) {
+          cart.lines[v.product.id] = Math.min(9999, (cart.lines[v.product.id] || 0) + v.qty);
+        });
+        if (order.purchaseType !== 'department') cart.store = order.store;
+        cart.reorderHint = {
+          store: order.store || '',
+          receiver: order.receiver || '',
+          phone: order.phone || '',
+          address: order.address || ''
+        };
+        Store.saveCart(me.id, cart);
+        UI.toast(skipped ? ('已加入 ' + validItems.length + ' 项（已跳过 ' + skipped + ' 项下架商品）') : '已加入清单，可调整数量后提交', 'good');
+        App.go('/catalog');
+      };
+      if (hasOtherType) {
+        UI.confirm({
+          title: '替换当前采购清单？',
+          sub: '当前清单中有其他类型的物料，是否清空后载入原订单商品？',
+          okText: '清空并载入'
+        }).then(function (ok) { if (ok) applyReorder(true); });
+      } else {
+        applyReorder(false);
+      }
+    };
+
+    const closeBtn = root.querySelector('#btn-close');
+    if (closeBtn) closeBtn.onclick = function () {
+      UI.sheet({
+        title: '关闭订单 ' + order.id + '？',
+        sub: order.mailSentAt ? '该订单已邮件发送给供应商，关闭后将自动发送取消通知邮件并释放预算占用。' : '关闭后将释放预算占用并留下审计记录。',
+        body: '<div class="field"><div class="label">关闭原因（选填）</div>' +
+          '<input class="input" id="close-reason" maxlength="120" placeholder="例如：门店需求变更，已通知供应商取消"></div>',
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '确认关闭', cls: 'danger', onClick: function (s) {
+              const reason = (s.body.querySelector('#close-reason').value || '').trim();
+              try {
+                App.mutate(function (st, ses) { return BIZ.domain.closeOrder(st, ses, { orderId: order.id, reason: reason }); });
+                UI.toast('已关闭订单', 'good');
+                App.reload();
+              } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
+            } }
+        ]
+      });
     };
 
     const cancel = root.querySelector('#btn-cancel');
@@ -10331,7 +10434,13 @@ module.exports = {
       }
     }
 
+    const isCentralNonAdmin = me.role === 'central' && !(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+    const scopeNotice = isCentralNonAdmin
+      ? '<div class="note-box mb12">当前统计与导出仅包含您本人提交及经手审批的订单；如需全公司汇总或全量合同明细导出，请联系系统管理员（刘鹏）。</div>'
+      : '';
+
     root.innerHTML =
+      scopeNotice +
       '<div class="tab-seg" id="tabs">' + tabs.map(function (t) {
         return '<button data-t="' + t.key + '" class="' + (tab === t.key ? 'on' : '') + '">' + t.label + '</button>';
       }).join('') + '</div>' +
@@ -11917,7 +12026,6 @@ module.exports = {
           '<div class="field mt8"><div class="label">增值服务审批人（账号 ID）</div>' +
             '<input class="input" id="r-revenue" value="' + UI.esc(ac.revenueApprover) + '" placeholder="XieWenTao"></div>' +
           '<div class="small muted mt8">客诉维护物资不指定专人，任意中台账号可审批；一张订单只能包含同一类物料，混单请分开下单。</div>' +
-          '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
         '</div>' +
 
         '<div class="card card-pad mt12">' +
@@ -11938,6 +12046,7 @@ module.exports = {
               ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>'
               : '') +
           '</div>' +
+          '<button class="btn primary block mt12" id="r-save">保存审批与邮件规则</button>' +
         '</div>' +
 
         '<div class="card card-pad mt12">' +
@@ -12111,7 +12220,7 @@ module.exports = {
           .then(function (res) {
             if (!res.ok) throw new Error((res.d && res.d.error) || '发送失败');
             const cnt = res.d && res.d.orderCount ? res.d.orderCount : 0;
-            UI.toast(cnt ? ('已汇总发送 ' + cnt + ' 笔订单邮件') : '前 24 小时暂无待发汇总订单', 'good', 2800);
+            UI.toast(cnt ? ('已汇总发送 ' + cnt + ' 笔订单邮件') : '当前暂无待发汇总订单', 'good', 2800);
           })
           .catch(function (err) { UI.toast(err.message, 'error', 2800); })
           .finally(function () { digestBtn.disabled = false; });

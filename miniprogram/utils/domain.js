@@ -5,6 +5,7 @@ const { SLA_HOURS, STAFF, SUPPLIERS } = require('../data/seed');
 const BUDGET = require('../data/budget');
 const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT, CONTRACT_APPROVAL_DEFAULT } = require('../data/rules');
 const fmt = require('./format');
+const perm = require('./perm');
 
 const CATALOG_BY_ID = {};
 CATALOG.forEach(function (p) { CATALOG_BY_ID[p.id] = p; });
@@ -1942,6 +1943,15 @@ function closeOrder(state, session, payload) {
   // 允许关闭「待接单」与「已接单但从未发货」的停滞订单：
   // 后者以前没有任何角色能处理，订单会永久卡在备货中并占着预算。
   if (['supplier', 'preparing'].indexOf(order.status) < 0) throw new Error('仅未发货订单可关闭');
+  if (order.mailSentAt) {
+    const meId = String(session.id || '');
+    const isOrig = (order.approvalAssignee && String(order.approvalAssignee) === meId) ||
+      (order.revenueApprover && String(order.revenueApprover) === meId) ||
+      (order.submittedBy && String(order.submittedBy) === meId);
+    if (!perm.isAdmin(session) && !isOrig) {
+      throw new Error('该订单已邮件发送给供应商，仅系统管理员或原审批人可关闭');
+    }
+  }
   const records = Object.keys(order.supplierRecords || {}).map(function (k) { return order.supplierRecords[k]; });
   if (!records.length) throw new Error('订单缺少供应商信息');
   const shipped = records.some(function (r) {

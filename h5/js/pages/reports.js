@@ -462,7 +462,13 @@
       }
     }
 
+    const isCentralNonAdmin = me.role === 'central' && !(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+    const scopeNotice = isCentralNonAdmin
+      ? '<div class="note-box mb12">当前统计与导出仅包含您本人提交及经手审批的订单；如需全公司汇总或全量合同明细导出，请联系系统管理员（刘鹏）。</div>'
+      : '';
+
     root.innerHTML =
+      scopeNotice +
       '<div class="tab-seg" id="tabs">' + tabs.map(function (t) {
         return '<button data-t="' + t.key + '" class="' + (tab === t.key ? 'on' : '') + '">' + t.label + '</button>';
       }).join('') + '</div>' +

@@ -866,3 +866,23 @@ test('20. 已通过邮件发给供应商的订单禁止门店自行撤销', () =
   order.mailSentAt = new Date().toISOString();
   assert.throws(() => domain.cancelOrder(st, S, order.id), /已通过邮件发给供应商/);
 });
+
+test('21. 已邮件发送供应商的订单仅超管或原审批人可关闭', () => {
+  const st = clone(SEED_STATE);
+  st.orders = [];
+  const order = domain.createStoreOrder(st, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 1 }],
+    details: { address: '萃云阁店', receiver: '店长', phone: '13800138000' }
+  }).order;
+  approveToSupplier(st, order);
+  order.mailSentAt = new Date().toISOString();
+  order.approvalAssignee = 'LiHua';
+
+  const otherCentral = { id: 'OtherCentral', name: '其他中台', role: 'central', department: '运营管理部', zone: null, stores: [] };
+  assert.throws(() => domain.closeOrder(st, otherCentral, { orderId: order.id, reason: '误关' }), /仅系统管理员或原审批人可关闭/);
+
+  const admin = { id: 'LiuPeng', name: '刘鹏', role: 'central', department: '运营管理部', zone: null, stores: [] };
+  domain.closeOrder(st, admin, { orderId: order.id, reason: '需求变更' });
+  assert.equal(order.status, 'cancelled');
+});

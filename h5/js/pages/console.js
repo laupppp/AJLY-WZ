@@ -940,7 +940,6 @@
           '<div class="field mt8"><div class="label">增值服务审批人（账号 ID）</div>' +
             '<input class="input" id="r-revenue" value="' + UI.esc(ac.revenueApprover) + '" placeholder="XieWenTao"></div>' +
           '<div class="small muted mt8">客诉维护物资不指定专人，任意中台账号可审批；一张订单只能包含同一类物料，混单请分开下单。</div>' +
-          '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
         '</div>' +
 
         '<div class="card card-pad mt12">' +
@@ -961,6 +960,7 @@
               ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>'
               : '') +
           '</div>' +
+          '<button class="btn primary block mt12" id="r-save">保存审批与邮件规则</button>' +
         '</div>' +
 
         '<div class="card card-pad mt12">' +
@@ -1134,7 +1134,7 @@
           .then(function (res) {
             if (!res.ok) throw new Error((res.d && res.d.error) || '发送失败');
             const cnt = res.d && res.d.orderCount ? res.d.orderCount : 0;
-            UI.toast(cnt ? ('已汇总发送 ' + cnt + ' 笔订单邮件') : '前 24 小时暂无待发汇总订单', 'good', 2800);
+            UI.toast(cnt ? ('已汇总发送 ' + cnt + ' 笔订单邮件') : '当前暂无待发汇总订单', 'good', 2800);
           })
           .catch(function (err) { UI.toast(err.message, 'error', 2800); })
           .finally(function () { digestBtn.disabled = false; });
