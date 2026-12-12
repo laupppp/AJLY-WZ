@@ -99,6 +99,7 @@ async function main() {
   console.log('目标:', BASE);
 
   const store = sessionFor('DuanBinqi', true);
+  const region = sessionFor('WuLiangYan', true); // 第六战区负责人（DuanBinqi 门店所在战区）
   const central = sessionFor('LiHua', false);
   const approver = sessionFor('XieWenTao', true);
   if (!central) throw new Error('缺少普通中台会话，无法验证审批人隔离');
@@ -135,9 +136,10 @@ async function main() {
     report('订单存在且标记为增值服务', !!o && o.businessType === 'revenue', o ? o.id : '未找到');
     if (!o) throw new Error('下单后未找到订单，终止后续验证');
 
-    report('初始状态为 revenue-approval（直达中台）', o.status === 'revenue-approval', o.status);
+    report('初始状态为 order-review（先经战区）', o.status === 'order-review', o.status);
     report('purchaseType = revenue', o.purchaseType === 'revenue', String(o.purchaseType));
-    report('指定审批人 = XieWenTao', o.revenueApprover === 'XieWenTao', String(o.revenueApprover));
+    report('审批类型 = revenue', o.approvalType === 'revenue', String(o.approvalType));
+    report('指定审批人 = XieWenTao', o.revenueApprover === 'XieWenTao' && o.approvalAssignee === 'XieWenTao', String(o.revenueApprover));
     report('订单行预算科目为空（不占门店预算）',
       (o.items || []).every(it => !it.budgetItem), JSON.stringify((o.items || []).map(it => it.budgetItem)));
     report('无超预算标记', !o.overBudget && !o.overReason, 'overBudget=' + o.overBudget);
@@ -153,7 +155,19 @@ async function main() {
       lines.map(x => x.lineKey).join(' | '));
     report('金额按两行累计（¥21 × 5）', Number(o.total) === 105, 'total=' + o.total);
 
-    // 2. 普通中台不能批（指定审批人隔离）
+    // 2. 战区负责人先审核，进入增值服务审批节点
+    const zoneApproved = await req('POST', '/api/action', {
+      token: region,
+      body: { calls: [{ name: 'approveOrder', args: [{ orderId: o.id, stage: 'order-review', pass: true }] }] }
+    });
+    const stZone = zoneApproved.body && zoneApproved.body.state;
+    const errZone = zoneApproved.body && zoneApproved.body.error;
+    const oZone = (stZone && stZone.orders || []).find(x => x.id === o.id);
+    report('战区负责人审核通过，转入 revenue-approval',
+      zoneApproved.status === 200 && !errZone && oZone && oZone.status === 'revenue-approval',
+      errZone || (oZone ? oZone.status : '订单不可见'));
+
+    // 3. 普通中台不能批（指定审批人隔离）
     const denied = await req('POST', '/api/action', {
       token: central,
       body: { calls: [{ name: 'approveOrder', args: [{ orderId: o.id, stage: 'revenue-approval', pass: true }] }] }
@@ -161,7 +175,7 @@ async function main() {
     const denyErr = denied.body && denied.body.error;
     report('普通中台审批被拒', !!denyErr && /指定审批人/.test(denyErr), denyErr || '未被拒绝');
 
-    // 3. 谢文涛可以批
+    // 4. 谢文涛可以批
     const approved = await req('POST', '/api/action', {
       token: approver,
       body: { calls: [{ name: 'approveOrder', args: [{ orderId: o.id, stage: 'revenue-approval', pass: true }] }] }
@@ -173,7 +187,7 @@ async function main() {
       err2 || (o2 ? o2.status : '订单不可见'));
     report('审批后进入供应商待接单', !!o2 && o2.centralApproved === true, o2 ? String(o2.centralApproved) : '');
 
-    // 4. 预算未被占用：对比下单前后 shared_state 的 budget/baseUsed
+    // 5. 预算未被占用：对比下单前后 shared_state 的 budget/baseUsed
     const bodyBefore = JSON.parse(snapshot.body);
     const bodyAfter = JSON.parse(db.prepare('SELECT body FROM shared_state WHERE id=1').get().body);
     report('门店预算池金额未变化',

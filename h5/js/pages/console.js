@@ -918,26 +918,20 @@
     function renderRules() {
       const ac = domain.approvalConfigOf(state);
       return '<div class="card card-pad">' +
-          '<div class="section-title mb8">门店下单审批阈值</div>' +
-          '<div class="small muted mb12">调整后对后续新提交的门店订单立即生效，审批去重（战区一步终审、中台核定一步完成）始终启用。</div>' +
-          '<div class="field-row">' +
-            '<div class="field"><div class="label">小额免金额审批上限（元）</div>' +
-              '<input class="input" id="r-auto" type="number" min="0" step="1" value="' + ac.autoMax + '"></div>' +
-            '<div class="field"><div class="label">战区一步终审上限（元）</div>' +
-              '<input class="input" id="r-region" type="number" min="1" step="1" value="' + ac.regionMax + '"></div>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div><div class="strong small">近 N 天同门店同科目累计防拆单</div>' +
-              '<div class="tiny muted">防止门店连续拆成多笔小额单绕过上级审批</div></div>' +
-            '<input type="checkbox" id="r-split-guard"' + (ac.splitGuard ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
-          '</div>' +
-          '<div class="field mt8"><div class="label">防拆单累计统计窗口（天，1–31）</div>' +
-            '<input class="input" id="r-split-days" type="number" min="1" max="31" step="1" value="' + ac.splitDays + '"></div>' +
-          '<div class="switch-row">' +
-            '<div><div class="strong small">小额预算内免战区审核直发供应商</div>' +
-              '<div class="tiny muted">开启后，预算内且 ≤ 小额上限的订单提交即直发供应商（战区仅事后抽查，谨慎开启）</div></div>' +
-            '<input type="checkbox" id="r-auto-skip"' + (ac.autoSkipReview ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
-          '</div>' +
+          '<div class="section-title mb8">门店下单审批人</div>' +
+          '<div class="small muted mb12">所有门店下单一律先经战区负责人审核，再按物料合同类型交对应中台账号审批；金额分档不再决定审批跳级。请填写账号 ID（与系统账号一致）。</div>' +
+          '<div class="field"><div class="label">印刷品物料审批人（账号 ID）</div>' +
+            '<input class="input" id="r-print" value="' + UI.esc(ac.printApprover) + '" placeholder="LiuPeng"></div>' +
+          '<div class="field mt8"><div class="label">社群活动物资审批人（账号 ID）</div>' +
+            '<input class="input" id="r-community" value="' + UI.esc(ac.communityApprover) + '" placeholder="LiHua"></div>' +
+          '<div class="field mt8"><div class="label">增值服务审批人（账号 ID）</div>' +
+            '<input class="input" id="r-revenue" value="' + UI.esc(ac.revenueApprover) + '" placeholder="XieWenTao"></div>' +
+          '<div class="small muted mt8">客诉维护物资不指定专人，任意中台账号可审批；一张订单只能包含同一类物料，混单请分开下单。</div>' +
+          '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
+        '</div>' +
+
+        '<div class="card card-pad mt12">' +
+          '<div class="section-title mb8">供应商邮件通知</div>' +
           '<div class="switch-row">' +
             '<div><div class="strong small">邮件协同模式（免供应商登录）</div>' +
               '<div class="tiny muted">开启后，门店可直接验收已发单订单并自动确认结算，中台可邮件发对账单后直接锁定</div></div>' +
@@ -945,7 +939,7 @@
           '</div>' +
           '<div class="switch-row">' +
             '<div><div class="strong small">每日定时汇总发单邮件（替代逐单发信）</div>' +
-              '<div class="tiny muted">开启后，下单审批通过时不逐单发邮件，每天到点自动汇总前 24 小时订单按供应商统一发一封邮件</div></div>' +
+              '<div class="tiny muted">开启后，下单审批通过时不逐单发邮件，每天到点自动汇总尚未发过邮件的订单按供应商统一发一封邮件</div></div>' +
             '<input type="checkbox" id="r-mail-digest"' + (ac.supplierMailDigest ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
           '</div>' +
           '<div class="field"><div class="label">每日自动汇总发送时间（0–23 点，默认 16 点）</div>' +
@@ -954,7 +948,6 @@
               ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>'
               : '') +
           '</div>' +
-          '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
         '</div>' +
 
         '<div class="card card-pad mt12">' +
@@ -1104,11 +1097,9 @@
         try {
           App.mutate(function (st, ses) {
             return domain.saveApprovalConfig(st, ses, {
-              autoMax: Number(root.querySelector('#r-auto').value),
-              regionMax: Number(root.querySelector('#r-region').value),
-              splitGuard: root.querySelector('#r-split-guard').checked,
-              splitDays: Number(root.querySelector('#r-split-days').value),
-              autoSkipReview: root.querySelector('#r-auto-skip').checked,
+              printApprover: root.querySelector('#r-print').value.trim(),
+              communityApprover: root.querySelector('#r-community').value.trim(),
+              revenueApprover: root.querySelector('#r-revenue').value.trim(),
               supplierEmailMode: root.querySelector('#r-supplier-email-mode').checked,
               supplierMailDigest: root.querySelector('#r-mail-digest').checked,
               supplierMailDigestHour: Number(root.querySelector('#r-mail-digest-hour').value)

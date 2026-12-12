@@ -53,9 +53,11 @@ button:disabled{opacity:.6} h2{margin-top:0} #status{min-height:1.6em}
 <label data-for="approve supplier-ack deliver accept settlement settlement-confirm">订单号<input name="orderId" required></label>
 <label data-for="approve">当前审批阶段<select name="stage">
 <option value="order-review">战区审核</option>
-<option value="amount-approval">金额审批</option>
-<option value="budget-region">战区预算审批</option>
-<option value="budget-central">中台预算核定</option>
+<option value="central-approval">中台按物料类型审批</option>
+<option value="revenue-approval">增值服务审批</option>
+<option value="amount-approval">金额审批（历史）</option>
+<option value="budget-region">战区预算审批（历史）</option>
+<option value="budget-central">中台预算核定（历史）</option>
 </select></label>
 <label data-for="deliver accept">物资编号<input name="item" value="OP-001" required></label>
 <label data-for="deliver accept">数量<input name="qty" type="number" min="1" step="1" value="1" required></label>
@@ -153,8 +155,8 @@ form.addEventListener('submit', event => {
   });
 });
 const orderStages = {
-  'order-review': '待战区审核', 'amount-approval': '待金额审批',
-  'budget-region': '待战区预算审批', 'budget-central': '待中台预算核定',
+  'order-review': '待战区审核', 'central-approval': '待中台审批', 'revenue-approval': '待增值服务审批',
+  'amount-approval': '待金额审批', 'budget-region': '待战区预算审批', 'budget-central': '待中台预算核定',
   supplier: '待接单', preparing: '待发货', delivering: '待验收',
   'settle-pending': '待提交结算', 'settle-supplier': '待供应商确认结算',
   accepted: '待对账', done: '已完成'

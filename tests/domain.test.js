@@ -31,10 +31,21 @@ function customFor(st, items) {
   return out;
 }
 
+// 新审批链：所有门店单先过战区，再按物料类型由指定中台账号审批（客诉类任意中台）
+function centralActorFor(order) {
+  const id = order.approvalAssignee || order.revenueApprover || 'TEST-CENTRAL';
+  if (id === 'TEST-CENTRAL') return C;
+  return { id: id, name: id, role: 'central', department: '运营管理部', zone: null, stores: [] };
+}
+
 function approveToSupplier(st, order) {
   if (order.status === 'order-review') {
     domain.approveOrder(st, R, { orderId: order.id, stage: 'order-review', pass: true });
   }
+  if (order.status === 'central-approval' || order.status === 'revenue-approval') {
+    domain.approveOrder(st, centralActorFor(order), { orderId: order.id, stage: order.status, pass: true });
+  }
+  // 兼容仍停留在历史审批节点的老订单
   if (order.status === 'budget-central') {
     domain.approveOrder(st, C, { orderId: order.id, stage: 'budget-central', pass: true });
   }
@@ -114,15 +125,18 @@ test('1c. 门店视角话术不暴露机动池 / 审批阈值 / 合同口径，�
 
 test('2. 多供应商订单结算须所有供应商各自确认后方进入待对账', () => {
   const st = clone(SEED_STATE);
+  // 新规则下同一张单只允许一类物料：社群活动物资 + 社区活动服务同属 community，可多供应商
+  const SUP_COMMUNITY = { id: 'TEST-SUPPLIER-3', name: '社区活动策划服务商', role: 'supplier', supplier: '社区活动策划服务商（待确认）' };
   const { order } = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
-    items: [{ id: 'OP-001', qty: 1 }, { id: 'AD-006', qty: 1 }],
-    customs: customFor(st, [{ id: 'OP-001' }, { id: 'AD-006' }]),
+    items: [{ id: 'OP-037', qty: 1 }, { id: 'ACT-SQ001-01', qty: 1 }],
     details: { address: '萃云阁店收货区', receiver: '店长' }
   });
+  assert.equal(order.approvalType, 'community');
+  assert.equal(order.approvalAssignee, 'LiHua');
   approveToSupplier(st, order);
 
-  [SUP1, SUP2].forEach((sup) => {
+  [SUP1, SUP_COMMUNITY].forEach((sup) => {
     const lines = shipAll(st, order, sup);
     domain.acceptDelivery(st, S, {
       orderId: order.id, supplier: sup.supplier, batchNo: 1,
@@ -134,15 +148,15 @@ test('2. 多供应商订单结算须所有供应商各自确认后方进入待�
   domain.submitSettlement(st, S, { orderId: order.id, amount: 150, reason: '双方协商折让测试' });
   assert.equal(order.status, 'settle-supplier');
 
-  // 仅 SUP1 确认时不能提前变成 accepted，且 SUP2 仍应看到该待确认结算
+  // 仅 SUP1 确认时不能提前变成 accepted，且另一供应商仍应看到该待确认结算
   const r1 = domain.settleAction(st, SUP1, { orderId: order.id, action: 'confirm' });
   assert.equal(r1.allConfirmed, false);
   assert.equal(order.status, 'settle-supplier');
   assert.equal(domain.pendingSettleOrders(st, SUP1).some((x) => x.id === order.id), false);
-  assert.equal(domain.pendingSettleOrders(st, SUP2).some((x) => x.id === order.id), true);
+  assert.equal(domain.pendingSettleOrders(st, SUP_COMMUNITY).some((x) => x.id === order.id), true);
 
-  // SUP2 确认后进入 accepted
-  const r2 = domain.settleAction(st, SUP2, { orderId: order.id, action: 'confirm' });
+  // 另一供应商确认后进入 accepted
+  const r2 = domain.settleAction(st, SUP_COMMUNITY, { orderId: order.id, action: 'confirm' });
   assert.equal(r2.allConfirmed, true);
   assert.equal(order.status, 'accepted');
   assert.equal(order.settlement.status, 'confirmed');
@@ -226,61 +240,71 @@ test('5. 结算确认存在折让时，预算实际扣减按最终结算金额�
   assert.equal(Math.round((before - after) * 100) / 100, 50);
 });
 
-test('6. 门店审批去重：500-2000元战区一步终审，超预算中台一步核定，超上限下单拦截', () => {
+test('6. 门店单统一两级审批：战区 → 中台按物料类型，金额分档不再跳级', () => {
   const st = clone(SEED_STATE);
-  // (a) <= 500：战区一步审核直发
-  const small = domain.createStoreOrder(st, S, {
-    store: '萃云阁店',
-    items: [{ id: 'OP-001', qty: 2 }], // ¥250
-    details: { address: 'a', receiver: 'b' }
-  }).order;
-  assert.equal(small.tier, 'auto');
+  const LIU = { id: 'LiuPeng', name: '刘鹏', role: 'central', department: '运营管理部', zone: null, stores: [] };
+  const LI = { id: 'LiHua', name: '李华', role: 'central', department: '运营管理部', zone: null, stores: [] };
+  const customs = customFor(st, [{ id: 'AD-006' }]);
+  const mk = (items, extra) => domain.createStoreOrder(st, S, Object.assign({
+    store: '萃云阁店', items: items, details: { address: 'a', receiver: 'b' }
+  }, extra || {})).order;
+
+  // (a) 小额客诉类：仍须战区 + 中台，不再战区一步直发
+  const small = mk([{ id: 'OP-001', qty: 2 }]);
+  assert.equal(small.status, 'order-review');
+  assert.equal(small.approvalType, 'customer');
+  assert.equal(small.approvalAssignee, '');
   domain.approveOrder(st, R, { orderId: small.id, stage: 'order-review', pass: true });
+  assert.equal(small.status, 'central-approval');
+  domain.approveOrder(st, C, { orderId: small.id, stage: 'central-approval', pass: true });
   assert.equal(small.status, 'supplier');
 
-  // 清理同店累计以免影响后续单笔测试
   st.orders = [];
-
-  // (b) 500-2000：战区一步终审（不再进 amount-approval）
-  const mid = domain.createStoreOrder(st, S, {
-    store: '萃云阁店',
-    items: [{ id: 'OP-001', qty: 6 }], // ¥750
-    details: { address: 'a', receiver: 'b' }
-  }).order;
-  assert.equal(mid.tier, 'region');
-  domain.approveOrder(st, R, { orderId: mid.id, stage: 'order-review', pass: true });
-  assert.equal(mid.status, 'supplier');
-
-  st.orders = [];
-
-  // (c) > 2000（预算内）：战区审核 -> 中台金额审批 -> 供应商
-  const big = domain.createStoreOrder(st, S, {
-    store: '萃云阁店',
-    items: [{ id: 'OP-001', qty: 17 }], // ¥2125
-    details: { address: 'a', receiver: 'b' }
-  }).order;
+  // (b) 大额：同样两级，不再进 amount-approval
+  const big = mk([{ id: 'OP-001', qty: 17 }]);
   assert.equal(big.tier, 'central');
   domain.approveOrder(st, R, { orderId: big.id, stage: 'order-review', pass: true });
-  assert.equal(big.status, 'amount-approval');
-  domain.approveOrder(st, C, { orderId: big.id, stage: 'amount-approval', pass: true });
+  assert.equal(big.status, 'central-approval');
+  domain.approveOrder(st, C, { orderId: big.id, stage: 'central-approval', pass: true });
   assert.equal(big.status, 'supplier');
 
   st.orders = [];
+  // (c) 印刷品物料：指定刘鹏，其他中台无权
+  const print = mk([{ id: 'AD-006', qty: 2 }], { customs: customs });
+  assert.equal(print.approvalType, 'print');
+  assert.equal(print.approvalAssignee, 'LiuPeng');
+  domain.approveOrder(st, R, { orderId: print.id, stage: 'order-review', pass: true });
+  assert.throws(() => domain.approveOrder(st, C, { orderId: print.id, stage: 'central-approval', pass: true }), /指定审批人/);
+  domain.approveOrder(st, LIU, { orderId: print.id, stage: 'central-approval', pass: true });
+  assert.equal(print.status, 'supplier');
 
-  // (d) 超预算但在机动池可核定上限内：战区审核 -> 中台一步核定兼金额审批 -> 供应商
-  const over = domain.createStoreOrder(st, S, {
-    store: '萃云阁店',
-    items: [{ id: 'OP-001', qty: 80 }], // ¥10000，超 9400 可用 ¥600 <= flex ¥20000
+  st.orders = [];
+  // (d) 社群活动物资：指定李华
+  const community = mk([{ id: 'OP-037', qty: 2 }]);
+  assert.equal(community.approvalType, 'community');
+  assert.equal(community.approvalAssignee, 'LiHua');
+  domain.approveOrder(st, R, { orderId: community.id, stage: 'order-review', pass: true });
+  assert.throws(() => domain.approveOrder(st, C, { orderId: community.id, stage: 'central-approval', pass: true }), /指定审批人/);
+  domain.approveOrder(st, LI, { orderId: community.id, stage: 'central-approval', pass: true });
+  assert.equal(community.status, 'supplier');
+
+  st.orders = [];
+  // (e) 不勾选自动拆单时，跨物料类型混单直接拦截
+  assert.throws(() => mk([{ id: 'OP-001', qty: 1 }, { id: 'AD-006', qty: 1 }], { customs: customs }), /只能包含同一类物料合同/);
+
+  // (f) 超预算：中台终审一并核定追加额度
+  const over = mk([{ id: 'OP-001', qty: 80 }], {
     details: { address: 'a', receiver: 'b', overReason: '周年庆活动批量采购礼品' }
-  }).order;
+  });
   assert.equal(over.overPending, true);
   domain.approveOrder(st, R, { orderId: over.id, stage: 'order-review', pass: true });
-  assert.equal(over.status, 'budget-central');
-  domain.approveOrder(st, C, { orderId: over.id, stage: 'budget-central', pass: true });
+  assert.equal(over.status, 'central-approval');
+  domain.approveOrder(st, C, { orderId: over.id, stage: 'central-approval', pass: true });
   assert.equal(over.status, 'supplier');
   assert.equal(over.centralApproved, true);
+  assert.equal(over.overPending, false);
 
-  // (e) 超出「门店可用 + 机动池」可核定上限：下单直接拦截
+  // (g) 超出「门店可用 + 机动池」可核定上限：下单直接拦截
   const qHard = domain.computeQuote(st, { store: '萃云阁店', items: [{ id: 'OP-001', qty: 300 }] });
   assert.equal(qHard.hardOver, true);
   assert.throws(() => domain.createStoreOrder(st, S, {
@@ -290,7 +314,7 @@ test('6. 门店审批去重：500-2000元战区一步终审，超预算中台一
   }), /可核定上限/);
 });
 
-test('7. 小额免战区审核开关（autoSkipReview）生效', () => {
+test('7. 小额免审直发已停用：开启开关后仍须战区审核', () => {
   const st = clone(SEED_STATE);
   st.orders = [];
   const resCfg = domain.saveApprovalConfig(st, C, { autoSkipReview: true });
@@ -301,8 +325,10 @@ test('7. 小额免战区审核开关（autoSkipReview）生效', () => {
     items: [{ id: 'OP-001', qty: 1 }], // ¥125 <= 500
     details: { address: 'a', receiver: 'b' }
   });
-  assert.equal(order.status, 'supplier');
-  assert.equal(order.regionApproved, true);
+  assert.equal(order.status, 'order-review');
+  assert.equal(order.regionApproved, false);
+  domain.approveOrder(st, R, { orderId: order.id, stage: 'order-review', pass: true });
+  assert.equal(order.status, 'central-approval');
 });
 
 test('8. 防拆单累计定档：同门店同科目连续小额单触发升级，跨科目与关闭开关不误升', () => {
@@ -334,7 +360,7 @@ test('8. 防拆单累计定档：同门店同科目连续小额单触发升级�
   assert.equal(qOff.tier, 'auto');
 });
 
-test('9. 审批驳回必填原因、微调数量重算及预算内批量通过', () => {
+test('9. 审批驳回必填原因、微调数量重算及中台批量通过', () => {
   const st = clone(SEED_STATE);
   st.orders = [];
 
@@ -353,7 +379,7 @@ test('9. 审批驳回必填原因、微调数量重算及预算内批量通过',
   assert.equal(o1.status, 'rejected');
   assert.equal(o1.rejectReason, '库存尚充足暂缓采购');
 
-  // 2) 审批时微调数量
+  // 2) 战区审批时微调数量：调整后仍需中台终审
   const o2 = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
     items: [{ id: 'OP-001', qty: 3 }],
@@ -365,9 +391,11 @@ test('9. 审批驳回必填原因、微调数量重算及预算内批量通过',
   });
   assert.equal(o2.items[0].qty, 1);
   assert.equal(o2.total, 125);
+  assert.equal(o2.status, 'central-approval');
+  domain.approveOrder(st, C, { orderId: o2.id, stage: 'central-approval', pass: true });
   assert.equal(o2.status, 'supplier');
 
-  // 3) 预算内批量通过，跳过超预算订单
+  // 3) 中台批量通过预算内待审单，跳过超预算订单
   const inBudget = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
     items: [{ id: 'OP-001', qty: 1 }],
@@ -378,10 +406,12 @@ test('9. 审批驳回必填原因、微调数量重算及预算内批量通过',
     items: [{ id: 'OP-001', qty: 80 }],
     details: { address: 'a', receiver: 'b', overReason: '超额备用' }
   }).order;
-  const batchRes = domain.batchApproveOrders(st, R, {});
+  domain.approveOrder(st, R, { orderId: inBudget.id, stage: 'order-review', pass: true });
+  domain.approveOrder(st, R, { orderId: overBudget.id, stage: 'order-review', pass: true });
+  const batchRes = domain.batchApproveOrders(st, C, {});
   assert.equal(batchRes.count, 1);
   assert.equal(inBudget.status, 'supplier');
-  assert.equal(overBudget.status, 'order-review');
+  assert.equal(overBudget.status, 'central-approval');
 });
 
 test('10. 职能部门与中台自采不设预算，但受供应商合同总额上限管控', () => {
@@ -574,16 +604,17 @@ test('14. 跨合同混单按合同自动拆单，且不拆单场景支持分供�
   assert.equal(splitRes.orders[0].items.every((x) => x.supplier === SUP1.supplier), true);
   assert.equal(splitRes.orders[1].items.every((x) => x.supplier === SUP2.supplier), true);
 
-  // 2) 未开启拆单时的混合订单，支持按供应商分别填写结算金额（bySupplier）
+  // 2) 同一物料类型（社群活动）下不同供应商，不拆单时支持按供应商分别填写结算金额
   st.orders = [];
+  const SUP_COMMUNITY = { id: 'TEST-SUPPLIER-3', name: '社区活动策划服务商', role: 'supplier', supplier: '社区活动策划服务商（待确认）' };
   const mixed = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
-    items: [{ id: 'OP-001', qty: 2 }, { id: 'AD-006', qty: 2 }], // SUP1 ¥250, SUP2 ¥90
-    customs: customFor(st, [{ id: 'OP-001' }, { id: 'AD-006' }]),
+    items: [{ id: 'OP-037', qty: 2 }, { id: 'ACT-SQ001-01', qty: 1 }],
     details: { address: '萃云阁店', receiver: '店长' }
   }).order;
+  assert.equal(mixed.approvalType, 'community');
   approveToSupplier(st, mixed);
-  [SUP1, SUP2].forEach((sup) => {
+  [SUP1, SUP_COMMUNITY].forEach((sup) => {
     const ls = shipAll(st, mixed, sup);
     domain.acceptDelivery(st, S, {
       orderId: mixed.id, supplier: sup.supplier, batchNo: 1,
@@ -591,20 +622,20 @@ test('14. 跨合同混单按合同自动拆单，且不拆单场景支持分供�
     });
   });
 
-  // SUP1 发生 50 元折让（实结 200），SUP2 全额（90），不串摊给 SUP2
+  // 运营物资供应商发生折让（实结 5），活动服务商全额（1500），不串摊
   domain.submitSettlement(st, S, {
     orderId: mixed.id,
-    bySupplier: { [SUP1.supplier]: 200, [SUP2.supplier]: 90 },
-    reason: '运营物资破损折让50元'
+    bySupplier: { [SUP1.supplier]: 5, [SUP_COMMUNITY.supplier]: 1500 },
+    reason: '运营物资破损折让'
   });
-  assert.equal(mixed.settlement.amount, 290);
+  assert.equal(mixed.settlement.amount, 1505);
   domain.settleAction(st, SUP1, { orderId: mixed.id, action: 'confirm' });
-  domain.settleAction(st, SUP2, { orderId: mixed.id, action: 'confirm' });
+  domain.settleAction(st, SUP_COMMUNITY, { orderId: mixed.id, action: 'confirm' });
 
   const rc1 = domain.createReconciliation(st, C, { supplier: SUP1.supplier, period: '2026-11' }).recon;
-  const rc2 = domain.createReconciliation(st, C, { supplier: SUP2.supplier, period: '2026-11' }).recon;
-  assert.equal(rc1.total, 200);
-  assert.equal(rc2.total, 90);
+  const rc2 = domain.createReconciliation(st, C, { supplier: SUP_COMMUNITY.supplier, period: '2026-11' }).recon;
+  assert.equal(rc1.total, 5);
+  assert.equal(rc2.total, 1500);
 });
 
 test('15. 对账单有差异（disputed）后可核对重发（reopen）或作废（void）形成闭环', () => {

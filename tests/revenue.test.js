@@ -33,6 +33,17 @@ function orderInput(items, store) {
 // 床笠（RV-001）下单必填颜色；未维护色卡时允许门店手填
 const COLOR = { color: '灰色' };
 
+// 增值服务同样先过战区负责人，再由指定审批人谢文涛终审
+function approveToSupplier(st, o) {
+  if (o.status === 'order-review') {
+    domain.approveOrder(st, REGION, { orderId: o.id, stage: 'order-review', pass: true });
+  }
+  if (o.status === 'revenue-approval') {
+    domain.approveOrder(st, APPROVER, { orderId: o.id, stage: 'revenue-approval', pass: true });
+  }
+  assert.equal(o.status, 'supplier');
+}
+
 test('1. 增值服务商品不会被归入任何支出预算科目', () => {
   const st = freshState();
   const p = domain.catalogMapOf(st)['RV-001'];
@@ -44,7 +55,7 @@ test('1. 增值服务商品不会被归入任何支出预算科目', () => {
   assert.equal(BUDGET.itemOf({ category: '陌生分类' }), 'customer', '普通商品仍走客诉兜底');
 });
 
-test('2. 增值服务试算不占门店预算、不超预算、直达中台审批', () => {
+test('2. 增值服务试算不占门店预算、不超预算、先经战区再进中台审批', () => {
   const st = freshState();
   const q = domain.computeQuote(st, orderInput([{ id: 'RV-001', options: COLOR, qty: 10 }]));
   assert.equal(q.revenue, true);
@@ -54,7 +65,9 @@ test('2. 增值服务试算不占门店预算、不超预算、直达中台审�
   assert.equal(q.overBudget, false);
   assert.equal(q.hardOver, false);
   assert.equal(q.tier, 'revenue');
-  assert.equal(q.nextStep, 'revenue-approval');
+  assert.equal(q.nextStep, 'order-review');
+  assert.equal(q.approvalType, 'revenue');
+  assert.equal(q.approvalAssignee, 'XieWenTao');
   assert.equal(q.total, 210, 'RV-001 纯色床笠 ¥21 × 10');
 });
 
@@ -70,7 +83,10 @@ test('4. 增值服务下单不占用门店额度', () => {
   const before = domain.storeUsableCents(st, '安居瑞龙苑店', null, 'customer');
   const res = domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-001', options: COLOR, qty: 10 }]));
   const after = domain.storeUsableCents(st, '安居瑞龙苑店', null, 'customer');
-  assert.equal(res.order.status, 'revenue-approval');
+  assert.equal(res.order.status, 'order-review');
+  assert.equal(res.order.regionApproved, false);
+  assert.equal(res.order.approvalType, 'revenue');
+  assert.equal(res.order.approvalAssignee, 'XieWenTao');
   assert.equal(res.order.purchaseType, 'revenue');
   assert.equal(res.order.businessType, 'revenue');
   assert.equal(res.order.revenueApprover, 'XieWenTao');
@@ -87,10 +103,16 @@ test('5. 增值服务受合同总额封顶', () => {
   assert.equal(ok.order.total, 650);
 });
 
-test('6. 只有指定审批人谢文涛能批增值服务单', () => {
+test('6. 增值服务先过战区，之后只有指定审批人谢文涛能批', () => {
   const st = freshState();
   const res = domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-001', options: COLOR, qty: 2 }]));
   const o = res.order;
+  assert.equal(o.status, 'order-review');
+  // 第一关：战区负责人可审，且待办应出现在战区名下
+  assert.equal(domain.pendingApprovals(st, REGION).filter(x => x.id === o.id).length, 1);
+  domain.approveOrder(st, REGION, { orderId: o.id, stage: 'order-review', pass: true });
+  assert.equal(o.status, 'revenue-approval');
+  // 第二关：非中台、其他中台账号均无权
   assert.throws(() => domain.approveOrder(st, REGION, { orderId: o.id, stage: o.status, pass: true }), /无权审核/);
   assert.throws(() => domain.approveOrder(st, OTHER_CENTRAL, { orderId: o.id, stage: o.status, pass: true }), /指定审批人/);
   const pendingOther = domain.pendingApprovals(st, OTHER_CENTRAL);
@@ -114,7 +136,7 @@ test('7. 增值服务审批通过后合同额度被正确占用', () => {
 test('8. 增值服务不进入支出报表，但进入创收统计', () => {
   const st = freshState();
   const res = domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-001', options: COLOR, qty: 4 }])); // 84 元
-  domain.approveOrder(st, APPROVER, { orderId: res.order.id, stage: 'revenue-approval', pass: true });
+  approveToSupplier(st, res.order);
   const report = domain.contractBudgetReport(st);
   const customer = report.budgetItems.filter(x => x.key === 'customer')[0];
   assert.equal(customer.storeAccepted, 0, '客诉预算支出不应被增值服务污染');
@@ -240,7 +262,7 @@ test('16. 同商品多行时交付与验收互不干扰', () => {
   const grey = o.items.filter(x => x.optionsText === '灰色')[0];
   const white = o.items.filter(x => x.optionsText === '米白')[0];
 
-  domain.approveOrder(st, APPROVER, { orderId: o.id, stage: 'revenue-approval', pass: true });
+  approveToSupplier(st, o);
   domain.supplierAck(st, SUPPLIER_SESSION, { orderId: o.id, action: 'confirm' });
 
   // 第一批只发灰色

@@ -1046,9 +1046,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-10T17:40:56.781Z
+ * 生成时间：2026-12-11T05:16:46.172Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：42bfc6c55981394c
+ * 源文件指纹：ee1ce9a26038d24e
  */
 (function (global) {
   var defs = {};
@@ -1404,7 +1404,15 @@ const REVENUE_APPROVAL_DEFAULT = {
   approver: 'XieWenTao'
 };
 
-module.exports = { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT };
+// 门店下单：战区负责人审核通过后，按物料合同类型指定中台审批人。
+// 客诉维护物资不指定专人（任意中台可审），沿用原中台流程。
+// 账号 ID 与 users.json / grants.json 保持一致，可在中台操作台「审批规则配置」里维护。
+const CONTRACT_APPROVAL_DEFAULT = {
+  print: 'LiuPeng',      // 印刷品物料（印刷品物料合同）→ 运营管理部刘鹏
+  community: 'LiHua'     // 社群活动物资 → 李华
+};
+
+module.exports = { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT, CONTRACT_APPROVAL_DEFAULT };
 
 });
 
@@ -1567,13 +1575,13 @@ __def("utils/domain", function (module, exports, require) {
 const { CATALOG, STORES, CATEGORY_ORDER, zoneOf } = require('../data/catalog');
 const { SLA_HOURS, STAFF, SUPPLIERS } = require('../data/seed');
 const BUDGET = require('../data/budget');
-const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT } = require('../data/rules');
+const { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT, CONTRACT_APPROVAL_DEFAULT } = require('../data/rules');
 const fmt = require('./format');
 
 const CATALOG_BY_ID = {};
 CATALOG.forEach(function (p) { CATALOG_BY_ID[p.id] = p; });
 
-const APPROVAL_STATUS = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval'];
+const APPROVAL_STATUS = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'];
 const INSTALL_REQUIRED = ['AD-013', 'AD-023', 'AD-054', 'AD-056', 'AD-057', 'AD-058', 'AD-059', 'AD-060', 'AD-061', 'AD-062', 'AD-063'];
 const SHIPPING_METHODS = {
   express: '快递配送',
@@ -1604,6 +1612,59 @@ function isRevenueOrder(order) {
 function revenueApproverOf(state) {
   const raw = (state && state.approvalConfig && state.approvalConfig.revenueApprover) || REVENUE_APPROVAL_DEFAULT.approver;
   return String(raw).trim() || REVENUE_APPROVAL_DEFAULT.approver;
+}
+
+/* ------------------- 物料合同类型审批（战区审核后的第二关） -------------------
+ * 所有门店下单一律先过战区负责人，再按订单物料所属合同/科目找中台审批人：
+ *   印刷品物料（marketing / 印刷品物料合同）→ 刘鹏
+ *   社群活动物资（community）→ 李华
+ *   客诉维护物资（customer）→ 不指定专人，任意中台可审
+ *   增值服务（revenue）→ 谢文涛（沿用 revenue-approval 节点）
+ * 一张订单只允许一种类型：混单在试算时直接拦截，避免一张单要两个人批。
+ * 历史订单没有 approvalType / approvalAssignee，按客诉类（任意中台）兼容。
+ */
+const APPROVAL_TYPE_LABEL = {
+  print: '印刷品物料', community: '社群活动物资', customer: '客诉维护物资', revenue: '增值服务'
+};
+const APPROVER_NAMES = { LiuPeng: '刘鹏', LiHua: '李华', XieWenTao: '谢文涛', WangJieShu: '王洁舒' };
+function approverName(id) { return APPROVER_NAMES[id] || id || '运营管理部'; }
+
+function approvalTypeOfItem(p) {
+  if (isRevenueThing(p)) return 'revenue';
+  const k = BUDGET.itemOf(p);
+  if (k === 'marketing') return 'print';
+  if (k === 'community') return 'community';
+  return 'customer';
+}
+function approvalTypesOf(lines, catMap) {
+  const set = {};
+  (lines || []).forEach(function (line) {
+    const p = (catMap && catMap[line.id]) || CATALOG_BY_ID[line.id] || {};
+    set[approvalTypeOfItem(p)] = 1;
+  });
+  return Object.keys(set);
+}
+function assertSingleApprovalType(lines, catMap, allowMixed) {
+  const types = approvalTypesOf(lines, catMap);
+  if (types.length > 1 && !allowMixed) {
+    const labels = types.map(function (t) { return APPROVAL_TYPE_LABEL[t] || t; });
+    throw new Error('一张订单只能包含同一类物料合同（本次含：' + labels.join('、') + '），请分开下单');
+  }
+  return types[0] || 'customer';
+}
+function contractApproverConfig(state) {
+  const raw = (state && state.approvalConfig) || {};
+  return {
+    print: String(raw.printApprover || CONTRACT_APPROVAL_DEFAULT.print).trim() || CONTRACT_APPROVAL_DEFAULT.print,
+    community: String(raw.communityApprover || CONTRACT_APPROVAL_DEFAULT.community).trim() || CONTRACT_APPROVAL_DEFAULT.community
+  };
+}
+function approvalAssigneeOf(state, type) {
+  if (type === 'revenue') return revenueApproverOf(state);
+  const cfg = contractApproverConfig(state);
+  if (type === 'print') return cfg.print;
+  if (type === 'community') return cfg.community;
+  return '';   // 客诉维护物资：任意中台可审
 }
 
 // 印刷品定制信息：尺寸、工艺备注、画面文件引用。挂在订单顶层按物料 id 索引，
@@ -2107,7 +2168,9 @@ function approvalConfigOf(state) {
     supplierMailDigestHour: isFinite(Number(raw.supplierMailDigestHour))
       ? Math.max(0, Math.min(23, Math.round(Number(raw.supplierMailDigestHour))))
       : APPROVAL_DEFAULT.supplierMailDigestHour,
-    revenueApprover: revenueApproverOf(state)
+    revenueApprover: revenueApproverOf(state),
+    printApprover: contractApproverConfig(state).print,
+    communityApprover: contractApproverConfig(state).community
   };
 }
 
@@ -2138,7 +2201,9 @@ function saveApprovalConfig(state, session, payload) {
     supplierMailDigestHour: p.supplierMailDigestHour === undefined
       ? cur.supplierMailDigestHour
       : Math.max(0, Math.min(23, Math.round(Number(p.supplierMailDigestHour) || 0))),
-    revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover
+    revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover,
+    printApprover: p.printApprover === undefined ? cur.printApprover : String(p.printApprover).trim().slice(0, 60) || cur.printApprover,
+    communityApprover: p.communityApprover === undefined ? cur.communityApprover : String(p.communityApprover).trim().slice(0, 60) || cur.communityApprover
   };
   const now = new Date().toISOString();
   return {
@@ -2146,9 +2211,11 @@ function saveApprovalConfig(state, session, payload) {
     audit: {
       orderId: '', kind: 'rules', stage: 'rules-save', decision: '更新审批规则',
       role: '运营管理部（' + session.id + '）', from: '', to: '',
-      note: '小额≤¥' + fmt.money(autoMax) + '，战区终审≤¥' + fmt.money(regionMax) +
-        (state.approvalConfig.splitGuard ? '，防拆单' + splitDays + '天' : '，关闭防拆单') +
-        (state.approvalConfig.autoSkipReview ? '，小额免审直发' : ''),
+      note: '门店单统一：战区负责人 → 中台按物料类型审批；印刷品→' + approverName(state.approvalConfig.printApprover) +
+        '，社群活动→' + approverName(state.approvalConfig.communityApprover) +
+        '，增值服务→' + approverName(state.approvalConfig.revenueApprover) + '，客诉类任意中台' +
+        (state.approvalConfig.splitGuard ? '；防拆单' + splitDays + '天（仅核算，不改变审批链）' : '；关闭防拆单') +
+        (state.approvalConfig.autoSkipReview ? '；小额免审直发已停用' : ''),
       at: now
     }
   };
@@ -2676,7 +2743,7 @@ function computeQuote(state, input) {
   }
   if (revenueCount) {
     const approver = revenueApproverOf(state);
-    const pathText = '门店采购后自行售卖，不占用门店预算；提交后由运营管理部「' + approver + '」审批，通过后发送供应商';
+    const pathText = '门店采购后自行售卖，不占用门店预算；提交后先由战区负责人审核，再由运营管理部「' + approverName(approver) + '」审批，通过后发送供应商';
     return {
       total: totalCents / 100,
       available: 0, availableAll: 0,
@@ -2685,17 +2752,25 @@ function computeQuote(state, input) {
       tier: REVENUE_TYPE, rawTier: REVENUE_TYPE, splitUpgraded: false,
       recentTotal: 0, cumulativeTotal: totalCents / 100, splitDays: approvalConfigOf(state).splitDays,
       tierLabel: '增值服务 · 运营部审批',
-      nextStep: 'revenue-approval',
+      nextStep: 'order-review',
       items: confirmed,
       pathText: pathText,
       storeView: {
         tierLabel: '增值服务采购',
-        pathText: '本单不占用门店预算，提交后由运营管理部审批，通过后发送供应商',
+        pathText: '本单不占用门店预算，提交后先由战区负责人审核，再由运营管理部审批，通过后发送供应商',
         overHint: '', hardHint: ''
       },
-      revenue: true, approver: approver
+      revenue: true, approver: approver,
+      approvalType: 'revenue', approvalAssignee: approver, approverName: approverName(approver)
     };
   }
+
+  // 物料合同类型：战区审核后的第二关按此指定中台审批人，一单只允许一种类型。
+  // 勾选「按合同自动拆单」时，整单试算允许多类型（createStoreOrder 会拆成子单后各自校验）。
+  const mixedForSplit = approvalTypesOf(confirmed, catMap).length > 1;
+  const approvalType = assertSingleApprovalType(confirmed, catMap, !!input.__allowMixedApprovalTypes);
+  const approvalAssignee = approvalAssigneeOf(state, approvalType);
+  const approverText = approvalAssignee ? '「' + approverName(approvalAssignee) + '」' : '运营管理部';
 
   // 按费用科目拆分这笔单：每个科目各自比对可用额度（额度 = 房间数 × 系数）
   const cfg = budgetCfg(state);
@@ -2738,24 +2813,17 @@ function computeQuote(state, input) {
   const rawTier = totalCents <= autoMaxCents ? 'auto' : totalCents <= regionMaxCents ? 'region' : 'central';
   const tier = basisCents <= autoMaxCents ? 'auto' : basisCents <= regionMaxCents ? 'region' : 'central';
   const splitUpgraded = ac.splitGuard && tier !== rawTier;
-  const autoSkip = overAmountCents <= 0 && tier === 'auto' && ac.autoSkipReview;
-  const nextStep = autoSkip ? 'supplier' : 'order-review';
+  // 金额分档只用于预算/防拆单核算，不再决定审批跳级：所有门店单一律先过战区。
+  const nextStep = 'order-review';
 
   let pathText = '';
   if (hardOver) {
     pathText = '超出科目可用额度 ¥' + fmt.money(overAmountCents / 100) + '，且超过机动池上限（¥' + fmt.money(flexCents / 100) + '），无法提交，请拆分下单或联系运营管理部';
-  } else if (overAmountCents > 0) {
-    pathText = '提交后先由战区审核（需填写超预算理由），通过后由运营管理部一步完成预算核定与金额审批';
-  } else if (autoSkip) {
-    pathText = '预算内且 ≤¥' + fmt.money(ac.autoMax) + '（含近' + ac.splitDays + '天累计），免战区审核直接发送供应商';
-  } else if (tier === 'auto') {
-    pathText = '提交后由战区审核，通过即发送供应商（≤¥' + fmt.money(ac.autoMax) + ' 免金额审批）';
-  } else if (tier === 'region') {
-    pathText = '提交后由战区一步终审（合规 + ¥' + fmt.money(ac.autoMax) + '–' + fmt.money(ac.regionMax) + ' 金额合并审核），通过即发送供应商' +
-      (splitUpgraded ? '（近' + ac.splitDays + '天累计 ¥' + fmt.money(basisCents / 100) + ' 触发防拆单升级）' : '');
+  } else if (mixedForSplit) {
+    pathText = '提交后按供应商合同自动拆成多张订单，每张单先由战区负责人审核，再按物料类型交中台审批，通过后发送供应商';
   } else {
-    pathText = '提交后先由战区审核，再报运营管理部金额审批（>¥' + fmt.money(ac.regionMax) + '）' +
-      (splitUpgraded ? '（近' + ac.splitDays + '天累计 ¥' + fmt.money(basisCents / 100) + ' 触发防拆单升级）' : '');
+    pathText = '提交后先由战区负责人审核（' + APPROVAL_TYPE_LABEL[approvalType] + '），再由' + approverText +
+      '审批，通过后发送供应商' + (overAmountCents > 0 ? '；本单超预算需在中台审批时一并核定追加额度' : '');
   }
 
   // 门店视角话术：只讲本店预算与流程，不带机动池金额、审批阈值、防拆单累计、合同额度。
@@ -2763,16 +2831,12 @@ function computeQuote(state, input) {
   let storePathText = '';
   if (hardOver) {
     storePathText = '本单超出门店可下单范围，请缩减数量或拆分下单；如需协助请联系运营管理部';
+  } else if (mixedForSplit) {
+    storePathText = '本单提交后将自动拆成多张订单，分别由战区负责人与运营管理部审核，通过后发送供应商';
   } else if (overAmountCents > 0) {
-    storePathText = '本单超出门店预算，提交后需填写超预算理由，由战区与运营管理部审核';
-  } else if (autoSkip) {
-    storePathText = '本单在门店预算内，提交后直接发送供应商';
-  } else if (tier === 'auto') {
-    storePathText = '本单在门店预算内，提交后由战区审核，通过即发送供应商';
-  } else if (tier === 'region') {
-    storePathText = '本单提交后由战区审核，通过后发送供应商';
+    storePathText = '本单超出门店预算，提交后需填写超预算理由，由战区负责人与运营管理部审核';
   } else {
-    storePathText = '本单提交后由战区与运营管理部审核，通过后发送供应商';
+    storePathText = '本单提交后先由战区负责人审核，再由运营管理部审批，通过后发送供应商';
   }
   const STORE_TIER_LABEL = { auto: '门店日常采购', region: '门店采购 · 需战区审核', central: '门店采购 · 需上级审核' };
   const storeView = {
@@ -2804,7 +2868,10 @@ function computeQuote(state, input) {
     nextStep: nextStep,
     items: confirmed,
     pathText: pathText,
-    storeView: storeView
+    storeView: storeView,
+    approvalType: approvalType,
+    approvalAssignee: approvalAssignee,
+    approverName: approverName(approvalAssignee)
   };
 }
 
@@ -2874,6 +2941,8 @@ function createSingleStoreOrder(state, session, input, groupId) {
     purchaseType: quote.revenue ? REVENUE_TYPE : 'store',
     businessType: quote.revenue ? REVENUE_TYPE : '',
     revenueApprover: quote.revenue ? quote.approver : '',
+    approvalType: quote.approvalType || 'customer',
+    approvalAssignee: quote.approvalAssignee || '',
     groupId: groupId || null,
     store: input.store,
     zone: zoneOf(input.store) || session.zone || '',
@@ -2887,7 +2956,7 @@ function createSingleStoreOrder(state, session, input, groupId) {
     overPending: quote.overBudget,
     overAmount: quote.overAmount,
     overReason: overReason,
-    regionApproved: initStatus === 'supplier' || quote.revenue,
+    regionApproved: false,   // 所有门店单（含增值服务）一律先经战区负责人审核
     centralApproved: false,
     budgetApproved: !quote.overBudget || !!quote.revenue,
     status: initStatus,
@@ -2920,7 +2989,9 @@ function createStoreOrder(state, session, input) {
   if (!address || !receiver || address.length > 180 || receiver.length > 80) throw new Error('请检查收货地址和联系人');
   if (phone.length > 30) throw new Error('联系电话过长');
 
-  const wholeQuote = computeQuote(state, input);
+  const wholeQuote = computeQuote(state, input.splitByContract
+    ? Object.assign({}, input, { __allowMixedApprovalTypes: true })
+    : input);
   if (wholeQuote.hardOver) {
     throw new Error('超出门店科目可用额度与机动池可核定上限（最多可核定 ¥' + fmt.money(wholeQuote.maxSupport) + '），请缩减数量、拆分下单或联系运营管理部');
   }
@@ -2942,7 +3013,9 @@ function createStoreOrder(state, session, input) {
     if (supOrder.length > 1) {
       const groupId = 'SG-' + new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14) + '-' + ((Number(state.seq) || 0) + 1);
       const created = supOrder.map(function (sup) {
-        return createSingleStoreOrder(state, session, Object.assign({}, input, { items: bySupplier[sup] }), groupId).order;
+        return createSingleStoreOrder(state, session, Object.assign({}, input, {
+          items: bySupplier[sup], splitByContract: false, __allowMixedApprovalTypes: false
+        }), groupId).order;
       });
       return { order: created[0], orders: created, quote: wholeQuote, splitByContract: true, groupId: groupId };
     }
@@ -3177,7 +3250,17 @@ function assertRevenueApprover(session, order) {
   if (!session || session.role !== 'central') throw new Error('增值服务订单仅运营管理部可审批');
   const expected = String((order && order.revenueApprover) || revenueApproverOf()) ;
   if (String(session.id) !== expected) {
-    throw new Error('增值服务订单仅指定审批人「' + expected + '」可审批，当前账号「' + (session && session.id || '') + '」无权处理');
+    throw new Error('增值服务订单仅指定审批人「' + approverName(expected) + '」可审批，当前账号「' + (session && session.id || '') + '」无权处理');
+  }
+}
+
+// 物料合同类型审批：印刷品/社群活动订单必须由指定中台审批人处理；
+// 客诉类（approvalAssignee 为空）任意中台可审；历史订单同样按任意中台兼容。
+function assertContractApprover(session, order) {
+  if (!session || session.role !== 'central') throw new Error('该节点仅运营管理部可审批');
+  const expected = String((order && order.approvalAssignee) || '');
+  if (expected && String(session.id) !== expected) {
+    throw new Error('该订单仅指定审批人「' + approverName(expected) + '（' + expected + '）」可审批，当前账号「' + (session && session.id || '') + '」无权处理');
   }
 }
 
@@ -3240,6 +3323,7 @@ function approveOrder(state, session, payload) {
     throw new Error('当前身份无权审核此节点：需要' + (permitted === 'region' ? '战区负责人' : '运营管理部'));
   }
   if (stage === 'revenue-approval') assertRevenueApprover(session, order);
+  if (stage === 'central-approval') assertContractApprover(session, order);
   if (permitted === 'region' && order.zone !== session.zone) throw new Error('当前身份仅可审批' + session.zone + '的订单');
 
   const remark = String(payload.note || payload.reason || '').trim().slice(0, 200);
@@ -3251,7 +3335,9 @@ function approveOrder(state, session, payload) {
   let who = ({
     'order-review': '战区负责人',
     'budget-region': '战区负责人',
-    'budget-central': '运营预算管理员'
+    'budget-central': '运营预算管理员',
+    'central-approval': '中台审批人',
+    'revenue-approval': '增值服务审批人'
   })[stage] || (order.tier === 'region' ? '战区审批人' : '中台审批人');
   who = who + '（' + session.id + '）';
   let note = '';
@@ -3268,21 +3354,15 @@ function approveOrder(state, session, payload) {
     note = (remark ? '驳回原因：' + remark + '；' : '审批驳回；') +
       '已转入供应商待接单' + (reverted ? '；退回追加预算 ' + reverted.toFixed(2) + ' 元' : '');
   } else if (stage === 'order-review') {
+    // 所有门店单一律先过战区负责人，再按物料合同类型进中台终审（金额分档不再跳级）
     order.regionApproved = true;
-    if (order.overPending) {
-      // 战区同意采购，但额度不够：转运营管理部一步核定（追加机动池 / 门店间调剂 + 金额终审）
-      order.status = 'budget-central';
-      note = '战区审核通过；超出科目额度，转运营管理部核定预算';
-    } else if (order.tier === 'auto') {
-      order.status = 'supplier';
-      note = '战区审核通过；≤¥' + fmt.money(ac.autoMax) + ' 免金额审批，直接发送供应商';
-    } else if (order.tier === 'region') {
-      // 优化：500–2000 元预算内订单由战区一步终审（合规 + 金额合并），免去同一人二次点击
-      order.status = 'supplier';
-      note = '战区一步终审通过（含 ¥' + fmt.money(ac.autoMax) + '–' + fmt.money(ac.regionMax) + ' 金额审批），已发送供应商';
+    if (isRevenueOrder(order)) {
+      order.status = 'revenue-approval';
+      note = '战区负责人审核通过；增值服务转「' + approverName(order.revenueApprover || revenueApproverOf(state)) + '」审批';
     } else {
-      order.status = 'amount-approval';
-      note = '战区审核通过；>¥' + fmt.money(ac.regionMax) + '，转运营管理部金额审批';
+      order.status = 'central-approval';
+      note = '战区负责人审核通过；' + APPROVAL_TYPE_LABEL[order.approvalType || 'customer'] + '转' +
+        (order.approvalAssignee ? '「' + approverName(order.approvalAssignee) + '」' : '运营管理部') + '审批';
     }
   } else if (stage === 'budget-region') {
     order.regionApproved = true;
@@ -3318,6 +3398,30 @@ function approveOrder(state, session, payload) {
     order.centralApproved = order.tier === 'central' || order.centralApproved;
     order.status = 'supplier';
     note = order.tier === 'region' ? '战区金额审批通过' : '中台金额审批通过';
+  } else if (stage === 'central-approval') {
+    // 超预算订单在中台终审一并完成机动池核定（不再单设 budget-central 节点）
+    let prefix = '';
+    if (order.overPending) {
+      const gap = budgetGap(state, order);
+      if (!gap.ok) {
+        const err = new Error('机动预算不足，还差 ¥' + fmt.money(gap.short) + '（单笔最多可核定 ¥' + fmt.money(gap.maxSupport) + '）');
+        err.code = 'FLEX_SHORT'; err.gap = gap; err.orderId = order.id;
+        throw err;
+      }
+      const added = applyGapBudget(state, order, gap);
+      order.budgetApproved = true;
+      order.overPending = false;
+      order.budgetSplit = (function () {
+        const s = splitOrder(order);
+        const out = {};
+        BUDGET.KEYS.forEach(function (k) { if (s[k].total > 0) out[k] = s[k].total; });
+        return out;
+      })();
+      if (added > 0) prefix = '追加预算：' + fmt.money(added) + '元；';
+    }
+    order.centralApproved = true;
+    order.status = 'supplier';
+    note = prefix + '中台审批通过（' + session.id + '），已发送供应商';
   } else if (stage === 'revenue-approval') {
     order.centralApproved = true;
     order.status = 'supplier';
@@ -3395,7 +3499,7 @@ function cancelOrder(state, session, orderId) {
   }
 
   const allowed = session.role === 'store'
-    ? ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'supplier']
+    ? ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier']
     : ['dept-approval'];
   if (allowed.indexOf(order.status) < 0) throw new Error('订单已进入履约流程，不能直接撤销，请联系运营管理部');
   if (order.status === 'supplier') {
@@ -3677,8 +3781,8 @@ function acceptDelivery(state, session, payload) {
   }
   const emailMode = approvalConfigOf(state).supplierEmailMode;
   const blockedStatuses = emailMode
-    ? ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done', 'cancelled', 'rejected']
-    : ['order-review', 'preparing', 'supplier', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done', 'cancelled', 'rejected'];
+    ? ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done', 'cancelled', 'rejected']
+    : ['order-review', 'preparing', 'supplier', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done', 'cancelled', 'rejected'];
   if (blockedStatuses.indexOf(order.status) >= 0) {
     throw new Error('订单尚未交付或已取消');
   }
@@ -4354,13 +4458,13 @@ function slaEntries(state) {
         const hours = Math.max(0, (Date.now() - ts) / 3600000);
         rows.push({
           orderId: o.id, kind: 'approval', status: o.status,
-          owner: o.status === 'order-review' ? '战区审核' : o.status === 'budget-region' ? '战区预算审批' : o.status === 'dept-approval' ? '运营管理部确认' : '运营管理部',
+          owner: o.status === 'order-review' ? '战区审核' : o.status === 'budget-region' ? '战区预算审批' : o.status === 'dept-approval' ? '运营管理部确认' : o.status === 'revenue-approval' ? ('增值服务审批（' + approverName(o.revenueApprover || '') + '）') : o.status === 'central-approval' ? (o.approvalAssignee ? approverName(o.approvalAssignee) + '审批' : '运营管理部审批') : '运营管理部',
           department: o.department || null, store: o.store, hours: hours, limit: SLA_HOURS.approval,
           level: hours >= SLA_HOURS.approval ? 'overdue' : hours >= SLA_HOURS.approval * 0.75 ? 'warning' : 'normal'
         });
       }
     }
-    const blocked = ['cancelled', 'rejected', 'order-review', 'dept-approval', 'budget-region', 'budget-central', 'amount-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done'];
+    const blocked = ['cancelled', 'rejected', 'order-review', 'dept-approval', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted', 'done'];
     if (blocked.indexOf(o.status) < 0) {
       Object.keys(o.supplierRecords || {}).forEach(function (supplier) {
         const r = o.supplierRecords[supplier];
@@ -4840,7 +4944,9 @@ function pendingApprovals(state, session) {
         (o.status !== 'amount-approval' || o.tier !== 'region');
       const revenue = o.status === 'revenue-approval' &&
         String(session.id) === String((o.revenueApprover) || revenueApproverOf(state));
-      return normal || revenue;
+      const contract = o.status === 'central-approval' &&
+        (!o.approvalAssignee || String(session.id) === String(o.approvalAssignee));
+      return normal || revenue || contract;
     });
   }
   if (session.role === 'region') {
@@ -4899,6 +5005,7 @@ module.exports = {
   acceptedAmountOf, acceptedBySupplierOf, settlementBySupplierOf, settleActorOf, submitSettlement, settleAction, pendingSettleOrders,
   createReconciliation, reconAction, slaEntries, slaForOrder, effectiveOrderAmounts, reportSummary, departmentSummary, contractBudgetReport,
   isRevenueOrder, revenueApproverOf, revenueReport,
+  APPROVAL_TYPE_LABEL, approverName, approvalTypeOfItem, approvalTypesOf, approvalAssigneeOf, assertSingleApprovalType,
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
   saveBudgetConfig, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
@@ -4915,6 +5022,7 @@ const STATUS_MAP = {
   'budget-central': { label: '待运营管理部核定预算', cls: 'warn' },
   'amount-approval': { label: '待金额审批', cls: 'warn' },
   'dept-approval': { label: '待运营管理部确认', cls: 'warn' },
+  'central-approval': { label: '待中台审批', cls: 'warn' },
   'revenue-approval': { label: '待增值服务审批', cls: 'warn' },
   'supplier': { label: '待供应商接单', cls: 'info' },
   'preparing': { label: '备货中', cls: 'info' },
@@ -4936,6 +5044,7 @@ const FLOW_LABEL = {
   'budget-central': '运营管理部预算核定',
   'amount-approval': '采购金额审批',
   'dept-approval': '运营管理部确认部门采购',
+  'central-approval': '运营管理部按物料类型审批',
   'revenue-approval': '运营管理部审批增值服务采购',
   'supplier': '已发送供应商待接单',
   'preparing': '供应商备货中',
@@ -4959,11 +5068,12 @@ const ROLE_LABEL = {
   department: '职能部门采购员'
 };
 
-// 所有门店单先经战区审核；金额分级决定审核之后是否再走中台金额审批（500-2000元战区一步终审）
+// 金额分档仅用于预算/防拆单核算展示，不再决定审批跳级：
+// 所有门店单统一「战区负责人 → 中台按物料类型审批 → 供应商」。
 const TIER_LABEL = {
-  auto: '500元以内 · 战区一步审核直发',
-  region: '500-2000元 · 战区一步终审（含金额）',
-  central: '2000元以上 · 战区审核 + 中台金额审批',
+  auto: '门店日常采购',
+  region: '门店采购 · 需战区审核',
+  central: '门店采购 · 需上级审核',
   department: '部门采购 · 运管确认（合同总额上限）',
   revenue: '增值服务 · 运营部审批（不占预算）'
 };
@@ -6255,7 +6365,7 @@ module.exports = {
   function stepsOf(order) {
     const s = order.status;
     const closed = s === 'cancelled' || s === 'rejected';
-    const approval = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval'].indexOf(s) >= 0;
+    const approval = ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(s) >= 0;
     const supply = ['supplier', 'preparing'].indexOf(s) >= 0;
     const ship = ['delivering', 'delivered', 'partial'].indexOf(s) >= 0;
     const settling = ['settle-pending', 'settle-supplier', 'settle-disputed'].indexOf(s) >= 0;
@@ -6416,7 +6526,7 @@ module.exports = {
       ];
     } else if (me.role === 'region') {
       stats = [
-        { k: '待我审批', v: approvals.length, d: '预算 / 金额' },
+        { k: '待我审批', v: approvals.length, d: '战区 / 中台' },
         { k: '战区在途', v: active.length, d: '未完成订单' },
         { k: '战区采购额', v: '¥' + UI.money(totalAmount), d: '含审批中' },
         { k: '超时预警', v: overdue, d: warning ? warning + ' 单临近超时' : '暂无临近' }
@@ -7404,7 +7514,7 @@ module.exports = {
       if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
     });
     const hasMultiContracts = !isDept && distinctSuppliers.length > 1;
-    // 增值服务：门店采购后自行售卖创收，不占预算，审批只过中台指定人
+    // 增值服务：门店采购后自行售卖创收，不占预算；同样先过战区，再由中台指定人审批
     const isRevenue = !isDept && items.length > 0 && items.every(function (x) {
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
       return !!(p && (p.businessType === 'revenue' || p.category === '增值服务'));
@@ -7599,7 +7709,7 @@ module.exports = {
               ? '<div class="kv"><span class="k" style="color:var(--bad)">超出可用</span><span class="v num money red">¥' + UI.money(q.overAmount) + '</span></div>'
               : '') +
             (showInternal && q.splitUpgraded
-              ? '<div class="kv"><span class="k">近' + q.splitDays + '天本店累计</span><span class="v num">¥' + UI.money(q.cumulativeTotal) + '<span class="tiny muted">（防拆单合并定档）</span></span></div>'
+              ? '<div class="kv"><span class="k">近' + q.splitDays + '天本店累计</span><span class="v num">¥' + UI.money(q.cumulativeTotal) + '<span class="tiny muted">（仅用于预算核算，不改变审批链）</span></span></div>'
               : '')
           : '') +
         '<div class="kv"><span class="k">审批路径</span><span class="v">' +
@@ -7677,7 +7787,7 @@ module.exports = {
       '</div>' +
       '<div class="action-spacer"></div>' +
 
-      '<div class="tiny muted" style="text-align:center;padding:4px 0 12px">提交即按规则进入审批或直接发送供应商；演示数据仅保存在本机</div>';
+      '<div class="tiny muted" style="text-align:center;padding:4px 0 12px">提交后先由战区负责人审核，再由中台按物料类型审批，通过后发送供应商；演示数据仅保存在本机</div>';
 
     if (isDept) {
       const field = root.querySelector('#dest-field');
@@ -8099,7 +8209,7 @@ module.exports = {
 (function (Views) {
   const GROUPS = [
     { key: 'all', label: '全部', test: function () { return true; } },
-    { key: 'todo', label: '待处理', test: function (s) { return ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval', 'supplier', 'preparing'].indexOf(s) >= 0; } },
+    { key: 'todo', label: '待处理', test: function (s) { return ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval', 'supplier', 'preparing'].indexOf(s) >= 0; } },
     { key: 'ship', label: '配送中', test: function (s) { return ['delivering', 'delivered', 'partial'].indexOf(s) >= 0; } },
     { key: 'settle', label: '结算中', test: function (s) { return ['settle-pending', 'settle-supplier', 'settle-disputed'].indexOf(s) >= 0; } },
     { key: 'accept', label: '待对账', test: function (s) { return s === 'accepted'; } },
@@ -8294,7 +8404,7 @@ module.exports = {
     const canCancel = (me.role === 'store' || me.role === 'department') &&
       order.submittedBy === me.id &&
       !order.mailSentAt &&
-      ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
+      ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
     const canClose = me.role === 'central' && ['supplier', 'preparing'].indexOf(order.status) >= 0;
     const canSupply = me.role === 'supplier' && !!(order.supplierRecords || {})[me.supplier];
     const canReorder = BIZ.perm.can(me, 'order.create');
@@ -8711,10 +8821,10 @@ module.exports = {
 </script>
 <script>
 /* ==== js/pages/approvals.js ==== */
-/* 待办审批：预算核定缺口处理、金额审批、部门批次统一确认 */
+/* 待办审批：战区审核、中台按物料类型审批（含超预算核定）、部门批次统一确认 */
 (function (Views) {
   function gapText(order, state) {
-    if (order.status !== 'budget-central') return '';
+    if (['budget-central', 'central-approval'].indexOf(order.status) < 0) return '';
     const g = BIZ.domain.budgetGap(state, order);
     if (g.needed <= 0) return '';
     if (g.ok) {
@@ -8795,6 +8905,11 @@ module.exports = {
         (isRevenue
           ? '<div class="tiny mt4" style="color:var(--ok)">增值服务采购：门店采购后自行售卖创收，不占用门店预算；仅中台指定审批人处理。</div>'
           : (o.overReason ? '<div class="tiny mt4" style="color:var(--warn)">超预算说明：' + UI.esc(o.overReason) + '</div>' : '')) +
+        ((o.status === 'central-approval' || o.status === 'revenue-approval')
+          ? '<div class="tiny mt4" style="color:var(--brand)">当前节点：' +
+              UI.esc(domain.APPROVAL_TYPE_LABEL[o.approvalType] || '物料采购') + ' · 审批人 ' +
+              UI.esc(domain.approverName(o.approvalAssignee || o.revenueApprover || '运营管理部')) + '</div>'
+          : '') +
         '<div class="between mt8"><span class="pill line">' + UI.esc(tierLabel) +
           (o.splitUpgraded ? ' · 累计防拆单' : '') + '</span>' +
           '<span class="order-amt">¥' + UI.money(o.total) + '</span></div>' +
@@ -8864,11 +8979,13 @@ module.exports = {
       (totalCount
         ? Object.keys(deptGroups).map(function (gid) { return groupCard(gid, deptGroups[gid]); }).join('') +
           single.sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }).map(orderCard).join('')
-        : UI.empty('✅', '没有待审批事项', '订单提交后会按金额与预算规则自动流转到这里')) +
-      '<div class="note-box mt16">审批规则（优化后）：预算内 ≤¥' + UI.money(ac.autoMax) + ' 战区一步审核直发，¥' +
-        UI.money(ac.autoMax) + '–' + UI.money(ac.regionMax) + ' 战区一步终审（合规+金额合并，免二次点击），>¥' +
-        UI.money(ac.regionMax) + ' 战区审核后报中台金额审批；超出可用预算的订单由战区审核后转中台一步完成「预算核定 + 金额审批」。' +
-        (me.role === 'central' ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台调整阈值 →</a>' : '') +
+        : UI.empty('✅', '没有待审批事项', '门店单先过战区，再按物料类型流转到对应中台审批人')) +
+      '<div class="note-box mt16">审批规则：所有门店下单一律先由<b>战区负责人</b>审核，再按物料合同类型交中台审批 —— ' +
+        '印刷品物料由<b>' + UI.esc(domain.approverName(ac.printApprover)) + '</b>审批，社群活动物资由<b>' +
+        UI.esc(domain.approverName(ac.communityApprover)) + '</b>审批，客诉维护物资由运营管理部审批；' +
+        '增值服务由<b>' + UI.esc(domain.approverName(ac.revenueApprover)) + '</b>审批（也先过战区）。' +
+        '金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料，请分开下单。' +
+        (me.role === 'central' ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台维护审批人 →</a>' : '') +
       '</div>';
 
     function decide(orderId, pass, extra) {
@@ -9060,7 +9177,7 @@ module.exports = {
                 App.mutate(function (st, ses) {
                   const res = BIZ.domain.transferStoreBudget(st, ses, from, order.store, amount, key);
                   Store.appendAudit([{
-                    orderId: order.id, kind: 'budget', stage: 'budget-central', decision: '门店额度调剂',
+                    orderId: order.id, kind: 'budget', stage: order.status, decision: '门店额度调剂',
                     role: '运营管理部（' + ses.id + '）', from: '', to: '',
                     note: res.from + ' → ' + res.to + '「' + res.item + '」¥' + UI.money(res.amount),
                     at: new Date().toISOString()
@@ -9103,7 +9220,7 @@ module.exports = {
               App.mutate(function (st, ses) {
                 const adj = BIZ.domain.adjustFlex(st, ses, amount, reason);
                 Store.appendAudit([{
-                  orderId: order.id, kind: 'budget', stage: 'budget-central', decision: '追加机动预算',
+                  orderId: order.id, kind: 'budget', stage: order.status, decision: '追加机动预算',
                   role: '运营管理部（' + ses.id + '）', from: '', to: '',
                   note: '机动池 ¥' + UI.money(adj.before) + ' → ¥' + UI.money(adj.after) + (reason ? '；用途：' + reason : ''),
                   at: new Date().toISOString()
@@ -11966,26 +12083,20 @@ module.exports = {
     function renderRules() {
       const ac = domain.approvalConfigOf(state);
       return '<div class="card card-pad">' +
-          '<div class="section-title mb8">门店下单审批阈值</div>' +
-          '<div class="small muted mb12">调整后对后续新提交的门店订单立即生效，审批去重（战区一步终审、中台核定一步完成）始终启用。</div>' +
-          '<div class="field-row">' +
-            '<div class="field"><div class="label">小额免金额审批上限（元）</div>' +
-              '<input class="input" id="r-auto" type="number" min="0" step="1" value="' + ac.autoMax + '"></div>' +
-            '<div class="field"><div class="label">战区一步终审上限（元）</div>' +
-              '<input class="input" id="r-region" type="number" min="1" step="1" value="' + ac.regionMax + '"></div>' +
-          '</div>' +
-          '<div class="switch-row">' +
-            '<div><div class="strong small">近 N 天同门店同科目累计防拆单</div>' +
-              '<div class="tiny muted">防止门店连续拆成多笔小额单绕过上级审批</div></div>' +
-            '<input type="checkbox" id="r-split-guard"' + (ac.splitGuard ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
-          '</div>' +
-          '<div class="field mt8"><div class="label">防拆单累计统计窗口（天，1–31）</div>' +
-            '<input class="input" id="r-split-days" type="number" min="1" max="31" step="1" value="' + ac.splitDays + '"></div>' +
-          '<div class="switch-row">' +
-            '<div><div class="strong small">小额预算内免战区审核直发供应商</div>' +
-              '<div class="tiny muted">开启后，预算内且 ≤ 小额上限的订单提交即直发供应商（战区仅事后抽查，谨慎开启）</div></div>' +
-            '<input type="checkbox" id="r-auto-skip"' + (ac.autoSkipReview ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
-          '</div>' +
+          '<div class="section-title mb8">门店下单审批人</div>' +
+          '<div class="small muted mb12">所有门店下单一律先经战区负责人审核，再按物料合同类型交对应中台账号审批；金额分档不再决定审批跳级。请填写账号 ID（与系统账号一致）。</div>' +
+          '<div class="field"><div class="label">印刷品物料审批人（账号 ID）</div>' +
+            '<input class="input" id="r-print" value="' + UI.esc(ac.printApprover) + '" placeholder="LiuPeng"></div>' +
+          '<div class="field mt8"><div class="label">社群活动物资审批人（账号 ID）</div>' +
+            '<input class="input" id="r-community" value="' + UI.esc(ac.communityApprover) + '" placeholder="LiHua"></div>' +
+          '<div class="field mt8"><div class="label">增值服务审批人（账号 ID）</div>' +
+            '<input class="input" id="r-revenue" value="' + UI.esc(ac.revenueApprover) + '" placeholder="XieWenTao"></div>' +
+          '<div class="small muted mt8">客诉维护物资不指定专人，任意中台账号可审批；一张订单只能包含同一类物料，混单请分开下单。</div>' +
+          '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
+        '</div>' +
+
+        '<div class="card card-pad mt12">' +
+          '<div class="section-title mb8">供应商邮件通知</div>' +
           '<div class="switch-row">' +
             '<div><div class="strong small">邮件协同模式（免供应商登录）</div>' +
               '<div class="tiny muted">开启后，门店可直接验收已发单订单并自动确认结算，中台可邮件发对账单后直接锁定</div></div>' +
@@ -11993,7 +12104,7 @@ module.exports = {
           '</div>' +
           '<div class="switch-row">' +
             '<div><div class="strong small">每日定时汇总发单邮件（替代逐单发信）</div>' +
-              '<div class="tiny muted">开启后，下单审批通过时不逐单发邮件，每天到点自动汇总前 24 小时订单按供应商统一发一封邮件</div></div>' +
+              '<div class="tiny muted">开启后，下单审批通过时不逐单发邮件，每天到点自动汇总尚未发过邮件的订单按供应商统一发一封邮件</div></div>' +
             '<input type="checkbox" id="r-mail-digest"' + (ac.supplierMailDigest ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
           '</div>' +
           '<div class="field"><div class="label">每日自动汇总发送时间（0–23 点，默认 16 点）</div>' +
@@ -12002,7 +12113,6 @@ module.exports = {
               ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>'
               : '') +
           '</div>' +
-          '<button class="btn primary block mt12" id="r-save">保存审批规则</button>' +
         '</div>' +
 
         '<div class="card card-pad mt12">' +
@@ -12152,11 +12262,9 @@ module.exports = {
         try {
           App.mutate(function (st, ses) {
             return domain.saveApprovalConfig(st, ses, {
-              autoMax: Number(root.querySelector('#r-auto').value),
-              regionMax: Number(root.querySelector('#r-region').value),
-              splitGuard: root.querySelector('#r-split-guard').checked,
-              splitDays: Number(root.querySelector('#r-split-days').value),
-              autoSkipReview: root.querySelector('#r-auto-skip').checked,
+              printApprover: root.querySelector('#r-print').value.trim(),
+              communityApprover: root.querySelector('#r-community').value.trim(),
+              revenueApprover: root.querySelector('#r-revenue').value.trim(),
               supplierEmailMode: root.querySelector('#r-supplier-email-mode').checked,
               supplierMailDigest: root.querySelector('#r-mail-digest').checked,
               supplierMailDigestHour: Number(root.querySelector('#r-mail-digest-hour').value)
@@ -12192,22 +12300,23 @@ module.exports = {
 </script>
 <script>
 /* ==== js/pages/guide.js ==== */
-/* 采购说明：流程口径、审批分级、预算规则、结算与对账（与小程序 pages/guide 同步） */
+/* 采购说明：流程口径、审批链、预算规则、结算与对账（与小程序 pages/guide 同步） */
 (function (Views) {
   const STEPS = [
-    { n: 1, title: '门店 / 部门下单', desc: '选物资、填收货信息；超门店科目额度且在机动池上限内需写超预算说明，超出上限直接拦截；部门采购受供应商合同总额上限管控。' },
-    { n: 2, title: '战区审核 / 一步终审', desc: '所有门店单先经战区审核（必要性、合规性）。预算内 500-2000 元由战区一步终审合并金额审批，免二次点击。' },
-    { n: 3, title: '预算核定（仅超额度时）', desc: '超出门店科目额度时，由运营管理部一步完成机动预算追加（或门店间调剂）与金额审批，直接发往供应商。' },
-    { n: 4, title: '金额审批（>2000元）', desc: '预算内 2000 元以上报运营管理部金额审批；支持近 N 天同门店同科目防拆单累计定档，审批时可微调数量或批量通过预算内订单。' },
+    { n: 1, title: '门店 / 部门下单', desc: '选物资、填收货信息；一张订单只能包含同一类物料（印刷品 / 社群活动 / 客诉 / 增值服务），混单请分开下单；超门店科目额度且在机动池上限内需写超预算说明，超出上限直接拦截；部门采购受供应商合同总额上限管控。' },
+    { n: 2, title: '战区负责人审核', desc: '所有门店下单（含增值服务）一律先经本战区负责人审核必要性与合规性，不再有小额免审直发。' },
+    { n: 3, title: '中台按物料类型审批', desc: '印刷品物料由刘鹏审批、社群活动物资由李华审批、客诉维护物资由运营管理部任意中台审批、增值服务由谢文涛审批；超预算订单在这一步一并核定追加额度。审批人可在中台操作台维护。' },
+    { n: 4, title: '审批通过发送供应商', desc: '中台审批通过后订单转供应商待接单，系统自动按供应商发下单通知邮件（印刷品附画面源文件）；开启每日汇总后改为定时汇总发信。' },
     { n: 5, title: '供应商接单与发货', desc: '供应商确认接单、选择配送方式并登记运单号，支持分批次发货。' },
     { n: 6, title: '收货验收（含短收结案）', desc: '逐品填写合格数量并拍照留证；若部分破损且不再补货，可办理短收结案，释放未到货预算并转入结算。' },
     { n: 7, title: '结算金额共同确认', desc: '验收完成后门店填写实际结算金额，涉及的全部供应商各自确认后方生效；有退款或折让须写明原因，确认后按实结调整预算占用。' },
     { n: 8, title: '统一对账', desc: '仅已确认结算的订单进入统一对账；按供应商汇总生成对账单，供应商确认后由运营管理部锁定。' }
   ];
-  const TIERS = [
-    { range: '≤ 500 元', path: '战区审核 → 直接发送供应商', note: '免金额审批（可在中台操作台配置免审直发）' },
-    { range: '500-2000 元', path: '战区一步终审 → 发送供应商', note: '合规与金额合并审批，不再二次点审' },
-    { range: '> 2000 元', path: '战区审核 → 运营管理部金额审批', note: '超预算时在中台核定节点一步完成，不重复审批' },
+  const APPROVAL_PATHS = [
+    { range: '印刷品物料', path: '战区负责人 → 刘鹏 → 供应商', note: '印刷品物料合同；定制画面源文件随邮件附上' },
+    { range: '社群活动物资', path: '战区负责人 → 李华 → 供应商', note: '社群活动预算项' },
+    { range: '客诉维护物资', path: '战区负责人 → 运营管理部 → 供应商', note: '客诉预算项，任意中台账号可审，不指定专人' },
+    { range: '增值服务', path: '战区负责人 → 谢文涛 → 供应商', note: '门店采购后自行售卖创收，不占用门店预算' },
     { range: '部门采购', path: '运营管理部统一确认（中台自采直发）', note: '不设部门预算，但受供应商合同总额上限控制' }
   ];
   const BUDGETS = [
@@ -12217,13 +12326,14 @@ module.exports = {
   ];
   const ROLES = [
     { name: '门店店长', duty: '下单、验收、短收结案、确认结算金额', limit: '仅本门店' },
-    { name: '战区负责人', duty: '战区审核、500-2000元一步终审、战区看板', limit: '仅本战区' },
-    { name: '运营管理部', duty: '中台操作台（物资增删改/合同/规则）、预算核定、大额审批、部门确认、统一对账', limit: '全公司' },
+    { name: '战区负责人', duty: '所有门店单的第一道审核、战区看板', limit: '仅本战区' },
+    { name: '运营管理部', duty: '中台操作台（物资 / 合同 / 审批人维护）、按物料类型审批、超预算核定、部门确认、统一对账', limit: '全公司' },
+    { name: '刘鹏 / 李华 / 谢文涛', duty: '分别审批印刷品物料 / 社群活动物资 / 增值服务订单', limit: '仅本人待办' },
     { name: '职能部门', duty: '部门采购下单、验收、确认结算（受合同上限控制）', limit: '仅本部门' },
     { name: '供应商', duty: '接单、发货、确认结算与对账', limit: '仅本供应商订单' }
   ];
   const SLAS = [
-    { name: '审批处理', hours: '24 小时', note: '战区审核 / 金额审批' },
+    { name: '审批处理', hours: '24 小时', note: '战区审核 / 中台按物料类型审批' },
     { name: '供应商接单', hours: '12 小时', note: '超时进入预警' },
     { name: '验收及时率', hours: '48 小时', note: '到货后尽快验收' }
   ];
@@ -12232,7 +12342,7 @@ module.exports = {
     root.innerHTML =
       '<div class="guide-hero">' +
         '<div class="gh-title">物资采购流程说明</div>' +
-        '<div class="gh-sub">从下单到对账一共 8 步，门店单先审核、验收后双方确认结算金额。</div>' +
+        '<div class="gh-sub">从下单到对账一共 8 步，所有门店单先过战区、再按物料合同类型交中台审批。</div>' +
       '</div>' +
 
       '<div class="card card-pad">' +
@@ -12246,9 +12356,9 @@ module.exports = {
       '</div>' +
 
       '<div class="card card-pad mt12">' +
-        '<div class="section-title mb8">审批分级</div>' +
-        '<div class="small muted" style="margin:-4px 0 12px">按单笔金额自动判定</div>' +
-        TIERS.map(function (t) {
+        '<div class="section-title mb8">审批链（按物料合同类型）</div>' +
+        '<div class="small muted" style="margin:-4px 0 12px">金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料</div>' +
+        APPROVAL_PATHS.map(function (t) {
           return '<div class="grow-row"><span class="gr">' + UI.esc(t.range) + '</span>' +
             '<span class="gcol"><span class="gt">' + UI.esc(t.path) + '</span>' +
             '<span class="gd">' + UI.esc(t.note) + '</span></span></div>';
@@ -12265,7 +12375,7 @@ module.exports = {
             '<span class="gd">' + UI.esc(b.scope) + '</span></span>' +
             '<span class="gs">' + UI.esc(b.sample) + '</span></div>';
         }).join('') +
-        '<div class="note-box mt12">订单按商品大类自动归科目，一张单跨科目时分别占用各自额度；额度不足需运营管理部核定后才能继续。</div>' +
+        '<div class="note-box mt12">订单按商品大类自动归科目；一张单跨科目时分别占用各自额度；额度不足需在中台审批节点一并核定后才能继续。增值服务为创收采购，不占门店预算。</div>' +
       '</div>' +
 
       '<div class="card card-pad mt12">' +

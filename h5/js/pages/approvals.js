@@ -1,7 +1,7 @@
-/* 待办审批：预算核定缺口处理、金额审批、部门批次统一确认 */
+/* 待办审批：战区审核、中台按物料类型审批（含超预算核定）、部门批次统一确认 */
 (function (Views) {
   function gapText(order, state) {
-    if (order.status !== 'budget-central') return '';
+    if (['budget-central', 'central-approval'].indexOf(order.status) < 0) return '';
     const g = BIZ.domain.budgetGap(state, order);
     if (g.needed <= 0) return '';
     if (g.ok) {
@@ -82,6 +82,11 @@
         (isRevenue
           ? '<div class="tiny mt4" style="color:var(--ok)">增值服务采购：门店采购后自行售卖创收，不占用门店预算；仅中台指定审批人处理。</div>'
           : (o.overReason ? '<div class="tiny mt4" style="color:var(--warn)">超预算说明：' + UI.esc(o.overReason) + '</div>' : '')) +
+        ((o.status === 'central-approval' || o.status === 'revenue-approval')
+          ? '<div class="tiny mt4" style="color:var(--brand)">当前节点：' +
+              UI.esc(domain.APPROVAL_TYPE_LABEL[o.approvalType] || '物料采购') + ' · 审批人 ' +
+              UI.esc(domain.approverName(o.approvalAssignee || o.revenueApprover || '运营管理部')) + '</div>'
+          : '') +
         '<div class="between mt8"><span class="pill line">' + UI.esc(tierLabel) +
           (o.splitUpgraded ? ' · 累计防拆单' : '') + '</span>' +
           '<span class="order-amt">¥' + UI.money(o.total) + '</span></div>' +
@@ -151,11 +156,13 @@
       (totalCount
         ? Object.keys(deptGroups).map(function (gid) { return groupCard(gid, deptGroups[gid]); }).join('') +
           single.sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }).map(orderCard).join('')
-        : UI.empty('✅', '没有待审批事项', '订单提交后会按金额与预算规则自动流转到这里')) +
-      '<div class="note-box mt16">审批规则（优化后）：预算内 ≤¥' + UI.money(ac.autoMax) + ' 战区一步审核直发，¥' +
-        UI.money(ac.autoMax) + '–' + UI.money(ac.regionMax) + ' 战区一步终审（合规+金额合并，免二次点击），>¥' +
-        UI.money(ac.regionMax) + ' 战区审核后报中台金额审批；超出可用预算的订单由战区审核后转中台一步完成「预算核定 + 金额审批」。' +
-        (me.role === 'central' ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台调整阈值 →</a>' : '') +
+        : UI.empty('✅', '没有待审批事项', '门店单先过战区，再按物料类型流转到对应中台审批人')) +
+      '<div class="note-box mt16">审批规则：所有门店下单一律先由<b>战区负责人</b>审核，再按物料合同类型交中台审批 —— ' +
+        '印刷品物料由<b>' + UI.esc(domain.approverName(ac.printApprover)) + '</b>审批，社群活动物资由<b>' +
+        UI.esc(domain.approverName(ac.communityApprover)) + '</b>审批，客诉维护物资由运营管理部审批；' +
+        '增值服务由<b>' + UI.esc(domain.approverName(ac.revenueApprover)) + '</b>审批（也先过战区）。' +
+        '金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料，请分开下单。' +
+        (me.role === 'central' ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台维护审批人 →</a>' : '') +
       '</div>';
 
     function decide(orderId, pass, extra) {
@@ -347,7 +354,7 @@
                 App.mutate(function (st, ses) {
                   const res = BIZ.domain.transferStoreBudget(st, ses, from, order.store, amount, key);
                   Store.appendAudit([{
-                    orderId: order.id, kind: 'budget', stage: 'budget-central', decision: '门店额度调剂',
+                    orderId: order.id, kind: 'budget', stage: order.status, decision: '门店额度调剂',
                     role: '运营管理部（' + ses.id + '）', from: '', to: '',
                     note: res.from + ' → ' + res.to + '「' + res.item + '」¥' + UI.money(res.amount),
                     at: new Date().toISOString()
@@ -390,7 +397,7 @@
               App.mutate(function (st, ses) {
                 const adj = BIZ.domain.adjustFlex(st, ses, amount, reason);
                 Store.appendAudit([{
-                  orderId: order.id, kind: 'budget', stage: 'budget-central', decision: '追加机动预算',
+                  orderId: order.id, kind: 'budget', stage: order.status, decision: '追加机动预算',
                   role: '运营管理部（' + ses.id + '）', from: '', to: '',
                   note: '机动池 ¥' + UI.money(adj.before) + ' → ¥' + UI.money(adj.after) + (reason ? '；用途：' + reason : ''),
                   at: new Date().toISOString()

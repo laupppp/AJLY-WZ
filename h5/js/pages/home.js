@@ -62,7 +62,7 @@
       ];
     } else if (me.role === 'region') {
       stats = [
-        { k: '待我审批', v: approvals.length, d: '预算 / 金额' },
+        { k: '待我审批', v: approvals.length, d: '战区 / 中台' },
         { k: '战区在途', v: active.length, d: '未完成订单' },
         { k: '战区采购额', v: '¥' + UI.money(totalAmount), d: '含审批中' },
         { k: '超时预警', v: overdue, d: warning ? warning + ' 单临近超时' : '暂无临近' }

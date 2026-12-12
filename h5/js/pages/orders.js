@@ -2,7 +2,7 @@
 (function (Views) {
   const GROUPS = [
     { key: 'all', label: '全部', test: function () { return true; } },
-    { key: 'todo', label: '待处理', test: function (s) { return ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'revenue-approval', 'supplier', 'preparing'].indexOf(s) >= 0; } },
+    { key: 'todo', label: '待处理', test: function (s) { return ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval', 'supplier', 'preparing'].indexOf(s) >= 0; } },
     { key: 'ship', label: '配送中', test: function (s) { return ['delivering', 'delivered', 'partial'].indexOf(s) >= 0; } },
     { key: 'settle', label: '结算中', test: function (s) { return ['settle-pending', 'settle-supplier', 'settle-disputed'].indexOf(s) >= 0; } },
     { key: 'accept', label: '待对账', test: function (s) { return s === 'accepted'; } },

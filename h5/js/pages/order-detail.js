@@ -28,7 +28,7 @@
     const canCancel = (me.role === 'store' || me.role === 'department') &&
       order.submittedBy === me.id &&
       !order.mailSentAt &&
-      ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
+      ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
     const canClose = me.role === 'central' && ['supplier', 'preparing'].indexOf(order.status) >= 0;
     const canSupply = me.role === 'supplier' && !!(order.supplierRecords || {})[me.supplier];
     const canReorder = BIZ.perm.can(me, 'order.create');

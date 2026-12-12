@@ -5,6 +5,7 @@ const STATUS_MAP = {
   'budget-central': { label: '待运营管理部核定预算', cls: 'warn' },
   'amount-approval': { label: '待金额审批', cls: 'warn' },
   'dept-approval': { label: '待运营管理部确认', cls: 'warn' },
+  'central-approval': { label: '待中台审批', cls: 'warn' },
   'revenue-approval': { label: '待增值服务审批', cls: 'warn' },
   'supplier': { label: '待供应商接单', cls: 'info' },
   'preparing': { label: '备货中', cls: 'info' },
@@ -26,6 +27,7 @@ const FLOW_LABEL = {
   'budget-central': '运营管理部预算核定',
   'amount-approval': '采购金额审批',
   'dept-approval': '运营管理部确认部门采购',
+  'central-approval': '运营管理部按物料类型审批',
   'revenue-approval': '运营管理部审批增值服务采购',
   'supplier': '已发送供应商待接单',
   'preparing': '供应商备货中',
@@ -49,11 +51,12 @@ const ROLE_LABEL = {
   department: '职能部门采购员'
 };
 
-// 所有门店单先经战区审核；金额分级决定审核之后是否再走中台金额审批（500-2000元战区一步终审）
+// 金额分档仅用于预算/防拆单核算展示，不再决定审批跳级：
+// 所有门店单统一「战区负责人 → 中台按物料类型审批 → 供应商」。
 const TIER_LABEL = {
-  auto: '500元以内 · 战区一步审核直发',
-  region: '500-2000元 · 战区一步终审（含金额）',
-  central: '2000元以上 · 战区审核 + 中台金额审批',
+  auto: '门店日常采购',
+  region: '门店采购 · 需战区审核',
+  central: '门店采购 · 需上级审核',
   department: '部门采购 · 运管确认（合同总额上限）',
   revenue: '增值服务 · 运营部审批（不占预算）'
 };

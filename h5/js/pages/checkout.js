@@ -185,7 +185,7 @@
       if (p && p.supplier && distinctSuppliers.indexOf(p.supplier) < 0) distinctSuppliers.push(p.supplier);
     });
     const hasMultiContracts = !isDept && distinctSuppliers.length > 1;
-    // 增值服务：门店采购后自行售卖创收，不占预算，审批只过中台指定人
+    // 增值服务：门店采购后自行售卖创收，不占预算；同样先过战区，再由中台指定人审批
     const isRevenue = !isDept && items.length > 0 && items.every(function (x) {
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
       return !!(p && (p.businessType === 'revenue' || p.category === '增值服务'));
@@ -380,7 +380,7 @@
               ? '<div class="kv"><span class="k" style="color:var(--bad)">超出可用</span><span class="v num money red">¥' + UI.money(q.overAmount) + '</span></div>'
               : '') +
             (showInternal && q.splitUpgraded
-              ? '<div class="kv"><span class="k">近' + q.splitDays + '天本店累计</span><span class="v num">¥' + UI.money(q.cumulativeTotal) + '<span class="tiny muted">（防拆单合并定档）</span></span></div>'
+              ? '<div class="kv"><span class="k">近' + q.splitDays + '天本店累计</span><span class="v num">¥' + UI.money(q.cumulativeTotal) + '<span class="tiny muted">（仅用于预算核算，不改变审批链）</span></span></div>'
               : '')
           : '') +
         '<div class="kv"><span class="k">审批路径</span><span class="v">' +
@@ -458,7 +458,7 @@
       '</div>' +
       '<div class="action-spacer"></div>' +
 
-      '<div class="tiny muted" style="text-align:center;padding:4px 0 12px">提交即按规则进入审批或直接发送供应商；演示数据仅保存在本机</div>';
+      '<div class="tiny muted" style="text-align:center;padding:4px 0 12px">提交后先由战区负责人审核，再由中台按物料类型审批，通过后发送供应商；演示数据仅保存在本机</div>';
 
     if (isDept) {
       const field = root.querySelector('#dest-field');
