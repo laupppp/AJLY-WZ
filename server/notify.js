@@ -287,7 +287,7 @@ async function notifySupplierRecon(DB, DATA, recon) {
 }
 
 function buildDigestCsv(supplier, orders) {
-  const rows = [['订单号', '下单时间', '门店/部门', '收货人', '联系电话', '收货地址', '期望到货', '物资名称', '规格/选项', '数量', '单位', '单价', '小计', '备注']];
+  const rows = [['订单号', '下单时间', '门店/部门', '收货人', '联系电话', '收货地址', '期望到货', '物资名称', '规格/选项', '数量', '单位', '单价', '小计', '备注', '快递公司', '快递单号']];
   (orders || []).forEach(function (o) {
     const ls = linesOf(o, supplier);
     ls.forEach(function (l) {
@@ -305,7 +305,9 @@ function buildDigestCsv(supplier, orders) {
         l.unit || '',
         money(l.price),
         money(Number(l.qty || 0) * Number(l.price || 0)),
-        o.note || ''
+        o.note || '',
+        '',
+        ''
       ]);
     });
   });
@@ -430,6 +432,60 @@ async function notifySupplierDailyDigest(DB, DATA, opts) {
   return { ok: true, date: dateLabel, orderCount: orders.length, results: results };
 }
 
+function buildIssueBody(order, supplier, lines, contact, issueNote, reporterName) {
+  const text = [];
+  text.push((contact ? contact + '，您好：' : '您好：'));
+  text.push('');
+  text.push('以下采购订单收货时门店反馈存在异常，请协助核查处理：');
+  text.push('');
+  text.push('订单号：' + order.id);
+  text.push('收货门店：' + (order.store || order.department || '-'));
+  text.push('收货人：' + (order.receiver || '-') + '  ' + (order.phone || ''));
+  text.push('反馈人：' + (reporterName || '-'));
+  text.push('异常说明：' + (issueNote || '-'));
+  text.push('');
+  text.push('订单明细：');
+  lines.forEach(function (l, i) {
+    text.push('  ' + (i + 1) + '. ' + l.name + (l.spec ? '（' + l.spec + '）' : '') + ' × ' + l.qty + l.unit);
+  });
+  text.push('');
+  text.push('请直接回复邮件或联系运营管理部处理，谢谢！');
+  return text.join('\n');
+}
+
+async function notifySupplierIssue(DB, DATA, orderId, issueNote, reporterName) {
+  const orders = loadOrders(DB);
+  const order = orders.find(function (o) { return o.id === orderId; });
+  if (!order) return { ok: true, skipped: true, reason: '订单不存在' };
+  const names = suppliersOf(order);
+  if (!names.length) return { ok: true, skipped: true, reason: '订单无供应商信息' };
+  const results = [];
+  for (const supplier of names) {
+    const recipient = suppliers.recipientFor(DB, supplier);
+    if (!recipient || !recipient.to.length) {
+      results.push({ supplier: supplier, ok: false, error: '未配置收件邮箱' });
+      continue;
+    }
+    const lines = linesOf(order, supplier);
+    const subject = '【到货异常反馈】' + order.id + ' · ' + supplier;
+    const body = buildIssueBody(order, supplier, lines, recipient.contact, issueNote, reporterName);
+    try {
+      await mailer.send(DATA, {
+        to: recipient.to,
+        cc: recipient.cc,
+        subject: subject,
+        text: body
+      });
+      suppliers.logSend(DB, { orderId: orderId, event: 'issue', supplier: supplier, to: recipient.to, subject: subject, status: 'ok' });
+      results.push({ supplier: supplier, ok: true, to: recipient.to });
+    } catch (e) {
+      suppliers.logSend(DB, { orderId: orderId, event: 'issue', supplier: supplier, to: recipient.to, subject: subject, status: 'error', error: e.message });
+      results.push({ supplier: supplier, ok: false, error: e.message });
+    }
+  }
+  return { ok: true, results: results };
+}
+
 module.exports = {
   esc: esc,
   suppliersOf: suppliersOf,
@@ -440,9 +496,11 @@ module.exports = {
   buildReconCsv: buildReconCsv,
   buildDigestCsv: buildDigestCsv,
   buildDigestBody: buildDigestBody,
+  buildIssueBody: buildIssueBody,
   notifySupplierOrder: notifySupplierOrder,
   notifySupplierCancel: notifySupplierCancel,
   notifySupplierRecon: notifySupplierRecon,
   notifySupplierDailyDigest: notifySupplierDailyDigest,
+  notifySupplierIssue: notifySupplierIssue,
   setOrdersLoader: setOrdersLoader
 };

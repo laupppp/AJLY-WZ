@@ -414,6 +414,12 @@
                 if (it.supplier !== csup && o.contractRef !== cid) return;
                 const qty = Number(it.qty || 0);
                 const price = Number(it.price || 0);
+                const trackStr = o.tracking && o.tracking.trackingNo
+                  ? ((o.tracking.carrier ? o.tracking.carrier + ' ' : '') + o.tracking.trackingNo)
+                  : '';
+                const receiptStatus = o.status === 'done' ? '已收货'
+                  : (trackStr ? '已发货' : (o.mailSentAt ? '已发单待发货' : '审批中/待发单'));
+                const issueStr = (o.deliveryIssues || []).map(function (iss) { return iss.note; }).join('；');
                 rows.push([
                   o.id,
                   (o.createdAt || '').slice(0, 19).replace('T', ' '),
@@ -432,14 +438,17 @@
                   o.receiver || '',
                   o.phone || '',
                   o.address || '',
-                  o.note || ''
+                  o.note || '',
+                  trackStr,
+                  receiptStatus,
+                  issueStr
                 ]);
               });
             });
             if (!rows.length) { UI.toast('该合同在所选月份暂无有效下单明细', 'warn'); return; }
             UI.exportCSV(
               '合同下单明细_' + cid + '_' + (monthVal === 'all' ? '全部' : monthVal) + '.csv',
-              ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '单价(元)', '下单金额(元)', '收货人', '联系电话', '收货地址', '备注'],
+              ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '单价(元)', '下单金额(元)', '收货人', '联系电话', '收货地址', '备注', '快递单号', '收货状态', '异常备注'],
               rows
             );
           };

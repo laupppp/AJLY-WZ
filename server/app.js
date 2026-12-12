@@ -261,10 +261,10 @@ identity.writeAccountSheet(DATA, IDX);
  */
 const MUTATIONS = new Set([
   'acceptDelivery', 'adjustFlex', 'approveDepartmentGroup', 'approveOrder',
-  'batchApproveOrders', 'cancelOrder', 'closeOrder', 'createDepartmentOrders',
+  'batchApproveOrders', 'cancelOrder', 'closeOrder', 'confirmReceipt', 'createDepartmentOrders',
   'createReconciliation', 'createStoreOrder', 'deleteCatalogItem',
-  'finalizeShortDelivery', 'reconAction', 'reopenSupplierAck',
-  'resolveAcceptanceIssue', 'restoreCatalogItem', 'saveApprovalConfig',
+  'finalizeShortDelivery', 'importTrackingBatch', 'reconAction', 'reopenSupplierAck',
+  'reportDeliveryIssue', 'resolveAcceptanceIssue', 'restoreCatalogItem', 'saveApprovalConfig',
   'saveBudgetConfig', 'saveCatalogItem', 'saveContract', 'setCatalogItemScope',
   'settleAction', 'submitSettlement', 'supplierAck', 'supplierDeliver',
   'toggleCatalogItem', 'transferStoreBudget'
@@ -348,6 +348,9 @@ function replay(body, actor) {
   const snapshot = state;
   const beforeOrders = new Map(state.orders.map(function (o) { return [o.id, JSON.stringify(o)]; }));
   const beforeStatus = new Map(state.orders.map(function (o) { return [o.id, o.status]; }));
+  const beforeIssueCount = new Map(state.orders.map(function (o) {
+    return [o.id, Array.isArray(o.deliveryIssues) ? o.deliveryIssues.length : 0];
+  }));
   try {
     body.calls.forEach(function (call) {
       const name = String((call && call.name) || '');
@@ -426,6 +429,24 @@ function replay(body, actor) {
     setImmediate(function () {
       justCancelled.forEach(function (id) {
         notify.notifySupplierCancel(DB, DATA, id).catch(function () { /* 通知失败不影响订单 */ });
+      });
+    });
+  }
+
+  // 门店反馈到货异常时，异步发邮件通知供应商
+  const newIssues = [];
+  state.orders.forEach(function (o) {
+    const prev = beforeIssueCount.get(o.id) || 0;
+    const list = Array.isArray(o.deliveryIssues) ? o.deliveryIssues : [];
+    if (list.length > prev) {
+      const last = list[list.length - 1];
+      newIssues.push({ id: o.id, note: last.note, byName: last.byName });
+    }
+  });
+  if (newIssues.length) {
+    setImmediate(function () {
+      newIssues.forEach(function (x) {
+        notify.notifySupplierIssue(DB, DATA, x.id, x.note, x.byName).catch(function () { /* 通知失败不影响订单 */ });
       });
     });
   }

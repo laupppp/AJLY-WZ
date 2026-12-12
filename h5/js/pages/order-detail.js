@@ -23,6 +23,8 @@
       !order.mailSentAt &&
       ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
     const canReorder = BIZ.perm.can(me, 'order.create');
+    const canReceipt = (me.role === 'central' || domain.canAcceptOrder(order, me)) &&
+      ['supplier', 'preparing', 'delivering', 'delivered', 'partial'].indexOf(order.status) >= 0;
     const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
     const canClose = me.role === 'central' &&
       ['supplier', 'preparing'].indexOf(order.status) >= 0 &&
@@ -62,6 +64,9 @@
       (order.status === 'rejected' && order.rejectReason
         ? '<div class="alert mt12">' + UI.icon('alert', 'sm') + '<span>驳回原因：' + UI.esc(order.rejectReason) + '</span></div>'
         : '') +
+      (order.deliveryIssues && order.deliveryIssues.length
+        ? '<div class="alert mt12">' + UI.icon('alert', 'sm') + '<span>到货异常：' + UI.esc(order.deliveryIssues[order.deliveryIssues.length - 1].note) + '</span></div>'
+        : '') +
 
       '<div class="card card-pad mt12">' +
         '<div class="section-title mb8">单据信息</div>' +
@@ -73,6 +78,12 @@
         (order.mailSentAt || order.status === 'supplier'
           ? '<div class="kv"><span class="k">邮件通知</span><span class="v">' +
               (order.mailSentAt ? ('已于 ' + UI.esc(BIZ.fmt.fullTime(order.mailSentAt)) + ' 发给供应商') : '待定时汇总发送给供应商') +
+            '</span></div>'
+          : '') +
+        (order.tracking && order.tracking.trackingNo
+          ? '<div class="kv"><span class="k">物流单号</span><span class="v">' +
+              UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
+              ' <button class="btn ghost xs" type="button" id="copy-tracking" style="margin-left:6px">复制</button>' +
             '</span></div>'
           : '') +
         (order.note ? '<div class="kv"><span class="k">备注</span><span class="v">' + UI.esc(order.note) + '</span></div>' : '') +
@@ -126,8 +137,10 @@
         (canReorder ? '<button class="btn ghost" id="btn-reorder">再次下单</button>' : '') +
         (canCancel ? '<button class="btn danger" id="btn-cancel">撤销</button>' : '') +
         (canClose ? '<button class="btn danger" id="btn-close">关闭订单</button>' : '') +
+        (canReceipt ? '<button class="btn ghost" id="btn-report-issue">反馈异常</button>' : '') +
+        (canReceipt ? '<button class="btn primary" id="btn-confirm-receipt">确认已收货</button>' : '') +
         (pendingApprovals ? '<button class="btn primary" id="btn-approve">去审批</button>' : '') +
-        (!canReorder && !canCancel && !canClose && !pendingApprovals
+        (!canReorder && !canCancel && !canClose && !canReceipt && !pendingApprovals
           ? '<button class="btn ghost" style="flex:1" onclick="history.back()">返回</button>'
           : '') +
       '</div>' +
@@ -135,6 +148,46 @@
 
     const copyBtn = root.querySelector('#copy-id');
     if (copyBtn) copyBtn.onclick = function () { UI.copy(order.id); };
+
+    const copyTrackBtn = root.querySelector('#copy-tracking');
+    if (copyTrackBtn && order.tracking) copyTrackBtn.onclick = function () { UI.copy(order.tracking.trackingNo); };
+
+    const receiptBtn = root.querySelector('#btn-confirm-receipt');
+    if (receiptBtn) receiptBtn.onclick = function () {
+      UI.confirm({
+        title: '确认已收到全部货物？',
+        sub: '确认后订单将标记为「已完成」，无需再拍照或逐品填数量。',
+        okText: '确认已收货'
+      }).then(function (ok) {
+        if (!ok) return;
+        try {
+          App.mutate(function (st, ses) { return BIZ.domain.confirmReceipt(st, ses, { orderId: order.id }); });
+          UI.toast('已确认收货，订单已完成', 'good');
+          App.reload();
+        } catch (e) { UI.toast(e.message, 'error', 2600); }
+      });
+    };
+
+    const issueBtn = root.querySelector('#btn-report-issue');
+    if (issueBtn) issueBtn.onclick = function () {
+      UI.sheet({
+        title: '反馈到货异常 · ' + order.id,
+        sub: '提交后系统将自动发送异常邮件通知供应商与运营管理部。',
+        body: '<div class="field"><div class="label">异常说明<span class="req">*</span></div>' +
+          '<textarea class="textarea" id="issue-note" maxlength="300" placeholder="例如：少发 2 箱抽纸，或外箱破损"></textarea></div>',
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '提交并通知供应商', cls: 'primary', onClick: function (s) {
+              const note = (s.body.querySelector('#issue-note').value || '').trim();
+              try {
+                App.mutate(function (st, ses) { return BIZ.domain.reportDeliveryIssue(st, ses, { orderId: order.id, note: note }); });
+                UI.toast('已记录异常并通知供应商', 'good');
+                App.reload();
+              } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
+            } }
+        ]
+      });
+    };
 
     const reorder = root.querySelector('#btn-reorder');
     if (reorder) reorder.onclick = function () {

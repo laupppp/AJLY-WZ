@@ -103,8 +103,10 @@
       const mailBadge = me.role !== 'supplier' && o.status === 'supplier'
         ? (o.mailSentAt ? '<span class="pill good">已发邮件</span>' : '<span class="pill gray">待发邮件</span>')
         : '';
+      const trackBadge = o.tracking && o.tracking.trackingNo ? '<span class="pill info">已发货</span>' : '';
+      const issueBadge = o.hasDeliveryIssue ? '<span class="pill bad">到货异常</span>' : '';
       return '<a class="order-card accent-' + UI.esc(cls) + '" href="#/order/' + UI.esc(o.id) + '">' +
-        '<div class="order-top"><span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + mailBadge +
+        '<div class="order-top"><span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + mailBadge + trackBadge + issueBadge +
           (sla ? '<span class="sla ' + (sla.level === 'overdue' ? 'bad' : 'warn') + '" style="margin-left:auto">' + UI.icon('clock', 'xs') + BIZ.fmt.hoursText(sla.hours) + (sla.level === 'overdue' ? '超时' : '') + '</span>' : '') +
         '</div>' +
         '<div class="order-meta">' + UI.esc(o.purchaseType === 'department' ? ('部门采购 · ' + (o.department || '')) : (domain.isRevenueOrder(o) ? '增值服务 · ' + o.store : o.store)) +

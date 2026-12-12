@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T09:33:37.135Z
+ * 生成时间：2026-12-12T09:49:05.872Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：52e0a0fb0158a086
+ * 源文件指纹：798615bba67218a2
  */
 (function (global) {
   var defs = {};
@@ -3936,6 +3936,100 @@ function actionCount(state, session) {
   return 0;
 }
 
+function importTrackingBatch(state, session, payload) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可导入发货单号');
+  const rows = payload && payload.rows;
+  if (!Array.isArray(rows) || !rows.length) throw new Error('请提供要导入的发货单号数据');
+  const now = new Date().toISOString();
+  const audits = [];
+  let updated = 0;
+  let skipped = 0;
+  rows.forEach(function (r) {
+    const orderId = String((r && r.orderId) || '').trim();
+    const carrier = String((r && r.carrier) || '').trim().slice(0, 40) || '快递';
+    const trackingNo = String((r && r.trackingNo) || '').trim().slice(0, 80);
+    if (!orderId || !trackingNo) { skipped++; return; }
+    const order = (state.orders || []).filter(function (o) { return o.id === orderId; })[0];
+    if (!order || ['cancelled', 'rejected'].indexOf(order.status) >= 0) { skipped++; return; }
+    const from = order.status;
+    order.tracking = { carrier: carrier, trackingNo: trackingNo, updatedAt: now, updatedBy: session.id };
+    if (!Array.isArray(order.trackings)) order.trackings = [];
+    if (!order.trackings.some(function (t) { return t.trackingNo === trackingNo; })) {
+      order.trackings.push({ carrier: carrier, trackingNo: trackingNo, updatedAt: now, updatedBy: session.id });
+    }
+    order.shippedAt = order.shippedAt || now;
+    if (order.status === 'supplier' || order.status === 'preparing') {
+      order.status = 'delivering';
+      order.stageStartedAt = now;
+    }
+    updated++;
+    audits.push({
+      orderId: order.id, kind: 'shipping', stage: 'shipping', decision: '导入物流单号',
+      role: '运营管理部（' + session.id + '）', from: from, to: order.status,
+      note: carrier + ' ' + trackingNo, at: now
+    });
+  });
+  if (!updated) throw new Error('未匹配到可更新的有效订单，请检查表格中的订单号与快递单号');
+  return { updated: updated, skipped: skipped, audits: audits };
+}
+
+function confirmReceipt(state, session, payload) {
+  const order = (state.orders || []).filter(function (o) { return o.id === (payload && payload.orderId); })[0];
+  if (!order) throw new Error('找不到订单');
+  if (!session || (session.role !== 'central' && !canAcceptOrder(order, session))) {
+    throw new Error('无权确认该订单收货');
+  }
+  if (['supplier', 'preparing', 'delivering', 'delivered', 'partial'].indexOf(order.status) < 0) {
+    throw new Error('订单当前状态不可确认收货');
+  }
+  const now = new Date().toISOString();
+  const from = order.status;
+  const note = String((payload && payload.note) || '').trim().slice(0, 200);
+  order.status = 'done';
+  order.receivedAt = now;
+  order.receivedBy = session.id;
+  order.receivedByName = session.name;
+  order.receiptNote = note;
+  order.stageStartedAt = now;
+  (order.items || []).forEach(function (x) { x.accepted = Number(x.qty || 0); });
+  return {
+    order: order,
+    audit: {
+      orderId: order.id, kind: 'accept', stage: 'receipt', decision: '确认已收货',
+      role: session.name + '（' + session.id + '）', from: from, to: 'done',
+      note: note || '门店确认到货', at: now
+    }
+  };
+}
+
+function reportDeliveryIssue(state, session, payload) {
+  const order = (state.orders || []).filter(function (o) { return o.id === (payload && payload.orderId); })[0];
+  if (!order) throw new Error('找不到订单');
+  if (!session || (session.role !== 'central' && !canAcceptOrder(order, session))) {
+    throw new Error('无权反馈该订单异常');
+  }
+  if (['supplier', 'preparing', 'delivering', 'delivered', 'partial', 'done'].indexOf(order.status) < 0) {
+    throw new Error('订单当前状态不可反馈到货异常');
+  }
+  const note = String((payload && payload.note) || '').trim();
+  if (note.length < 2 || note.length > 300) throw new Error('请填写2至300字的异常说明');
+  const now = new Date().toISOString();
+  if (!Array.isArray(order.deliveryIssues)) order.deliveryIssues = [];
+  order.deliveryIssues.push({
+    id: 'ISS-' + uid(), at: now, by: session.id, byName: session.name, note: note, status: 'open'
+  });
+  order.hasDeliveryIssue = true;
+  order.lastIssueNote = note;
+  return {
+    order: order,
+    audit: {
+      orderId: order.id, kind: 'accept', stage: 'issue', decision: '反馈到货异常',
+      role: session.name + '（' + session.id + '）', from: order.status, to: order.status,
+      note: note, at: now
+    }
+  };
+}
+
 module.exports = {
   APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
@@ -3954,6 +4048,7 @@ module.exports = {
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
   saveBudgetConfig, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
+  importTrackingBatch, confirmReceipt, reportDeliveryIssue,
   pendingApprovals, actionCount, uid
 };
 

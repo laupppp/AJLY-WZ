@@ -129,3 +129,23 @@ test('8. 每日汇总发单邮件正文与 CSV 明细生成', () => {
   assert.ok(body.includes('共 1 笔订单'));
   assert.ok(body.includes('¥250.00'));
 });
+
+test('9. 汇总 CSV 包含快递回执列与到货异常邮件正文生成', () => {
+  const csv = notify.buildDigestCsv('运营物资供应商（演示）', [{
+    id: 'SQ-2001',
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', supplier: '运营物资供应商（演示）', name: '抽纸', unit: '箱', qty: 1, price: 100 }]
+  }]).toString('utf8');
+  assert.ok(csv.includes('快递公司,快递单号'));
+
+  const issueBody = notify.buildIssueBody(
+    { id: 'SQ-2001', store: '萃云阁店', receiver: '张店长', phone: '13800138000' },
+    '运营物资供应商（演示）',
+    [{ name: '抽纸', spec: '200抽', unit: '箱', qty: 1 }],
+    '李经理',
+    '少发1箱',
+    '张店长'
+  );
+  assert.ok(issueBody.includes('SQ-2001'));
+  assert.ok(issueBody.includes('少发1箱'));
+});

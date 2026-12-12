@@ -822,6 +822,17 @@
       })();
 
       return '<div class="card card-pad mb12">' +
+          '<div class="section-title mb8">批量导入供应商发货单号（CSV）</div>' +
+          '<div class="tiny muted" style="line-height:1.7">供应商在每日汇总 CSV 后两列填写「快递公司」「快递单号」并回传后，可在此一键导入，订单将自动同步物流单号给门店。</div>' +
+          '<div class="row wrap mt8" style="gap:8px;align-items:center">' +
+            '<input type="file" id="csv-tracking-file" accept=".csv,text/csv" style="display:none">' +
+            '<button class="btn primary sm" type="button" id="btn-import-tracking">选择发货回执 CSV 并导入</button>' +
+            '<button class="btn ghost sm" type="button" id="btn-tracking-tpl">下载回执模板 CSV</button>' +
+            '<span class="tiny muted" id="tracking-import-msg"></span>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card card-pad mb12">' +
           '<div class="section-title mb8">邮件发送设置</div>' +
           '<div class="tiny muted" style="line-height:1.7">订单审批通过、转入供应商待接单时，系统自动发邮件通知对应供应商，并附上印刷品画面源文件。' +
             '供应商收到后线下备货，中台在系统里代登记接单与发货。当前状态：<b>' + (configured ? '已配置' : '未配置') + '</b>' +
@@ -1121,6 +1132,71 @@
           UI.toast('审批规则已保存并即时生效', 'good');
           render();
         } catch (err) { UI.toast(err.message, 'error', 2800); }
+      }
+
+      const tplBtn = e.target.closest('#btn-tracking-tpl');
+      if (tplBtn) {
+        UI.exportCSV('发货单号回执模板.csv', ['订单号', '快递公司', '快递单号'], [['SQ-0001', '顺丰速运', 'SF1234567890']]);
+        return;
+      }
+
+      const impTrackBtn = e.target.closest('#btn-import-tracking');
+      if (impTrackBtn) {
+        const fileEl = root.querySelector('#csv-tracking-file');
+        if (!fileEl) return;
+        fileEl.onchange = function () {
+          const f = fileEl.files && fileEl.files[0];
+          if (!f) return;
+          const msgEl = root.querySelector('#tracking-import-msg');
+          const parseCsvText = function (text) {
+            const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
+            if (lines.length < 2) return [];
+            const splitLine = function (line) {
+              const out = []; let cur = ''; let q = false;
+              for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                  if (q && line[i + 1] === '"') { cur += '"'; i++; }
+                  else q = !q;
+                } else if (ch === ',' && !q) { out.push(cur.trim()); cur = ''; }
+                else cur += ch;
+              }
+              out.push(cur.trim());
+              return out;
+            };
+            const hdr = splitLine(lines[0]);
+            const idxId = hdr.findIndex(function (h) { return /订单号|orderId/i.test(h); });
+            const idxCar = hdr.findIndex(function (h) { return /快递公司|物流公司|carrier/i.test(h); });
+            const idxNo = hdr.findIndex(function (h) { return /快递单号|运单号|tracking/i.test(h); });
+            if (idxId < 0 || idxNo < 0) throw new Error('CSV 表头需包含「订单号」与「快递单号」列');
+            return lines.slice(1).map(function (l) {
+              const cols = splitLine(l);
+              return { orderId: cols[idxId] || '', carrier: idxCar >= 0 ? (cols[idxCar] || '') : '', trackingNo: cols[idxNo] || '' };
+            });
+          };
+          const reader = new FileReader();
+          reader.onload = function () {
+            try {
+              const buf = new Uint8Array(reader.result);
+              let text = new TextDecoder('utf-8').decode(buf);
+              if (text.indexOf('\uFFFD') >= 0) {
+                try { text = new TextDecoder('gbk').decode(buf); } catch (e2) { /* fallback */ }
+              }
+              const rows = parseCsvText(text);
+              const res = App.mutate(function (st, ses) { return domain.importTrackingBatch(st, ses, { rows: rows }); });
+              if (msgEl) msgEl.textContent = '成功导入 ' + res.updated + ' 笔（跳过 ' + res.skipped + ' 行）';
+              UI.toast('已成功导入 ' + res.updated + ' 笔订单的物流单号', 'good', 2800);
+            } catch (err) {
+              if (msgEl) msgEl.textContent = '导入失败：' + err.message;
+              UI.toast(err.message, 'error', 3000);
+            } finally {
+              fileEl.value = '';
+            }
+          };
+          reader.readAsArrayBuffer(f);
+        };
+        fileEl.click();
+        return;
       }
 
       const digestBtn = e.target.closest('#btn-send-digest-now');

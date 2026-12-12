@@ -1049,9 +1049,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T09:33:37.135Z
+ * 生成时间：2026-12-12T09:49:05.872Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：52e0a0fb0158a086
+ * 源文件指纹：798615bba67218a2
  */
 (function (global) {
   var defs = {};
@@ -4984,6 +4984,100 @@ function actionCount(state, session) {
   return 0;
 }
 
+function importTrackingBatch(state, session, payload) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可导入发货单号');
+  const rows = payload && payload.rows;
+  if (!Array.isArray(rows) || !rows.length) throw new Error('请提供要导入的发货单号数据');
+  const now = new Date().toISOString();
+  const audits = [];
+  let updated = 0;
+  let skipped = 0;
+  rows.forEach(function (r) {
+    const orderId = String((r && r.orderId) || '').trim();
+    const carrier = String((r && r.carrier) || '').trim().slice(0, 40) || '快递';
+    const trackingNo = String((r && r.trackingNo) || '').trim().slice(0, 80);
+    if (!orderId || !trackingNo) { skipped++; return; }
+    const order = (state.orders || []).filter(function (o) { return o.id === orderId; })[0];
+    if (!order || ['cancelled', 'rejected'].indexOf(order.status) >= 0) { skipped++; return; }
+    const from = order.status;
+    order.tracking = { carrier: carrier, trackingNo: trackingNo, updatedAt: now, updatedBy: session.id };
+    if (!Array.isArray(order.trackings)) order.trackings = [];
+    if (!order.trackings.some(function (t) { return t.trackingNo === trackingNo; })) {
+      order.trackings.push({ carrier: carrier, trackingNo: trackingNo, updatedAt: now, updatedBy: session.id });
+    }
+    order.shippedAt = order.shippedAt || now;
+    if (order.status === 'supplier' || order.status === 'preparing') {
+      order.status = 'delivering';
+      order.stageStartedAt = now;
+    }
+    updated++;
+    audits.push({
+      orderId: order.id, kind: 'shipping', stage: 'shipping', decision: '导入物流单号',
+      role: '运营管理部（' + session.id + '）', from: from, to: order.status,
+      note: carrier + ' ' + trackingNo, at: now
+    });
+  });
+  if (!updated) throw new Error('未匹配到可更新的有效订单，请检查表格中的订单号与快递单号');
+  return { updated: updated, skipped: skipped, audits: audits };
+}
+
+function confirmReceipt(state, session, payload) {
+  const order = (state.orders || []).filter(function (o) { return o.id === (payload && payload.orderId); })[0];
+  if (!order) throw new Error('找不到订单');
+  if (!session || (session.role !== 'central' && !canAcceptOrder(order, session))) {
+    throw new Error('无权确认该订单收货');
+  }
+  if (['supplier', 'preparing', 'delivering', 'delivered', 'partial'].indexOf(order.status) < 0) {
+    throw new Error('订单当前状态不可确认收货');
+  }
+  const now = new Date().toISOString();
+  const from = order.status;
+  const note = String((payload && payload.note) || '').trim().slice(0, 200);
+  order.status = 'done';
+  order.receivedAt = now;
+  order.receivedBy = session.id;
+  order.receivedByName = session.name;
+  order.receiptNote = note;
+  order.stageStartedAt = now;
+  (order.items || []).forEach(function (x) { x.accepted = Number(x.qty || 0); });
+  return {
+    order: order,
+    audit: {
+      orderId: order.id, kind: 'accept', stage: 'receipt', decision: '确认已收货',
+      role: session.name + '（' + session.id + '）', from: from, to: 'done',
+      note: note || '门店确认到货', at: now
+    }
+  };
+}
+
+function reportDeliveryIssue(state, session, payload) {
+  const order = (state.orders || []).filter(function (o) { return o.id === (payload && payload.orderId); })[0];
+  if (!order) throw new Error('找不到订单');
+  if (!session || (session.role !== 'central' && !canAcceptOrder(order, session))) {
+    throw new Error('无权反馈该订单异常');
+  }
+  if (['supplier', 'preparing', 'delivering', 'delivered', 'partial', 'done'].indexOf(order.status) < 0) {
+    throw new Error('订单当前状态不可反馈到货异常');
+  }
+  const note = String((payload && payload.note) || '').trim();
+  if (note.length < 2 || note.length > 300) throw new Error('请填写2至300字的异常说明');
+  const now = new Date().toISOString();
+  if (!Array.isArray(order.deliveryIssues)) order.deliveryIssues = [];
+  order.deliveryIssues.push({
+    id: 'ISS-' + uid(), at: now, by: session.id, byName: session.name, note: note, status: 'open'
+  });
+  order.hasDeliveryIssue = true;
+  order.lastIssueNote = note;
+  return {
+    order: order,
+    audit: {
+      orderId: order.id, kind: 'accept', stage: 'issue', decision: '反馈到货异常',
+      role: session.name + '（' + session.id + '）', from: order.status, to: order.status,
+      note: note, at: now
+    }
+  };
+}
+
 module.exports = {
   APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
@@ -5002,6 +5096,7 @@ module.exports = {
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
   saveBudgetConfig, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
+  importTrackingBatch, confirmReceipt, reportDeliveryIssue,
   pendingApprovals, actionCount, uid
 };
 
@@ -8399,8 +8494,10 @@ module.exports = {
       const mailBadge = me.role !== 'supplier' && o.status === 'supplier'
         ? (o.mailSentAt ? '<span class="pill good">已发邮件</span>' : '<span class="pill gray">待发邮件</span>')
         : '';
+      const trackBadge = o.tracking && o.tracking.trackingNo ? '<span class="pill info">已发货</span>' : '';
+      const issueBadge = o.hasDeliveryIssue ? '<span class="pill bad">到货异常</span>' : '';
       return '<a class="order-card accent-' + UI.esc(cls) + '" href="#/order/' + UI.esc(o.id) + '">' +
-        '<div class="order-top"><span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + mailBadge +
+        '<div class="order-top"><span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + mailBadge + trackBadge + issueBadge +
           (sla ? '<span class="sla ' + (sla.level === 'overdue' ? 'bad' : 'warn') + '" style="margin-left:auto">' + UI.icon('clock', 'xs') + BIZ.fmt.hoursText(sla.hours) + (sla.level === 'overdue' ? '超时' : '') + '</span>' : '') +
         '</div>' +
         '<div class="order-meta">' + UI.esc(o.purchaseType === 'department' ? ('部门采购 · ' + (o.department || '')) : (domain.isRevenueOrder(o) ? '增值服务 · ' + o.store : o.store)) +
@@ -8547,6 +8644,8 @@ module.exports = {
       !order.mailSentAt &&
       ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'central-approval', 'revenue-approval', 'supplier', 'dept-approval'].indexOf(order.status) >= 0;
     const canReorder = BIZ.perm.can(me, 'order.create');
+    const canReceipt = (me.role === 'central' || domain.canAcceptOrder(order, me)) &&
+      ['supplier', 'preparing', 'delivering', 'delivered', 'partial'].indexOf(order.status) >= 0;
     const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
     const canClose = me.role === 'central' &&
       ['supplier', 'preparing'].indexOf(order.status) >= 0 &&
@@ -8586,6 +8685,9 @@ module.exports = {
       (order.status === 'rejected' && order.rejectReason
         ? '<div class="alert mt12">' + UI.icon('alert', 'sm') + '<span>驳回原因：' + UI.esc(order.rejectReason) + '</span></div>'
         : '') +
+      (order.deliveryIssues && order.deliveryIssues.length
+        ? '<div class="alert mt12">' + UI.icon('alert', 'sm') + '<span>到货异常：' + UI.esc(order.deliveryIssues[order.deliveryIssues.length - 1].note) + '</span></div>'
+        : '') +
 
       '<div class="card card-pad mt12">' +
         '<div class="section-title mb8">单据信息</div>' +
@@ -8597,6 +8699,12 @@ module.exports = {
         (order.mailSentAt || order.status === 'supplier'
           ? '<div class="kv"><span class="k">邮件通知</span><span class="v">' +
               (order.mailSentAt ? ('已于 ' + UI.esc(BIZ.fmt.fullTime(order.mailSentAt)) + ' 发给供应商') : '待定时汇总发送给供应商') +
+            '</span></div>'
+          : '') +
+        (order.tracking && order.tracking.trackingNo
+          ? '<div class="kv"><span class="k">物流单号</span><span class="v">' +
+              UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
+              ' <button class="btn ghost xs" type="button" id="copy-tracking" style="margin-left:6px">复制</button>' +
             '</span></div>'
           : '') +
         (order.note ? '<div class="kv"><span class="k">备注</span><span class="v">' + UI.esc(order.note) + '</span></div>' : '') +
@@ -8650,8 +8758,10 @@ module.exports = {
         (canReorder ? '<button class="btn ghost" id="btn-reorder">再次下单</button>' : '') +
         (canCancel ? '<button class="btn danger" id="btn-cancel">撤销</button>' : '') +
         (canClose ? '<button class="btn danger" id="btn-close">关闭订单</button>' : '') +
+        (canReceipt ? '<button class="btn ghost" id="btn-report-issue">反馈异常</button>' : '') +
+        (canReceipt ? '<button class="btn primary" id="btn-confirm-receipt">确认已收货</button>' : '') +
         (pendingApprovals ? '<button class="btn primary" id="btn-approve">去审批</button>' : '') +
-        (!canReorder && !canCancel && !canClose && !pendingApprovals
+        (!canReorder && !canCancel && !canClose && !canReceipt && !pendingApprovals
           ? '<button class="btn ghost" style="flex:1" onclick="history.back()">返回</button>'
           : '') +
       '</div>' +
@@ -8659,6 +8769,46 @@ module.exports = {
 
     const copyBtn = root.querySelector('#copy-id');
     if (copyBtn) copyBtn.onclick = function () { UI.copy(order.id); };
+
+    const copyTrackBtn = root.querySelector('#copy-tracking');
+    if (copyTrackBtn && order.tracking) copyTrackBtn.onclick = function () { UI.copy(order.tracking.trackingNo); };
+
+    const receiptBtn = root.querySelector('#btn-confirm-receipt');
+    if (receiptBtn) receiptBtn.onclick = function () {
+      UI.confirm({
+        title: '确认已收到全部货物？',
+        sub: '确认后订单将标记为「已完成」，无需再拍照或逐品填数量。',
+        okText: '确认已收货'
+      }).then(function (ok) {
+        if (!ok) return;
+        try {
+          App.mutate(function (st, ses) { return BIZ.domain.confirmReceipt(st, ses, { orderId: order.id }); });
+          UI.toast('已确认收货，订单已完成', 'good');
+          App.reload();
+        } catch (e) { UI.toast(e.message, 'error', 2600); }
+      });
+    };
+
+    const issueBtn = root.querySelector('#btn-report-issue');
+    if (issueBtn) issueBtn.onclick = function () {
+      UI.sheet({
+        title: '反馈到货异常 · ' + order.id,
+        sub: '提交后系统将自动发送异常邮件通知供应商与运营管理部。',
+        body: '<div class="field"><div class="label">异常说明<span class="req">*</span></div>' +
+          '<textarea class="textarea" id="issue-note" maxlength="300" placeholder="例如：少发 2 箱抽纸，或外箱破损"></textarea></div>',
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '提交并通知供应商', cls: 'primary', onClick: function (s) {
+              const note = (s.body.querySelector('#issue-note').value || '').trim();
+              try {
+                App.mutate(function (st, ses) { return BIZ.domain.reportDeliveryIssue(st, ses, { orderId: order.id, note: note }); });
+                UI.toast('已记录异常并通知供应商', 'good');
+                App.reload();
+              } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
+            } }
+        ]
+      });
+    };
 
     const reorder = root.querySelector('#btn-reorder');
     if (reorder) reorder.onclick = function () {
@@ -10406,6 +10556,12 @@ module.exports = {
                 if (it.supplier !== csup && o.contractRef !== cid) return;
                 const qty = Number(it.qty || 0);
                 const price = Number(it.price || 0);
+                const trackStr = o.tracking && o.tracking.trackingNo
+                  ? ((o.tracking.carrier ? o.tracking.carrier + ' ' : '') + o.tracking.trackingNo)
+                  : '';
+                const receiptStatus = o.status === 'done' ? '已收货'
+                  : (trackStr ? '已发货' : (o.mailSentAt ? '已发单待发货' : '审批中/待发单'));
+                const issueStr = (o.deliveryIssues || []).map(function (iss) { return iss.note; }).join('；');
                 rows.push([
                   o.id,
                   (o.createdAt || '').slice(0, 19).replace('T', ' '),
@@ -10424,14 +10580,17 @@ module.exports = {
                   o.receiver || '',
                   o.phone || '',
                   o.address || '',
-                  o.note || ''
+                  o.note || '',
+                  trackStr,
+                  receiptStatus,
+                  issueStr
                 ]);
               });
             });
             if (!rows.length) { UI.toast('该合同在所选月份暂无有效下单明细', 'warn'); return; }
             UI.exportCSV(
               '合同下单明细_' + cid + '_' + (monthVal === 'all' ? '全部' : monthVal) + '.csv',
-              ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '单价(元)', '下单金额(元)', '收货人', '联系电话', '收货地址', '备注'],
+              ['订单号', '下单时间', '门店/部门', '战区', '订单状态', '预算科目', '供应商', '物资编号', '物资名称', '规格/选项', '单位', '下单数量', '单价(元)', '下单金额(元)', '收货人', '联系电话', '收货地址', '备注', '快递单号', '收货状态', '异常备注'],
               rows
             );
           };
@@ -11928,6 +12087,17 @@ module.exports = {
       })();
 
       return '<div class="card card-pad mb12">' +
+          '<div class="section-title mb8">批量导入供应商发货单号（CSV）</div>' +
+          '<div class="tiny muted" style="line-height:1.7">供应商在每日汇总 CSV 后两列填写「快递公司」「快递单号」并回传后，可在此一键导入，订单将自动同步物流单号给门店。</div>' +
+          '<div class="row wrap mt8" style="gap:8px;align-items:center">' +
+            '<input type="file" id="csv-tracking-file" accept=".csv,text/csv" style="display:none">' +
+            '<button class="btn primary sm" type="button" id="btn-import-tracking">选择发货回执 CSV 并导入</button>' +
+            '<button class="btn ghost sm" type="button" id="btn-tracking-tpl">下载回执模板 CSV</button>' +
+            '<span class="tiny muted" id="tracking-import-msg"></span>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card card-pad mb12">' +
           '<div class="section-title mb8">邮件发送设置</div>' +
           '<div class="tiny muted" style="line-height:1.7">订单审批通过、转入供应商待接单时，系统自动发邮件通知对应供应商，并附上印刷品画面源文件。' +
             '供应商收到后线下备货，中台在系统里代登记接单与发货。当前状态：<b>' + (configured ? '已配置' : '未配置') + '</b>' +
@@ -12227,6 +12397,71 @@ module.exports = {
           UI.toast('审批规则已保存并即时生效', 'good');
           render();
         } catch (err) { UI.toast(err.message, 'error', 2800); }
+      }
+
+      const tplBtn = e.target.closest('#btn-tracking-tpl');
+      if (tplBtn) {
+        UI.exportCSV('发货单号回执模板.csv', ['订单号', '快递公司', '快递单号'], [['SQ-0001', '顺丰速运', 'SF1234567890']]);
+        return;
+      }
+
+      const impTrackBtn = e.target.closest('#btn-import-tracking');
+      if (impTrackBtn) {
+        const fileEl = root.querySelector('#csv-tracking-file');
+        if (!fileEl) return;
+        fileEl.onchange = function () {
+          const f = fileEl.files && fileEl.files[0];
+          if (!f) return;
+          const msgEl = root.querySelector('#tracking-import-msg');
+          const parseCsvText = function (text) {
+            const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
+            if (lines.length < 2) return [];
+            const splitLine = function (line) {
+              const out = []; let cur = ''; let q = false;
+              for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                  if (q && line[i + 1] === '"') { cur += '"'; i++; }
+                  else q = !q;
+                } else if (ch === ',' && !q) { out.push(cur.trim()); cur = ''; }
+                else cur += ch;
+              }
+              out.push(cur.trim());
+              return out;
+            };
+            const hdr = splitLine(lines[0]);
+            const idxId = hdr.findIndex(function (h) { return /订单号|orderId/i.test(h); });
+            const idxCar = hdr.findIndex(function (h) { return /快递公司|物流公司|carrier/i.test(h); });
+            const idxNo = hdr.findIndex(function (h) { return /快递单号|运单号|tracking/i.test(h); });
+            if (idxId < 0 || idxNo < 0) throw new Error('CSV 表头需包含「订单号」与「快递单号」列');
+            return lines.slice(1).map(function (l) {
+              const cols = splitLine(l);
+              return { orderId: cols[idxId] || '', carrier: idxCar >= 0 ? (cols[idxCar] || '') : '', trackingNo: cols[idxNo] || '' };
+            });
+          };
+          const reader = new FileReader();
+          reader.onload = function () {
+            try {
+              const buf = new Uint8Array(reader.result);
+              let text = new TextDecoder('utf-8').decode(buf);
+              if (text.indexOf('\uFFFD') >= 0) {
+                try { text = new TextDecoder('gbk').decode(buf); } catch (e2) { /* fallback */ }
+              }
+              const rows = parseCsvText(text);
+              const res = App.mutate(function (st, ses) { return domain.importTrackingBatch(st, ses, { rows: rows }); });
+              if (msgEl) msgEl.textContent = '成功导入 ' + res.updated + ' 笔（跳过 ' + res.skipped + ' 行）';
+              UI.toast('已成功导入 ' + res.updated + ' 笔订单的物流单号', 'good', 2800);
+            } catch (err) {
+              if (msgEl) msgEl.textContent = '导入失败：' + err.message;
+              UI.toast(err.message, 'error', 3000);
+            } finally {
+              fileEl.value = '';
+            }
+          };
+          reader.readAsArrayBuffer(f);
+        };
+        fileEl.click();
+        return;
       }
 
       const digestBtn = e.target.closest('#btn-send-digest-now');

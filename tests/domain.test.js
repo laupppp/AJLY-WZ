@@ -886,3 +886,33 @@ test('21. 已邮件发送供应商的订单仅超管或原审批人可关闭', (
   domain.closeOrder(st, admin, { orderId: order.id, reason: '需求变更' });
   assert.equal(order.status, 'cancelled');
 });
+
+test('22. 方案三闭环：中台导入物流单号 → 门店反馈异常 → 门店确认已收货完结', () => {
+  const st = clone(SEED_STATE);
+  st.orders = [];
+  const order = domain.createStoreOrder(st, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 2 }],
+    details: { address: '萃云阁店', receiver: '店长', phone: '13800138000' }
+  }).order;
+  approveToSupplier(st, order);
+  assert.equal(order.status, 'supplier');
+
+  // 中台导入快递单号
+  const imp = domain.importTrackingBatch(st, C, {
+    rows: [{ orderId: order.id, carrier: '顺丰速运', trackingNo: 'SF88889999' }]
+  });
+  assert.equal(imp.updated, 1);
+  assert.equal(order.status, 'delivering');
+  assert.equal(order.tracking.trackingNo, 'SF88889999');
+
+  // 门店反馈到货异常
+  domain.reportDeliveryIssue(st, S, { orderId: order.id, note: '外箱轻微破损，少1包纸巾' });
+  assert.equal(order.hasDeliveryIssue, true);
+  assert.equal(order.deliveryIssues.length, 1);
+
+  // 门店一键确认已收货完结
+  domain.confirmReceipt(st, S, { orderId: order.id, note: '已补齐收货' });
+  assert.equal(order.status, 'done');
+  assert.ok(order.receivedAt);
+});
