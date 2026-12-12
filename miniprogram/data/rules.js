@@ -1,13 +1,13 @@
 // 可由运营管理部在「中台操作台」维护的规则默认值（纯数据，H5 与小程序共用）
 // 实际生效值存放在 state.approvalConfig / state.contracts，缺省时回落到这里。
 
-// 门店下单审批规则
+// 门店审批规则：审批链固定为「战区负责人 → 按物料合同类型的中台审批人」，与订单金额无关。
+// 下列金额档位仅用于预算核算与防拆单定档（含档位展示），不参与审批分流。
 const APPROVAL_DEFAULT = {
-  autoMax: 500,          // 小额上限（元）：≤ 此金额且在预算内的单可批量通过 / 可选免审直发
-  regionMax: 2000,       // 战区终审上限（元）：超过即需运营管理部金额审批
+  autoMax: 500,          // 预算核算小额档位（元）
+  regionMax: 2000,       // 预算核算大额档位（元）
   splitGuard: true,      // 防拆单：按「近 N 天同门店同科目累计金额」定档
   splitDays: 3,          // 防拆单统计窗口（天）
-  autoSkipReview: false, // 小额且预算内的单是否免战区审核直接发送供应商（默认关闭）
   supplierEmailMode: false, // 邮件协同模式（免供应商登录）：门店可直接验收已发单订单，对账单可邮件确认后直接锁定
   supplierMailDigest: false, // 每日定时汇总发单邮件（替代逐单发信）
   supplierMailDigestHour: 16 // 每日汇总发送时间（0-23 点，默认 16 点）

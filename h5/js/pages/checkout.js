@@ -257,7 +257,7 @@
       const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
       return !!(p && (p.businessType === 'revenue' || p.category === '增值服务'));
     });
-    // 信息分层：门店只看本店预算，机动池/审批阈值/合同口径只给中台看
+    // 信息分层：门店只看本店预算，机动池/预算核算阈值/合同口径只给中台看
     const showInternal = !isDept && me.role === 'central';
 
     function quoteOf() {

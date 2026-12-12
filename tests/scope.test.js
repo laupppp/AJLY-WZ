@@ -76,6 +76,15 @@ test('普通中台默认只看自己提交 + 待自己审批 + 自己审批过�
   assert.deepEqual(out.serverAudit.map((a) => a.orderId).filter(Boolean), ['O3']);
 });
 
+test('历史金额审批节点不再按金额档位挡住中台：tier=region 也可见可审', () => {
+  const st = makeState();
+  st.orders[0].status = 'done';
+  st.orders[1].status = 'amount-approval'; st.orders[1].tier = 'region'; // O2 历史节点
+  st.orders[2].status = 'done';
+  const out = scope.visibleState(st, CENTRAL);
+  assert.ok(ids(out).includes('O2'), '普通中台应能看到历史金额审批节点订单');
+});
+
 test('店长只看本门店，即使 profile 带 zone 也不看整个战区', () => {
   const out = scope.visibleState(makeState(), STORE_A);
   assert.deepEqual(ids(out), ['O1']);

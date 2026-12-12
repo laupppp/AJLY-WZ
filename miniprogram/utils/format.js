@@ -3,7 +3,7 @@ const STATUS_MAP = {
   'order-review': { label: '待战区审核', cls: 'warn' },
   'budget-region': { label: '待战区预算审批', cls: 'warn' },
   'budget-central': { label: '待运营管理部核定预算', cls: 'warn' },
-  'amount-approval': { label: '待金额审批', cls: 'warn' },
+  'amount-approval': { label: '待中台审批（历史节点）', cls: 'warn' },
   'dept-approval': { label: '待运营管理部确认', cls: 'warn' },
   'central-approval': { label: '待中台审批', cls: 'warn' },
   'revenue-approval': { label: '待增值服务审批', cls: 'warn' },
@@ -25,7 +25,7 @@ const FLOW_LABEL = {
   'order-review': '战区负责人审核订单',
   'budget-region': '战区预算追加审批',
   'budget-central': '运营管理部预算核定',
-  'amount-approval': '采购金额审批',
+  'amount-approval': '运营管理部审批（历史节点）',
   'dept-approval': '运营管理部确认部门采购',
   'central-approval': '运营管理部按物料类型审批',
   'revenue-approval': '运营管理部审批增值服务采购',
@@ -53,12 +53,13 @@ const ROLE_LABEL = {
 
 // 金额分档仅用于预算/防拆单核算展示，不再决定审批跳级：
 // 所有门店单统一「战区负责人 → 中台按物料类型审批 → 供应商」。
+// 预算核算档位标签：只用于展示，不表示审批层级
 const TIER_LABEL = {
-  auto: '门店日常采购',
-  region: '门店采购 · 需战区审核',
-  central: '门店采购 · 需上级审核',
-  department: '部门采购 · 运管确认（合同总额上限）',
-  revenue: '增值服务 · 运营部审批（不占预算）'
+  auto: '预算档位 · 日常采购',
+  region: '预算档位 · 标准采购',
+  central: '预算档位 · 大额采购',
+  department: '部门采购 · 合同总额上限',
+  revenue: '增值服务 · 创收采购（不占预算）'
 };
 
 function statusLabel(status) {

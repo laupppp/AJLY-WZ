@@ -58,7 +58,7 @@
       '<div class="card card-pad mt12">' +
         '<a class="tbl-link" href="#/guide" style="display:flex;align-items:center;justify-content:space-between">' +
           '<span><span class="section-title">采购说明</span>' +
-          '<span class="tiny muted" style="display:block;margin-top:4px">流程、审批分级、预算规则与结算口径</span></span>' +
+          '<span class="tiny muted" style="display:block;margin-top:4px">流程、审批链、预算规则与结算口径</span></span>' +
           UI.icon('right', 'sm') + '</a>' +
       '</div>' +
 

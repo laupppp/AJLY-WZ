@@ -51,7 +51,7 @@
 
       '<div class="card card-pad mt12">' +
         '<div class="section-title mb8">审批链（按物料合同类型）</div>' +
-        '<div class="small muted" style="margin:-4px 0 12px">金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料</div>' +
+        '<div class="small muted" style="margin:-4px 0 12px">审批只看物料合同类型，金额档位仅用于预算核算；一张订单只能包含同一类物料</div>' +
         APPROVAL_PATHS.map(function (t) {
           return '<div class="grow-row"><span class="gr">' + UI.esc(t.range) + '</span>' +
             '<span class="gcol"><span class="gt">' + UI.esc(t.path) + '</span>' +

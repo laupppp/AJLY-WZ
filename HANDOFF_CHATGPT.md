@@ -114,11 +114,11 @@ h5/
 ### 订单状态机
 
 ```
-下单 ──> order-review（待战区审核；开启小额免审时 ≤autoMax 预算内可直发 supplier）
-          ├─ 未超预算 & ≤500 ─────> supplier（待供应商接单）
-          ├─ 未超预算 & 500–2000 ─> supplier（战区一步终审合并金额审批）
-          ├─ 未超预算 & >2000 ────> amount-approval（中台金额审批）
-          └─ 超预算（在可核定上限内）──> budget-central（中台一步核定预算兼金额审批）──> supplier
+下单 ──> order-review（所有门店单一律先过战区负责人，与订单金额无关）
+          └─ 战区通过 ──> central-approval / revenue-approval（按物料合同类型由指定中台账号审批）
+                          印刷品→刘鹏、社群活动→李华、增值服务→谢文涛、客诉类任意中台
+                          超预算订单在这一步一并核定追加额度 ──> supplier（待供应商接单）
+amount-approval / budget-central / budget-region 仅为历史订单兼容节点，统一由中台收口
 supplier ──> preparing ──> delivering ──> （验收）
 验收完成后：
   全部验收完 ──> settle-pending（待门店确认结算）
@@ -145,7 +145,7 @@ accepted ──对账生成并锁定──> done
 | `settleActorOf(order, me)` | 谁能填这笔结算（'store' / 'department' / null） |
 | `pendingSettleOrders(state, me)` | 「待填结算 / 待确认结算」列表 |
 | `actionCount(state, me)` | 导航徽标与首页「待办」数（含审核、验收、结算） |
-| `approveOrder(state, me, {orderId, stage, pass, note, ...})` | 审批（stage: order-review / budget-region / budget-central / amount-approval） |
+| `approveOrder(state, me, {orderId, stage, pass, note, ...})` | 审批（stage: order-review / central-approval / revenue-approval；budget-region / budget-central / amount-approval 仅历史兼容） |
 
 ### 预算
 

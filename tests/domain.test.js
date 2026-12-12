@@ -49,9 +49,9 @@ function approveToSupplier(st, order) {
   if (order.status === 'budget-central') {
     domain.approveOrder(st, C, { orderId: order.id, stage: 'budget-central', pass: true });
   }
+  // 兼容仍停留在历史审批节点的老订单：统一由中台收口，不再按金额档位判审批人
   if (order.status === 'amount-approval') {
-    const actor = order.tier === 'region' ? R : C;
-    domain.approveOrder(st, actor, { orderId: order.id, stage: 'amount-approval', pass: true });
+    domain.approveOrder(st, C, { orderId: order.id, stage: 'amount-approval', pass: true });
   }
   assert.equal(order.status, 'supplier');
 }
@@ -314,21 +314,35 @@ test('6. 门店单统一两级审批：战区 → 中台按物料类型，金额
   }), /可核定上限/);
 });
 
-test('7. 小额免审直发已停用：开启开关后仍须战区审核', () => {
+test('7. 审批只看物料类型不看金额：小额免审字段已废弃，历史金额节点不再按档位判审批人', () => {
   const st = clone(SEED_STATE);
   st.orders = [];
   const resCfg = domain.saveApprovalConfig(st, C, { autoSkipReview: true });
   assert.ok(resCfg.audit && resCfg.audit.kind === 'rules');
+  assert.equal(st.approvalConfig.autoSkipReview, undefined, '小额免审字段不再写入配置');
+  assert.equal(domain.approvalConfigOf(st).autoSkipReview, false, '读取时固定为 false（仅兼容历史 state）');
 
   const { order } = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
-    items: [{ id: 'OP-001', qty: 1 }], // ¥125 <= 500
+    items: [{ id: 'OP-001', qty: 1 }], // ¥125，预算核算档位 auto
     details: { address: 'a', receiver: 'b' }
   });
   assert.equal(order.status, 'order-review');
   assert.equal(order.regionApproved, false);
   domain.approveOrder(st, R, { orderId: order.id, stage: 'order-review', pass: true });
   assert.equal(order.status, 'central-approval');
+
+  // 历史 amount-approval 节点：即使档位为 region，也只能由中台审批
+  const legacy = domain.createStoreOrder(st, S, {
+    store: '萃云阁店', items: [{ id: 'OP-001', qty: 1 }],
+    details: { address: 'a', receiver: 'b' }
+  }).order;
+  legacy.status = 'amount-approval';
+  legacy.tier = 'region';
+  assert.throws(() => domain.approveOrder(st, R, { orderId: legacy.id, stage: 'amount-approval', pass: true }), /运营管理部/);
+  domain.approveOrder(st, C, { orderId: legacy.id, stage: 'amount-approval', pass: true });
+  assert.equal(legacy.status, 'supplier');
+  assert.equal(legacy.centralApproved, true);
 });
 
 test('8. 防拆单累计定档：同门店同科目连续小额单触发升级，跨科目与关闭开关不误升', () => {

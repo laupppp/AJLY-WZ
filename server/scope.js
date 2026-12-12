@@ -23,9 +23,8 @@ function asSet(arr) {
 function centralApprovable(o, profile) {
   const me = String(profile.id || '');
   const status = o.status;
-  // 预算内中台确认 / 金额审批（非战区档）
-  if (['budget-central', 'dept-approval'].indexOf(status) >= 0) return true;
-  if (status === 'amount-approval' && o.tier !== 'region') return true;
+  // 历史节点统一由中台收口：不再按金额档位区分可见与可审批
+  if (['budget-central', 'dept-approval', 'amount-approval'].indexOf(status) >= 0) return true;
   // 增值服务：仅指定审批人
   if (status === 'revenue-approval') {
     return me && String(o.revenueApprover || '') === me;

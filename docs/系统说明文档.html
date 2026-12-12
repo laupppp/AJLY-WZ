@@ -212,7 +212,7 @@ footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:v
   <!-- 3 -->
   <section id="s3">
     <h2><span class="num">3</span>业务流程全链路 <span class="en">WORKFLOW</span></h2>
-    <p class="lead">一张订单从生成到锁定，要经过下单 → 审批 → 配送 → 验收 → 结算 → 对账六个阶段。所有门店单统一走「战区负责人 → 中台按物料类型审批 → 供应商」两步，金额分档不再决定审批跳级。</p>
+    <p class="lead">一张订单从生成到锁定，要经过下单 → 审批 → 配送 → 验收 → 结算 → 对账六个阶段。所有门店单统一走「战区负责人 → 中台按物料类型审批 → 供应商」两步，审批只看物料合同类型，与订单金额无关。</p>
     <div class="chain">
       <div class="row"><span class="tag">下单</span><span>门店/部门选货结算 → 提交，进入 <code>order-review</code> 待战区审核；一张单只能包含同一类物料，混单需分开下单</span></div>
       <div class="row"><span class="tag g">审批</span><span>第一关战区负责人审核（所有门店单必经，含增值服务）；第二关 <code>central-approval</code> / <code>revenue-approval</code> 按物料类型由指定中台账号审批，超预算订单在这一步一并核定追加额度</span></div>
@@ -234,8 +234,8 @@ footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:v
         <tr><td>超「科目可用 + 机动池」上限</td><td><span class="pill p-red">直接拦截</span></td><td>无法提交，需拆分或转专项采购</td></tr>
       </tbody>
     </table>
-    <div class="note warn"><b>金额分档与防拆单</b>金额档位、近 N 天同店同科目累计仍用于预算核算与展示，但不再决定审批跳级；审批链固定为上面的两级，不再有小额免审直发。印刷品 / 社群活动 / 增值服务的审批人账号可在中台操作台「审批规则配置」维护。</div>
-    <div class="note tip"><b>门店看到的话术是"人话"</b>门店结算页只显示本店各科目预算剩余、本单金额和审批路径，不再出现机动池金额、审批金额阈值、防拆单累计、框架合同与供应商名单——这些是中台核账口径，中台登录仍看完整明细。预算校验与合同上限拦截保持不变。</div>
+    <div class="note warn"><b>金额档位仅用于预算核算</b>金额档位、近 N 天同店同科目累计只用于预算核算与展示，不参与审批分流；审批链固定为上面的两级，不再有小额免审直发或按金额跳级。印刷品 / 社群活动 / 增值服务的审批人账号可在中台操作台「审批规则配置」维护。</div>
+    <div class="note tip"><b>门店看到的话术是"人话"</b>门店结算页只显示本店各科目预算剩余、本单金额和审批路径，不再出现机动池金额、预算档位阈值、防拆单累计、框架合同与供应商名单——这些是中台核账口径，中台登录仍看完整明细。预算校验与合同上限拦截保持不变。</div>
   </section>
 
   <!-- 4 -->

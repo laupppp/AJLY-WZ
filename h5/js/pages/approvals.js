@@ -92,7 +92,7 @@
           '<span class="order-amt">¥' + UI.money(o.total) + '</span></div>' +
         (g && g.needed > 0
           ? (g.ok
-              ? '<div class="ap-budget">需从机动池追加 <b>¥' + UI.money(g.needed) + '</b>，余额 ¥' + UI.money(g.flex) + '（一步完成核定与金额审批）</div>'
+              ? '<div class="ap-budget">需从机动池追加 <b>¥' + UI.money(g.needed) + '</b>，余额 ¥' + UI.money(g.flex) + '（一步完成预算核定）</div>'
               : '<div class="ap-budget bad">需追加 <b>¥' + UI.money(g.needed) + '</b> · 机动池 ¥' + UI.money(g.flex) +
                 ' · 还差 <b>¥' + UI.money(g.short) + '</b></div>')
           : '') +

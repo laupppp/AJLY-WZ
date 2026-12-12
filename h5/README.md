@@ -29,8 +29,8 @@ URL 加 `?as=<账号ID>` 可跳过选择页，方便演示与自测：
 | 账号 ID | 角色 | 能做什么 |
 | --- | --- | --- |
 | `TEST-STORE-A` / `TEST-STORE-B` | 门店店长 | 下单、草稿、验收、撤销 |
-| `TEST-REGION-A` / `TEST-REGION-B` | 战区负责人 | 本战区 500–2000 元审批 |
-| `TEST-CENTRAL` | 运营管理部（中台） | 预算核定、部门批次确认、对账 |
+| `TEST-REGION-A` / `TEST-REGION-B` | 战区负责人 | 本战区门店单第一道审核 |
+| `TEST-CENTRAL` | 运营管理部（中台） | 按物料类型审批、预算核定、部门批次确认、对账 |
 | `TEST-DEPT-09` | 职能部门采购员 | 部门采购（统一由运营管理部确认） |
 | `TEST-SUPPLIER-1` / `TEST-SUPPLIER-2` | 供应商 | 接单、登记发货、对账确认 |
 

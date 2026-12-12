@@ -85,13 +85,11 @@ Page({
         };
         // 战区审核节点：提前说明通过后会去哪，避免审批人担心一次点过头
         if (o.status === 'order-review') {
+          const typeText = domain.APPROVAL_TYPE_LABEL[o.approvalType] || '物料采购';
+          const nextApprover = domain.approverName(o.approvalAssignee || o.revenueApprover || '运营管理部');
           row.reviewHint = o.overPending
-            ? '通过后转运营管理部核定预算（已超科目额度 ¥' + fmt.money(o.overAmount) + '）'
-            : o.tier === 'auto'
-              ? '通过后直接发送供应商（500 元以内免金额审批）'
-              : o.tier === 'region'
-                ? '通过后转战区金额审批（500-2000 元）'
-                : '通过后转运营管理部金额审批（2000 元以上）';
+            ? '通过后转中台按物料类型审批（' + typeText + ' → ' + nextApprover + '），并核定超科目额度 ¥' + fmt.money(o.overAmount)
+            : '通过后转中台按物料类型审批：' + typeText + ' → ' + nextApprover;
         }
         // 预算核定节点：提前算清缺口，避免点"通过"才发现机动池不够
         if (o.status === 'budget-central') {

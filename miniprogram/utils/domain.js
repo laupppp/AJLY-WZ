@@ -583,7 +583,10 @@ function restoreCatalogItem(state, session, id) {
   };
 }
 
-/* ------------------- 门店审批规则配置 ------------------- */
+/* ------------------- 门店审批规则配置 -------------------
+ * 审批人只由「节点（战区 / 中台）」与「物料合同类型」决定，不看订单金额。
+ * autoMax / regionMax / splitGuard 仅用于预算核算档位与防拆单定档，不参与审批分流。
+ */
 function approvalConfigOf(state) {
   const raw = (state && state.approvalConfig) || {};
   const autoMax = isFinite(Number(raw.autoMax)) ? round2(Number(raw.autoMax)) : APPROVAL_DEFAULT.autoMax;
@@ -594,7 +597,7 @@ function approvalConfigOf(state) {
     regionMax: Math.max(autoMax, regionMax),
     splitGuard: raw.splitGuard === undefined ? APPROVAL_DEFAULT.splitGuard : !!raw.splitGuard,
     splitDays: Math.max(1, Math.min(31, splitDays)),
-    autoSkipReview: raw.autoSkipReview === undefined ? APPROVAL_DEFAULT.autoSkipReview : !!raw.autoSkipReview,
+    autoSkipReview: false, // 已废弃字段：仅为兼容历史 state 保留读取，审批链不再有小额免审直发
     supplierEmailMode: raw.supplierEmailMode === undefined ? APPROVAL_DEFAULT.supplierEmailMode : !!raw.supplierEmailMode,
     supplierMailDigest: raw.supplierMailDigest === undefined ? APPROVAL_DEFAULT.supplierMailDigest : !!raw.supplierMailDigest,
     supplierMailDigestHour: isFinite(Number(raw.supplierMailDigestHour))
@@ -614,10 +617,10 @@ function saveApprovalConfig(state, session, payload) {
   const regionMax = p.regionMax === undefined ? cur.regionMax : round2(Number(p.regionMax));
   const splitDays = p.splitDays === undefined ? cur.splitDays : Math.round(Number(p.splitDays));
   if (!isFinite(autoMax) || autoMax < APPROVAL_LIMITS.autoMax[0] || autoMax > APPROVAL_LIMITS.autoMax[1]) {
-    throw new Error('小额上限需在 ' + APPROVAL_LIMITS.autoMax[0] + ' 到 ' + APPROVAL_LIMITS.autoMax[1] + ' 元之间');
+    throw new Error('预算核算小额档位需在 ' + APPROVAL_LIMITS.autoMax[0] + ' 到 ' + APPROVAL_LIMITS.autoMax[1] + ' 元之间');
   }
   if (!isFinite(regionMax) || regionMax < autoMax || regionMax > APPROVAL_LIMITS.regionMax[1]) {
-    throw new Error('战区终审上限需不小于小额上限，且不超过 ' + APPROVAL_LIMITS.regionMax[1] + ' 元');
+    throw new Error('预算核算大额档位需不小于小额档位，且不超过 ' + APPROVAL_LIMITS.regionMax[1] + ' 元');
   }
   if (!isFinite(splitDays) || splitDays < APPROVAL_LIMITS.splitDays[0] || splitDays > APPROVAL_LIMITS.splitDays[1]) {
     throw new Error('防拆单统计天数需在 1 到 31 天之间');
@@ -627,7 +630,6 @@ function saveApprovalConfig(state, session, payload) {
     regionMax: regionMax,
     splitGuard: p.splitGuard === undefined ? cur.splitGuard : !!p.splitGuard,
     splitDays: splitDays,
-    autoSkipReview: p.autoSkipReview === undefined ? cur.autoSkipReview : !!p.autoSkipReview,
     supplierEmailMode: p.supplierEmailMode === undefined ? cur.supplierEmailMode : !!p.supplierEmailMode,
     supplierMailDigest: p.supplierMailDigest === undefined ? cur.supplierMailDigest : !!p.supplierMailDigest,
     supplierMailDigestHour: p.supplierMailDigestHour === undefined
@@ -646,8 +648,7 @@ function saveApprovalConfig(state, session, payload) {
       note: '门店单统一：战区负责人 → 中台按物料类型审批；印刷品→' + approverName(state.approvalConfig.printApprover) +
         '，社群活动→' + approverName(state.approvalConfig.communityApprover) +
         '，增值服务→' + approverName(state.approvalConfig.revenueApprover) + '，客诉类任意中台' +
-        (state.approvalConfig.splitGuard ? '；防拆单' + splitDays + '天（仅核算，不改变审批链）' : '；关闭防拆单') +
-        (state.approvalConfig.autoSkipReview ? '；小额免审直发已停用' : ''),
+        (state.approvalConfig.splitGuard ? '；防拆单' + splitDays + '天（仅预算核算，不改变审批链）' : '；关闭防拆单'),
       at: now
     }
   };
@@ -1234,7 +1235,7 @@ function computeQuote(state, input) {
   const maxSupportCents = availableCents + flexCents;
   const hardOver = overAmountCents > flexCents;
 
-  // 审批定档：支持中台自定义阈值 + 近 N 天同店同科目累计防拆单
+  // 预算核算档位：中台自定义阈值 + 近 N 天同店同科目累计防拆单（不参与审批分流）
   const ac = approvalConfigOf(state);
   const autoMaxCents = cents(ac.autoMax);
   const regionMaxCents = cents(ac.regionMax);
@@ -1244,7 +1245,7 @@ function computeQuote(state, input) {
   const rawTier = totalCents <= autoMaxCents ? 'auto' : totalCents <= regionMaxCents ? 'region' : 'central';
   const tier = basisCents <= autoMaxCents ? 'auto' : basisCents <= regionMaxCents ? 'region' : 'central';
   const splitUpgraded = ac.splitGuard && tier !== rawTier;
-  // 金额分档只用于预算/防拆单核算，不再决定审批跳级：所有门店单一律先过战区。
+  // 档位只用于预算/防拆单核算与展示；审批首节点固定为战区，审批人只看物料合同类型。
   const nextStep = 'order-review';
 
   let pathText = '';
@@ -1255,7 +1256,7 @@ function computeQuote(state, input) {
       '审批，通过后发送供应商' + (overAmountCents > 0 ? '；本单超预算需在中台审批时一并核定追加额度' : '');
   }
 
-  // 门店视角话术：只讲本店预算与流程，不带机动池金额、审批阈值、防拆单累计、合同额度。
+  // 门店视角话术：只讲本店预算与流程，不带机动池金额、预算档位阈值、防拆单累计、合同额度。
   // 中台/审批端继续用上面的 pathText，门店下单端用这份，避免把内部口径暴露给门店。
   let storePathText = '';
   if (hardOver) {
@@ -1265,7 +1266,8 @@ function computeQuote(state, input) {
   } else {
     storePathText = '本单提交后先由战区负责人审核，再由运营管理部审批，通过后发送供应商';
   }
-  const STORE_TIER_LABEL = { auto: '门店日常采购', region: '门店采购 · 需战区审核', central: '门店采购 · 需上级审核' };
+  // 档位标签只反映预算核算口径，不再暗示审批层级
+  const STORE_TIER_LABEL = { auto: '预算档位 · 日常采购', region: '预算档位 · 标准采购', central: '预算档位 · 大额采购' };
   const storeView = {
     tierLabel: STORE_TIER_LABEL[tier],
     pathText: storePathText,
@@ -1638,15 +1640,15 @@ function approveDepartmentGroup(state, session, groupId, pass, noteText) {
   return { count: orders.length, status: pass ? 'supplier' : 'rejected', audits: audits };
 }
 
-/* ------------------------- 审批（优化后：去重合并 + 驳回原因 + 数量微调 + 批量通过） -------------------------
- * 关键优化：
- * 1. 预算内 500–2000 元门店单：战区在 order-review 一步终审（合规 + 金额合并），不再二次进入 amount-approval 让同一人点两遍；
- * 2. 超预算门店单：战区审核通过 → 运营管理部在 budget-central 一步完成「预算核定 + 金额审批」，不再二次进入 amount-approval；
- * 3. 支持审批时微调商品数量（payload.adjustQuantities: { itemId: newQty }），以及填写审批/驳回意见（payload.note）。
+/* ------------------------- 审批（按节点 + 物料合同类型分流，与订单金额无关） -------------------------
+ * 关键口径：
+ * 1. 所有门店单一律先经战区负责人（order-review），金额大小、是否小额、防拆单档位都不改变这一级；
+ * 2. 战区通过后按物料合同类型进中台终审（central-approval / revenue-approval），审批人由类型指定；
+ * 3. 支持审批时微调商品数量（payload.adjustQuantities）与填写审批/驳回意见（payload.note）。
  */
-function permissionFor(stage, order) {
+// 金额档位（tier）不参与审批人判定；amount-approval 仅为兼容历史订单的节点，统一由中台收口。
+function permissionFor(stage) {
   if (stage === 'order-review' || stage === 'budget-region') return 'region';
-  if (stage === 'amount-approval') return order.tier === 'region' ? 'region' : 'central';
   return 'central';
 }
 
@@ -1696,7 +1698,7 @@ function applyApprovalQtyAdjust(state, order, adjustMap) {
     sumCents += cents(item.price) * Number(item.qty || 0);
   });
   order.total = round2(sumCents / 100);
-  // 重算预算超额与档位
+  // 重算预算超额与核算档位（档位不参与审批分流）
   const ac = approvalConfigOf(state);
   const split = splitOrder(order);
   let overCents = 0;
@@ -1723,7 +1725,7 @@ function approveOrder(state, session, payload) {
   const order = (state.orders || []).filter(function (o) { return o.id === orderId; })[0];
   if (!order) throw new Error('订单不存在，请刷新');
   if (order.status !== stage) throw new Error('订单状态已变化，请刷新后重试');
-  const permitted = permissionFor(stage, order);
+  const permitted = permissionFor(stage);
   if (!session || session.role !== permitted) {
     throw new Error('当前身份无权审核此节点：需要' + (permitted === 'region' ? '战区负责人' : '运营管理部'));
   }
@@ -1743,7 +1745,7 @@ function approveOrder(state, session, payload) {
     'budget-central': '运营预算管理员',
     'central-approval': '中台审批人',
     'revenue-approval': '增值服务审批人'
-  })[stage] || (order.tier === 'region' ? '战区审批人' : '中台审批人');
+  })[stage] || '中台审批人';
   who = who + '（' + session.id + '）';
   let note = '';
 
@@ -1751,7 +1753,7 @@ function approveOrder(state, session, payload) {
   const ac = approvalConfigOf(state);
 
   if (!payload.pass) {
-    // 若此前已核定追加预算（金额审批阶段被驳回），额度要退回机动预算
+    // 若此前已核定追加预算（中台审批阶段被驳回），额度要退回机动预算
     const reverted = revertBudgetTransfer(state, order);
     order.status = 'rejected';
     order.overPending = false;
@@ -1795,14 +1797,15 @@ function approveOrder(state, session, payload) {
       });
       return out;
     })();
-    // 优化：运营管理部既是预算核定人也是最高金额审批人，一步完成核定并直发供应商
+    // 预算核定与中台审批合并为一步，避免同一审批人重复点两遍
     order.status = 'supplier';
     note = (added > 0 ? '追加预算：' + fmt.money(added) + '元；' : '额度内核定；') +
-      '中台一步完成预算核定与金额审批，待供应商接单';
+      '中台一步完成预算核定，待供应商接单';
   } else if (stage === 'amount-approval') {
-    order.centralApproved = order.tier === 'central' || order.centralApproved;
+    // 历史金额审批节点：不再按金额档位区分审批人，统一由中台收口
+    order.centralApproved = true;
     order.status = 'supplier';
-    note = order.tier === 'region' ? '战区金额审批通过' : '中台金额审批通过';
+    note = '中台审批通过（历史节点），已发送供应商';
   } else if (stage === 'central-approval') {
     // 超预算订单在中台终审一并完成机动池核定（不再单设 budget-central 节点）
     let prefix = '';

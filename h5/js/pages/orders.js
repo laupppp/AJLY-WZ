@@ -1,5 +1,9 @@
-/* 订单列表：按状态分组筛选 + 搜索 */
+/* 订单列表：按状态分组筛选 + 搜索
+ * 状态显示口径（仅本页）：供应商接单、备货、待发邮件等前期流转细节对门店统一显示「待发货」，
+ * 不再叠加「待供应商接单 / 待发邮件 / 已发邮件」等内部提示；
+ * 审批页、订单详情与供应商端仍使用完整状态字典。 */
 (function (Views) {
+  const WAIT_SHIP_STATUS = ['supplier', 'preparing'];
   const GROUPS = [
     { key: 'all', label: '全部', test: function () { return true; } },
     { key: 'approving', label: '审批中', test: function (s) { return ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(s) >= 0; } },
@@ -29,11 +33,12 @@
     let keyword = '';
     let amountRange = '';
     let storeFilter = '';
+    // 金额区间仅用于订单查询筛选，与审批分流无关（审批只看物料合同类型）
     const AMOUNTS = [
       { key: '', label: '金额不限', test: function () { return true; } },
-      { key: 'lt500', label: '500元以下', test: function (n) { return n < 500; } },
-      { key: '500to2000', label: '500-2000元', test: function (n) { return n >= 500 && n <= 2000; } },
-      { key: 'gt2000', label: '2000元以上', test: function (n) { return n > 2000; } }
+      { key: 'lt500', label: '¥500 以下', test: function (n) { return n < 500; } },
+      { key: '500to2000', label: '¥500-2000', test: function (n) { return n >= 500 && n <= 2000; } },
+      { key: 'gt2000', label: '¥2000 以上', test: function (n) { return n > 2000; } }
     ];
     const storeOptions = (function () {
       const set = {};
@@ -99,14 +104,13 @@
         : BIZ.fmt.statusCls(o.status);
       const statusHtml = myRec
         ? UI.supplierPill(myRec.status)
-        : UI.statusPill(o.status);
-      const mailBadge = me.role !== 'supplier' && o.status === 'supplier'
-        ? (o.mailSentAt ? '<span class="pill good">已发邮件</span>' : '<span class="pill gray">待发邮件</span>')
-        : '';
+        : (WAIT_SHIP_STATUS.indexOf(o.status) >= 0
+            ? '<span class="pill info">待发货</span>'
+            : UI.statusPill(o.status));
       const trackBadge = o.tracking && o.tracking.trackingNo ? '<span class="pill info">已发货</span>' : '';
       const issueBadge = o.hasDeliveryIssue ? '<span class="pill bad">到货异常</span>' : '';
       return '<a class="order-card accent-' + UI.esc(cls) + '" href="#/order/' + UI.esc(o.id) + '">' +
-        '<div class="order-top"><span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + mailBadge + trackBadge + issueBadge +
+        '<div class="order-top"><span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + trackBadge + issueBadge +
           (sla ? '<span class="sla ' + (sla.level === 'overdue' ? 'bad' : 'warn') + '" style="margin-left:auto">' + UI.icon('clock', 'xs') + BIZ.fmt.hoursText(sla.hours) + (sla.level === 'overdue' ? '超时' : '') + '</span>' : '') +
         '</div>' +
         '<div class="order-meta">' + UI.esc(o.purchaseType === 'department' ? ('部门采购 · ' + (o.department || '')) : (domain.isRevenueOrder(o) ? '增值服务 · ' + o.store : o.store)) +

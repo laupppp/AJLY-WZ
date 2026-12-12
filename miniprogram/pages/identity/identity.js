@@ -76,10 +76,10 @@ Page({
     list.push({ key: 'orders', icon: '📋', label: '我的订单', sub: '查看进度与流程留痕', url: '/pages/orders/orders' });
     if (perm.can(me, 'accept')) list.push({ key: 'accept', icon: '📷', label: '收货验收', sub: '按批次验收并拍照留证', url: '/pages/accept/accept' });
     if (perm.can(me, 'draft')) list.push({ key: 'drafts', icon: '🗂', label: '草稿箱', sub: '继续填写未提交的采购', url: '/pages/drafts/drafts' });
-    if (perm.can(me, 'approve')) list.push({ key: 'approve', icon: '✅', label: '待办审批', sub: me.role === 'region' ? '战区订单审核、预算与金额审批' : '预算核定、部门确认', url: '/pages/approvals/approvals' });
+    if (perm.can(me, 'approve')) list.push({ key: 'approve', icon: '✅', label: '待办审批', sub: me.role === 'region' ? '战区订单审核、预算追加审核' : '按物料类型审批、预算核定、部门确认', url: '/pages/approvals/approvals' });
     if (me.role === 'supplier') list.push({ key: 'supplier', icon: '🚚', label: '供应商工作台', sub: '接单、发货与运单登记', url: '/pages/supplier/supplier' });
     list.push({ key: 'reports', icon: '📊', label: me.role === 'supplier' ? '对账确认' : '统计看板', sub: me.role === 'supplier' ? '核对每月供货金额' : '金额漏斗与结构分析', url: '/pages/reports/reports' });
-    list.push({ key: 'guide', icon: '📖', label: '采购说明', sub: '流程、审批分级与结算口径', url: '/pages/guide/guide' });
+    list.push({ key: 'guide', icon: '📖', label: '采购说明', sub: '流程、审批链与结算口径', url: '/pages/guide/guide' });
     return list;
   },
 

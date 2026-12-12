@@ -64,7 +64,7 @@
   function badgeCounts(me, st) {
     const counts = {};
     if (!me) return counts;
-    // actionCount 已包含「战区审核 / 金额审批 / 结算共同确认」待办，与首页待办同源
+    // actionCount 已包含「战区审核 / 中台按物料类型审批 / 结算共同确认」待办，与首页待办同源
     if (me.role === 'central' || me.role === 'region') {
       counts.approve = domain.actionCount(st, me);
     }

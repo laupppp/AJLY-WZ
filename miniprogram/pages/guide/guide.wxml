@@ -20,8 +20,8 @@
 
   <view class="card">
     <view class="card-head">
-      <view class="card-title">审批分级</view>
-      <view class="card-sub">按单笔金额自动判定</view>
+      <view class="card-title">审批链（按物料合同类型）</view>
+      <view class="card-sub">审批只看物资类型，与订单金额无关</view>
     </view>
     <view class="tier" wx:for="{{tiers}}" wx:key="range">
       <view class="tier-range">{{item.range}}</view>
