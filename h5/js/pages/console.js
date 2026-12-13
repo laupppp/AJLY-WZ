@@ -957,7 +957,7 @@
           '<div class="section-title mb8">供应商邮件通知</div>' +
           '<div class="switch-row">' +
             '<div><div class="strong small">邮件协同模式（免供应商登录）</div>' +
-              '<div class="tiny muted">开启后，门店可直接验收已发单订单并自动确认结算，中台可邮件发对账单后直接锁定</div></div>' +
+              '<div class="tiny muted">开启后免供应商登录，通过邮件通知与 CSV 回执同步物流单号，门店可一键确认收货</div></div>' +
             '<input type="checkbox" id="r-supplier-email-mode"' + (ac.supplierEmailMode ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--brand-2)">' +
           '</div>' +
           '<div class="switch-row">' +
@@ -978,7 +978,7 @@
           '<div class="section-title mb8">中台常用运维</div>' +
           '<div class="btn-group">' +
             '<a class="btn ghost sm" href="#/budget">门店预算设置（房间数×系数）</a>' +
-            '<a class="btn ghost sm" href="#/reports?tab=recon">统一对账与锁定</a>' +
+            '<a class="btn ghost sm" href="#/reports?tab=contract">按合同导出下单明细</a>' +
           '</div>' +
         '</div>';
     }

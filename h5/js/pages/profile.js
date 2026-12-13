@@ -41,7 +41,9 @@
         (me.role === 'supplier'
           ? '<div class="kv"><span class="k">账号类型</span><span class="v">外部供应商 · 仅开放接单、发货、对账确认，看不到其他供应商与门店预算</span></div>'
           : '') +
-        '<div class="tag-line">' + caps.map(function (c) {
+        '<div class="tag-line">' + caps.filter(function (c) {
+          return ['accept', 'recon', 'settle.submit', 'settle.confirm'].indexOf(c) < 0;
+        }).map(function (c) {
           return '<span class="mini-tag">' + UI.esc(CAP_LABEL[c] || c) + '</span>';
         }).join('') + '</div>' +
       '</div>' +
@@ -58,12 +60,13 @@
       '<div class="card card-pad mt12">' +
         '<a class="tbl-link" href="#/guide" style="display:flex;align-items:center;justify-content:space-between">' +
           '<span><span class="section-title">采购说明</span>' +
-          '<span class="tiny muted" style="display:block;margin-top:4px">流程、审批链、预算规则与结算口径</span></span>' +
+          '<span class="tiny muted" style="display:block;margin-top:4px">流程、审批链、预算规则与邮件发单说明</span></span>' +
           UI.icon('right', 'sm') + '</a>' +
       '</div>' +
 
-      '<div class="card card-pad mt12">' +
-        '<div class="between mb8"><span class="section-title">企业微信接入</span>' +
+      (window.Remote && Remote.enabled ? '' :
+        '<div class="card card-pad mt12">' +
+          '<div class="between mb8"><span class="section-title">企业微信接入</span>' +
           '<span class="pill ' + (wecom.state === 'on' ? 'good' : wecom.state === 'error' ? 'bad' : wecom.state === 'off' ? 'gray' : 'info') + '">' +
           (wecom.state === 'on' ? '已连接' : wecom.state === 'off' ? '未启用' : wecom.state === 'error' ? '异常' : '待授权') + '</span></div>' +
         '<div class="small muted" style="line-height:1.6">' + UI.esc(wecom.text) + '</div>' +
@@ -96,12 +99,12 @@
           '<button class="btn sm ' + (demoOn ? 'soft' : 'ghost') + '" id="demo-toggle">' + (demoOn ? '已开启' : '已关闭') + '</button>' +
         '</div>' +
         '<div class="between" style="padding:10px 0;border-top:1px solid var(--line-2)">' +
-          '<div><div class="small">本地数据占用</div><div class="tiny muted">订单、草稿、验收照片</div></div>' +
+          '<div><div class="small">本地数据占用</div><div class="tiny muted">本地缓存数据</div></div>' +
           '<span class="small mono">' + usage.kb + ' KB</span>' +
         '</div>' +
         '<button class="btn danger block mt8" id="reset">重置演示数据</button>' +
         '<div class="tiny muted" style="text-align:center;margin-top:8px">重置会清空本机订单、草稿与照片，恢复为初始 12 笔演示订单</div>' +
-      '</div>' +
+      '</div>') +
 
       (typeof Remote !== 'undefined' && Remote.enabled
         ? '<div class="card card-pad mt12">' +

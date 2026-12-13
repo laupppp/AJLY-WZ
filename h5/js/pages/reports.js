@@ -43,9 +43,7 @@
       if (budgets.length) tabs.push({ key: 'budget', label: '预算占用' });
       tabs.push({ key: 'contract', label: '合同与预算' });
       tabs.push({ key: 'zone', label: '战区金额' });
-      tabs.push({ key: 'dept', label: '部门' });
       tabs.push({ key: 'supplier', label: '供应商' });
-      tabs.push({ key: 'recon', label: '对账' });
     } else {
       tabs.push({ key: 'supplier', label: '供应商' });
       if (me.role === 'supplier') tabs.push({ key: 'recon', label: '对账' });
@@ -389,7 +387,7 @@
           statusCard('订单状态分布') +
         '</div>' +
 
-        '<div class="note-box mt12">数据总览按当前身份可见范围统计（部门采购单不计入战区金额）。下方各标签页提供合同、预算与对账的明细表格与导出。</div>' +
+        '<div class="note-box mt12">数据总览按当前身份可见范围统计。下方各标签页提供合同、预算与供应商明细表格与导出。</div>' +
       '</div>';
     }
 
@@ -517,25 +515,22 @@
         '</div>' +
         '<div class="card card-pad">' +
           '<div class="between mb8">' +
-            '<div><span class="section-title">合同 × 三大预算科目财务核算</span>' +
-            '<div class="tiny muted mt4">所有已验收与已对账金额均已按双方确认结算价（含折让）自动对齐</div></div>' +
+            '<div><span class="section-title">合同 × 三大预算科目核算</span>' +
+            '<div class="tiny muted mt4">各科目占用按有效下单金额实时核算，可在上方按月份导出框架合同货品明细</div></div>' +
             '<button class="btn ghost xs" id="btn-export-cb">' + UI.icon('download', 'xs') + ' 导出CSV</button>' +
           '</div>' +
           '<div class="table-scroll"><table class="tbl"><thead><tr>' +
             '<th>预算科目 / 对应合同</th><th class="r">门店核定额度</th><th class="r">期初已用</th><th class="r">已下单占用</th>' +
-            '<th class="r">门店已结算</th><th class="r">部门采购</th><th class="r">累计占用</th><th class="r">门店可用</th>' +
+            '<th class="r">累计占用</th><th class="r">门店可用</th>' +
           '</tr></thead><tbody>' + rows +
           '<tr class="tot"><td>合计</td>' +
             '<td class="r">' + UI.money(sumF('storeBudget')) + '</td>' +
             '<td class="r">' + UI.money(sumF('baseUsed')) + '</td>' +
             '<td class="r">' + UI.money(sumF('storeInTransit')) + '</td>' +
-            '<td class="r">' + UI.money(sumF('storeAccepted')) + '</td>' +
-            '<td class="r">' + UI.money(sumF('deptRequested')) + '</td>' +
             '<td class="r">' + UI.money(sumF('totalUsed')) + '</td>' +
             '<td class="r">' + UI.money(sumF('storeAvailable')) + '</td>' +
           '</tr>' +
           '</tbody></table></div>' +
-          '<div class="note-box mt12">财务核对提示：若存在结算折让，系统按双方共同确认后的实付结算额扣减门店预算、合同额度及报表已对账合计。</div>' +
         '</div>';
     }
 
@@ -601,7 +596,7 @@
         '<tr class="tot"><td>合计</td><td class="r">' + sum('stores') + '</td><td class="r">' + sum('orders') + '</td>' +
           '<td class="r">' + UI.money(sum('requested')) + '</td></tr>' +
         '</tbody></table></div>' +
-        '<div class="note-box mt12">门店单按收货门店所属战区汇总；部门采购单在「部门」页单独统计，不计入战区金额。预算占用按各门店三科目额度合计计算。</div>' +
+        '<div class="note-box mt12">门店单按收货门店所属战区汇总，预算占用按各门店三科目额度合计计算。</div>' +
       '</div>';
     }
 
@@ -753,9 +748,9 @@
           const cb = domain.contractBudgetReport(state);
           UI.exportCSV(
             '安居乐寓合同预算核算_' + UI.todayStr() + '.csv',
-            ['预算科目', '对应框架合同', '门店核定额度', '期初已用', '门店在途', '门店已结算', '门店已对账', '部门采购占用', '累计占用', '门店可用结余'],
+            ['预算科目', '对应框架合同', '门店核定额度', '期初已用', '已下单占用', '累计占用', '门店可用结余'],
             (cb.budgetItems || []).map(function (b) {
-              return [b.name, b.contract, b.storeBudget, b.baseUsed, b.storeInTransit, b.storeAccepted, b.storeReconciled, b.deptRequested, b.totalUsed, b.storeAvailable];
+              return [b.name, b.contract, b.storeBudget, b.baseUsed, b.storeInTransit, b.totalUsed, b.storeAvailable];
             })
           );
         };
