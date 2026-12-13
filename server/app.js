@@ -636,8 +636,11 @@ async function handler(req, res) {
       body = await readBody(req, 64 * 1024);
       const result = admin.apply(DATA, body);
       reloadIdentity();
+      const auditBody = Object.assign({}, result);
+      delete auditBody.newPassword;
+      delete auditBody.initialPassword;
       DB.prepare('INSERT INTO audit_log (orderId,kind,actor,body,at) VALUES (?,?,?,?,?)')
-        .run(String(result.id || ''), 'admin.account', String(actor.id || ''), JSON.stringify(result), new Date().toISOString());
+        .run(String(result.id || ''), 'admin.account', String(actor.id || ''), JSON.stringify(auditBody), new Date().toISOString());
       return send(res, 200, result);
     } catch (e) {
       return send(res, e.code === 'FORBIDDEN' ? 403 : 400, { error: e.message });

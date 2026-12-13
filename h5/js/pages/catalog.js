@@ -269,6 +269,20 @@
       renderList();
     };
 
+    function stepperHtml(id, qty) {
+      if (!qty) return '<button class="step-btn add" data-plus="' + UI.esc(id) + '">' + UI.icon('plus') + '</button>';
+      return '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">' +
+        '<div class="stepper"><button class="step-btn" data-minus="' + UI.esc(id) + '">' + UI.icon('minus') + '</button>' +
+        '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + UI.esc(id) + '" value="' + qty + '" aria-label="数量，可直接填写">' +
+        '<button class="step-btn" data-plus="' + UI.esc(id) + '">' + UI.icon('plus') + '</button></div>' +
+        '<div class="row" style="gap:3px">' +
+          '<button type="button" class="btn ghost xs" style="padding:1px 5px;min-height:20px;font-size:11px" data-add-step="' + UI.esc(id) + '" data-step="10">+10</button>' +
+          '<button type="button" class="btn ghost xs" style="padding:1px 5px;min-height:20px;font-size:11px" data-add-step="' + UI.esc(id) + '" data-step="50">+50</button>' +
+          '<button type="button" class="btn ghost xs" style="padding:1px 5px;min-height:20px;font-size:11px" data-add-step="' + UI.esc(id) + '" data-step="100">+100</button>' +
+        '</div>' +
+      '</div>';
+    }
+
     function renderList() {
       const list = displayProducts();
       const shown = Math.min(view.shown, list.length);
@@ -330,13 +344,7 @@
                 scopeBadge + '</div>' +
               (p.category === '社区活动服务' ? '<div><button class="btn ghost xs" style="margin-top:5px" data-service-detail="' + UI.esc(p.id) + '">查看执行方案</button></div>' : '') +
             '</div>' +
-            '<div class="prod-act">' +
-              (qty
-                ? '<div class="stepper"><button class="step-btn" data-minus="' + UI.esc(p.id) + '">' + UI.icon('minus') + '</button>' +
-                  '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + UI.esc(p.id) + '" value="' + qty + '" aria-label="数量，可直接填写">' +
-                  '<button class="step-btn" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button></div>'
-                : '<button class="step-btn add" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button>') +
-            '</div>' +
+            '<div class="prod-act">' + stepperHtml(p.id, qty) + '</div>' +
           '</div>';
         }).join('');
       }
@@ -445,11 +453,9 @@
         if (!act) return;
         const has = act.querySelector('.stepper');
         if (qty && !has) {
-          act.innerHTML = '<div class="stepper"><button class="step-btn" data-minus="' + id + '">' + UI.icon('minus') + '</button>' +
-            '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + id + '" value="' + qty + '" aria-label="数量，可直接填写">' +
-            '<button class="step-btn" data-plus="' + id + '">' + UI.icon('plus') + '</button></div>';
+          act.innerHTML = stepperHtml(id, qty);
         } else if (!qty && has) {
-          act.innerHTML = '<button class="step-btn add" data-plus="' + id + '">' + UI.icon('plus') + '</button>';
+          act.innerHTML = stepperHtml(id, 0);
         } else if (has) {
           act.querySelector('.step-qty-input').value = qty;
         }
@@ -637,6 +643,12 @@
       const plus = e.target.closest('[data-plus]');
       if (plus) {
         changeQty(plus.dataset.plus, 1);
+        return;
+      }
+
+      const addStep = e.target.closest('[data-add-step]');
+      if (addStep) {
+        changeQty(addStep.dataset.addStep, Number(addStep.dataset.step || 10));
         return;
       }
 

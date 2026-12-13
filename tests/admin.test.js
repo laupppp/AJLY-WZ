@@ -134,6 +134,46 @@ test('不能维护管理员自己的账号', async () => {
   assert.match(r.data.error, /系统管理员自己/);
 });
 
+test('管理员可在网页端新建账号、调整角色并重置密码（审计日志不留明文密码）', async () => {
+  const t = await login('liupeng');
+  const cr = await adminReq(t, {
+    op: 'create', id: 'NewStoreB', name: '新店长B', role: 'store',
+    zone: '第一战区', stores: ['萃云阁店']
+  });
+  assert.equal(cr.status, 200);
+  assert.ok(cr.data.initialPassword && cr.data.initialPassword.length === 8);
+
+  // 用生成的初始密码可登录
+  const loginRes = await fetch(base + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'newstoreb', password: cr.data.initialPassword })
+  });
+  assert.equal(loginRes.status, 200);
+
+  // 调整角色为战区负责人
+  const rr = await adminReq(t, { op: 'role', id: 'NewStoreB', role: 'region', zone: '第一战区', name: '新战区长B' });
+  assert.equal(rr.status, 200);
+
+  // 重置密码
+  const pr = await adminReq(t, { op: 'resetPassword', id: 'NewStoreB', password: 'NewPass99' });
+  assert.equal(pr.status, 200);
+  assert.equal(pr.data.newPassword, 'NewPass99');
+  const loginNew = await fetch(base + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'newstoreb', password: 'NewPass99' })
+  });
+  assert.equal(loginNew.status, 200);
+
+  // 审计日志绝不包含明文密码
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(tmp, 'shared.sqlite'), { readOnly: true });
+  const rows = db.prepare("SELECT * FROM audit_log WHERE kind='admin.account'").all();
+  assert.ok(rows.length >= 7);
+  assert.ok(rows.every(r => r.actor === 'LiuPeng'));
+  assert.ok(rows.every(r => String(r.body).indexOf('NewPass99') < 0 && String(r.body).indexOf(cr.data.initialPassword) < 0));
+  db.close();
+});
+
 test('每次变更写入审计日志', async () => {
   const { DatabaseSync } = require('node:sqlite');
   const db = new DatabaseSync(path.join(tmp, 'shared.sqlite'), { readOnly: true });

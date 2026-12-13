@@ -33,6 +33,16 @@
     let keyword = '';
     let amountRange = '';
     let storeFilter = '';
+    let monthFilter = '';
+    let catFilter = '';
+    const monthOptions = (function () {
+      const set = {};
+      orders.forEach(function (o) {
+        const m = String(o.createdAt || o.created || '').slice(0, 7);
+        if (/^\d{4}-\d{2}$/.test(m)) set[m] = 1;
+      });
+      return Object.keys(set).sort().reverse();
+    })();
     // 金额区间仅用于订单查询筛选，与审批分流无关（审批只看物料合同类型）
     const AMOUNTS = [
       { key: '', label: '金额不限', test: function () { return true; } },
@@ -75,6 +85,8 @@
         if (band && !band.test(Number(o.total || 0))) return false;
       }
       if (storeFilter && String(o.store || '') !== storeFilter) return false;
+      if (monthFilter && String(o.createdAt || o.created || '').slice(0, 7) !== monthFilter) return false;
+      if (catFilter && domain.orderCategoryKey(o) !== catFilter) return false;
       if (!keyword) return true;
       const kw = keyword.toLowerCase();
       const hay = [o.id, o.store, o.manager, o.department, o.supplier, (o.items || []).map(function (x) { return x.name; }).join(' ')]
@@ -168,6 +180,17 @@
           '</div>'
         : '') +
       '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<select class="select" id="f-month" style="width:auto;min-width:120px">' +
+            '<option value="">全部月份</option>' +
+            monthOptions.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('') +
+          '</select>' +
+          '<select class="select" id="f-cat" style="width:auto;min-width:130px">' +
+            '<option value="">全部物资类别</option>' +
+            '<option value="print">印刷品物料</option>' +
+            '<option value="community">社群活动物资</option>' +
+            '<option value="customer">客诉维护物资</option>' +
+            '<option value="revenue">增值服务</option>' +
+          '</select>' +
           '<select class="select" id="f-amount" style="width:auto;min-width:130px">' +
             AMOUNTS.map(function (a) { return '<option value="' + a.key + '">' + a.label + '</option>'; }).join('') +
           '</select>' +
@@ -185,9 +208,13 @@
       '<div class="chips" id="chips"></div>' +
       '<div id="order-list"></div>';
 
+    const monthEl = root.querySelector('#f-month');
+    const catEl = root.querySelector('#f-cat');
     const amountEl = root.querySelector('#f-amount');
     const storeEl = root.querySelector('#f-store');
     const submitterEl = root.querySelector('#f-submitter');
+    if (monthEl) monthEl.onchange = function () { monthFilter = monthEl.value; renderList(); };
+    if (catEl) catEl.onchange = function () { catFilter = catEl.value; renderList(); };
     if (amountEl) amountEl.onchange = function () { amountRange = amountEl.value; renderList(); };
     if (storeEl) storeEl.onchange = function () { storeFilter = storeEl.value; renderList(); };
     if (submitterEl) submitterEl.onchange = function () { submitterFilter = submitterEl.value; renderList(); };
@@ -206,7 +233,9 @@
     });
     const resetEl = root.querySelector('#f-reset');
     if (resetEl) resetEl.onclick = function () {
-      amountRange = ''; storeFilter = ''; keyword = ''; submitterFilter = '';
+      amountRange = ''; storeFilter = ''; keyword = ''; submitterFilter = ''; monthFilter = ''; catFilter = '';
+      if (monthEl) monthEl.value = '';
+      if (catEl) catEl.value = '';
       if (amountEl) amountEl.value = '';
       if (storeEl) storeEl.value = '';
       if (submitterEl) submitterEl.value = '';

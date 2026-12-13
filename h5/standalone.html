@@ -1126,9 +1126,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-13T16:38:25.874Z
+ * 生成时间：2026-12-13T16:50:55.176Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：65484c8904027e15
+ * 源文件指纹：842b47770ee4e352
  */
 (function (global) {
   var defs = {};
@@ -5354,12 +5354,89 @@ function buildOrderExportRows(orders, mode) {
   return { headers: headers, rows: rows };
 }
 
+function batchUpdateCatalogItems(state, session, rows) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量维护物资目录');
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) throw new Error('导入列表为空');
+  const map = catalogMapOf(state);
+  let updated = 0;
+  let added = 0;
+  let skipped = 0;
+  const errors = [];
+
+  list.forEach(function (r, idx) {
+    const rowNo = idx + 2;
+    const id = String(r && r.id || '').trim();
+    const existing = id ? map[id] : null;
+    const name = String(r && r.name || '').trim();
+    const rawPrice = r && r.price !== undefined && r.price !== '' ? Number(r.price) : NaN;
+    const rawEnabled = r && r.enabled !== undefined && String(r.enabled).trim() !== '' ? String(r.enabled).trim() : '';
+
+    try {
+      if (existing && !existing.deleted) {
+        const nextPrice = isFinite(rawPrice) && rawPrice > 0 ? rawPrice : existing.price;
+        saveCatalogItem(state, session, {
+          isEdit: true,
+          id: existing.id,
+          name: name || existing.name,
+          category: String(r.category || '').trim() || existing.category,
+          price: nextPrice,
+          unit: String(r.unit || '').trim() || existing.unit,
+          spec: r.spec !== undefined && String(r.spec).trim() !== '' ? String(r.spec).trim() : (existing.spec || ''),
+          supplier: String(r.supplier || '').trim() || existing.supplier,
+          purchaseScope: r.purchaseScope ? (r.purchaseScope === 'central' ? 'central' : 'all') : normalizeScope(existing)
+        });
+        if (rawEnabled) {
+          const wantOn = ['1', 'true', 'yes', '在售', '上架', '启用', '是'].indexOf(rawEnabled.toLowerCase()) >= 0;
+          const wantOff = ['0', 'false', 'no', '下架', '停用', '否'].indexOf(rawEnabled.toLowerCase()) >= 0;
+          if ((wantOn && existing.enabled === false) || (wantOff && existing.enabled !== false)) {
+            toggleCatalogItem(state, session, { id: existing.id, enabled: wantOn });
+          }
+        }
+        updated++;
+      } else if (name && isFinite(rawPrice) && rawPrice > 0) {
+        saveCatalogItem(state, session, {
+          name: name,
+          category: String(r.category || '').trim() || '客诉维护物资',
+          price: rawPrice,
+          unit: String(r.unit || '').trim() || '件',
+          spec: String(r.spec || '').trim(),
+          supplier: String(r.supplier || '').trim() || '运营物资供应商（演示）',
+          purchaseScope: r.purchaseScope === 'central' ? 'central' : 'all'
+        });
+        added++;
+      } else {
+        skipped++;
+      }
+    } catch (e) {
+      errors.push('第 ' + rowNo + ' 行：' + e.message);
+    }
+  });
+
+  if (!updated && !added) {
+    throw new Error(errors.length ? errors.slice(0, 3).join('；') : '未识别到可更新或新增的物资行');
+  }
+  const now = new Date().toISOString();
+  return {
+    updated: updated,
+    added: added,
+    skipped: skipped,
+    errors: errors,
+    audit: {
+      orderId: '', kind: 'catalog', stage: 'catalog-batch', decision: '批量导入物资目录',
+      role: '运营管理部（' + session.id + '）', from: '', to: '',
+      note: '更新 ' + updated + ' 项，新增 ' + added + ' 项' + (skipped ? ('，跳过 ' + skipped + ' 行') : ''),
+      at: now
+    }
+  };
+}
+
 module.exports = {
   APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
   optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
-  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem,
+  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
   computeQuote, createStoreOrder, createDepartmentOrders, approveDepartmentGroup,
@@ -7432,6 +7509,20 @@ module.exports = {
       renderList();
     };
 
+    function stepperHtml(id, qty) {
+      if (!qty) return '<button class="step-btn add" data-plus="' + UI.esc(id) + '">' + UI.icon('plus') + '</button>';
+      return '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">' +
+        '<div class="stepper"><button class="step-btn" data-minus="' + UI.esc(id) + '">' + UI.icon('minus') + '</button>' +
+        '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + UI.esc(id) + '" value="' + qty + '" aria-label="数量，可直接填写">' +
+        '<button class="step-btn" data-plus="' + UI.esc(id) + '">' + UI.icon('plus') + '</button></div>' +
+        '<div class="row" style="gap:3px">' +
+          '<button type="button" class="btn ghost xs" style="padding:1px 5px;min-height:20px;font-size:11px" data-add-step="' + UI.esc(id) + '" data-step="10">+10</button>' +
+          '<button type="button" class="btn ghost xs" style="padding:1px 5px;min-height:20px;font-size:11px" data-add-step="' + UI.esc(id) + '" data-step="50">+50</button>' +
+          '<button type="button" class="btn ghost xs" style="padding:1px 5px;min-height:20px;font-size:11px" data-add-step="' + UI.esc(id) + '" data-step="100">+100</button>' +
+        '</div>' +
+      '</div>';
+    }
+
     function renderList() {
       const list = displayProducts();
       const shown = Math.min(view.shown, list.length);
@@ -7493,13 +7584,7 @@ module.exports = {
                 scopeBadge + '</div>' +
               (p.category === '社区活动服务' ? '<div><button class="btn ghost xs" style="margin-top:5px" data-service-detail="' + UI.esc(p.id) + '">查看执行方案</button></div>' : '') +
             '</div>' +
-            '<div class="prod-act">' +
-              (qty
-                ? '<div class="stepper"><button class="step-btn" data-minus="' + UI.esc(p.id) + '">' + UI.icon('minus') + '</button>' +
-                  '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + UI.esc(p.id) + '" value="' + qty + '" aria-label="数量，可直接填写">' +
-                  '<button class="step-btn" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button></div>'
-                : '<button class="step-btn add" data-plus="' + UI.esc(p.id) + '">' + UI.icon('plus') + '</button>') +
-            '</div>' +
+            '<div class="prod-act">' + stepperHtml(p.id, qty) + '</div>' +
           '</div>';
         }).join('');
       }
@@ -7608,11 +7693,9 @@ module.exports = {
         if (!act) return;
         const has = act.querySelector('.stepper');
         if (qty && !has) {
-          act.innerHTML = '<div class="stepper"><button class="step-btn" data-minus="' + id + '">' + UI.icon('minus') + '</button>' +
-            '<input class="step-qty-input" type="number" inputmode="numeric" min="1" max="9999" step="1" data-setqty="' + id + '" value="' + qty + '" aria-label="数量，可直接填写">' +
-            '<button class="step-btn" data-plus="' + id + '">' + UI.icon('plus') + '</button></div>';
+          act.innerHTML = stepperHtml(id, qty);
         } else if (!qty && has) {
-          act.innerHTML = '<button class="step-btn add" data-plus="' + id + '">' + UI.icon('plus') + '</button>';
+          act.innerHTML = stepperHtml(id, 0);
         } else if (has) {
           act.querySelector('.step-qty-input').value = qty;
         }
@@ -7800,6 +7883,12 @@ module.exports = {
       const plus = e.target.closest('[data-plus]');
       if (plus) {
         changeQty(plus.dataset.plus, 1);
+        return;
+      }
+
+      const addStep = e.target.closest('[data-add-step]');
+      if (addStep) {
+        changeQty(addStep.dataset.addStep, Number(addStep.dataset.step || 10));
         return;
       }
 
@@ -8907,6 +8996,16 @@ module.exports = {
     let keyword = '';
     let amountRange = '';
     let storeFilter = '';
+    let monthFilter = '';
+    let catFilter = '';
+    const monthOptions = (function () {
+      const set = {};
+      orders.forEach(function (o) {
+        const m = String(o.createdAt || o.created || '').slice(0, 7);
+        if (/^\d{4}-\d{2}$/.test(m)) set[m] = 1;
+      });
+      return Object.keys(set).sort().reverse();
+    })();
     // 金额区间仅用于订单查询筛选，与审批分流无关（审批只看物料合同类型）
     const AMOUNTS = [
       { key: '', label: '金额不限', test: function () { return true; } },
@@ -8949,6 +9048,8 @@ module.exports = {
         if (band && !band.test(Number(o.total || 0))) return false;
       }
       if (storeFilter && String(o.store || '') !== storeFilter) return false;
+      if (monthFilter && String(o.createdAt || o.created || '').slice(0, 7) !== monthFilter) return false;
+      if (catFilter && domain.orderCategoryKey(o) !== catFilter) return false;
       if (!keyword) return true;
       const kw = keyword.toLowerCase();
       const hay = [o.id, o.store, o.manager, o.department, o.supplier, (o.items || []).map(function (x) { return x.name; }).join(' ')]
@@ -9042,6 +9143,17 @@ module.exports = {
           '</div>'
         : '') +
       '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<select class="select" id="f-month" style="width:auto;min-width:120px">' +
+            '<option value="">全部月份</option>' +
+            monthOptions.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('') +
+          '</select>' +
+          '<select class="select" id="f-cat" style="width:auto;min-width:130px">' +
+            '<option value="">全部物资类别</option>' +
+            '<option value="print">印刷品物料</option>' +
+            '<option value="community">社群活动物资</option>' +
+            '<option value="customer">客诉维护物资</option>' +
+            '<option value="revenue">增值服务</option>' +
+          '</select>' +
           '<select class="select" id="f-amount" style="width:auto;min-width:130px">' +
             AMOUNTS.map(function (a) { return '<option value="' + a.key + '">' + a.label + '</option>'; }).join('') +
           '</select>' +
@@ -9059,9 +9171,13 @@ module.exports = {
       '<div class="chips" id="chips"></div>' +
       '<div id="order-list"></div>';
 
+    const monthEl = root.querySelector('#f-month');
+    const catEl = root.querySelector('#f-cat');
     const amountEl = root.querySelector('#f-amount');
     const storeEl = root.querySelector('#f-store');
     const submitterEl = root.querySelector('#f-submitter');
+    if (monthEl) monthEl.onchange = function () { monthFilter = monthEl.value; renderList(); };
+    if (catEl) catEl.onchange = function () { catFilter = catEl.value; renderList(); };
     if (amountEl) amountEl.onchange = function () { amountRange = amountEl.value; renderList(); };
     if (storeEl) storeEl.onchange = function () { storeFilter = storeEl.value; renderList(); };
     if (submitterEl) submitterEl.onchange = function () { submitterFilter = submitterEl.value; renderList(); };
@@ -9080,7 +9196,9 @@ module.exports = {
     });
     const resetEl = root.querySelector('#f-reset');
     if (resetEl) resetEl.onclick = function () {
-      amountRange = ''; storeFilter = ''; keyword = ''; submitterFilter = '';
+      amountRange = ''; storeFilter = ''; keyword = ''; submitterFilter = ''; monthFilter = ''; catFilter = '';
+      if (monthEl) monthEl.value = '';
+      if (catEl) catEl.value = '';
       if (amountEl) amountEl.value = '';
       if (storeEl) storeEl.value = '';
       if (submitterEl) submitterEl.value = '';
@@ -9544,9 +9662,35 @@ module.exports = {
       if (o.status === 'budget-central' || o.overPending) gapByOrder[o.id] = domain.budgetGap(state, o);
     });
 
-    const batchEligible = single.filter(function (o) { return !o.overPending; });
     const ac = domain.approvalConfigOf(state);
     const expanded = {};
+    let apZone = '';
+    let apStore = '';
+    let apCat = '';
+    let allExpanded = false;
+
+    const apZones = (function () {
+      const s = {};
+      single.forEach(function (o) { if (o.zone) s[o.zone] = 1; });
+      return Object.keys(s).sort();
+    })();
+    const apStores = (function () {
+      const s = {};
+      single.forEach(function (o) { if (o.store) s[o.store] = 1; });
+      return Object.keys(s).sort();
+    })();
+
+    function filteredSingle() {
+      return single.filter(function (o) {
+        if (apZone && String(o.zone || '') !== apZone) return false;
+        if (apStore && String(o.store || '') !== apStore) return false;
+        if (apCat && domain.orderCategoryKey(o) !== apCat) return false;
+        return true;
+      }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
+    }
+    function currentBatchEligible() {
+      return filteredSingle().filter(function (o) { return !o.overPending; });
+    }
 
     function orderItemsDetailHtml(o) {
       return '<div class="ap-detail" style="display:' + (expanded[o.id] ? 'block' : 'none') + '">' +
@@ -9651,21 +9795,62 @@ module.exports = {
 
     const totalCount = list.length;
 
+    function renderApprovalList() {
+      const curSingle = filteredSingle();
+      const eligible = currentBatchEligible();
+      const batchHost = root.querySelector('#ap-batch-host');
+      if (batchHost) {
+        batchHost.innerHTML = eligible.length > 1
+          ? '<button class="btn soft sm" id="btn-batch-pass">一键通过预算内（' + eligible.length + '）</button>'
+          : '';
+      }
+      const expandBtn = root.querySelector('#ap-expand-all');
+      if (expandBtn) expandBtn.textContent = allExpanded ? '全部收起明细' : '全部展开明细';
+
+      const listHost = root.querySelector('#ap-list-host');
+      if (!listHost) return;
+      const hasGroups = Object.keys(deptGroups).length > 0 && !apZone && !apStore && !apCat;
+      if (!curSingle.length && !hasGroups) {
+        listHost.innerHTML = UI.empty('✅', totalCount ? '当前筛选条件下暂无待审单' : '没有待审批事项', totalCount ? '可切换战区、门店或类别筛选' : '门店单先过战区，再按物料类型流转到对应中台审批人');
+      } else {
+        listHost.innerHTML =
+          (hasGroups ? Object.keys(deptGroups).map(function (gid) { return groupCard(gid, deptGroups[gid]); }).join('') : '') +
+          curSingle.map(orderCard).join('');
+      }
+    }
+
     root.innerHTML =
-      '<div class="between" style="margin-bottom:10px">' +
+      '<div class="between wrap" style="margin-bottom:10px;gap:8px">' +
         '<div><div class="section-title">待我审批</div>' +
         '<div class="tiny muted mt4">' + UI.esc(BIZ.perm.roleMeta(me.role).duty) + '</div></div>' +
-        '<div class="row" style="gap:6px">' +
-          (batchEligible.length > 1
-            ? '<button class="btn soft sm" id="btn-batch-pass">一键通过预算内（' + batchEligible.length + '）</button>'
-            : '') +
+        '<div class="row wrap" style="gap:6px">' +
+          '<span id="ap-batch-host"></span>' +
+          (totalCount ? '<button class="btn ghost sm" type="button" id="ap-expand-all">全部展开明细</button>' : '') +
           '<span class="pill ' + (totalCount ? 'warn' : 'good') + '">' + totalCount + ' 单待处理</span>' +
         '</div>' +
       '</div>' +
-      (totalCount
-        ? Object.keys(deptGroups).map(function (gid) { return groupCard(gid, deptGroups[gid]); }).join('') +
-          single.sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }).map(orderCard).join('')
-        : UI.empty('✅', '没有待审批事项', '门店单先过战区，再按物料类型流转到对应中台审批人')) +
+      (single.length > 1
+        ? '<div class="row wrap mb12" style="gap:8px">' +
+            (apZones.length > 1
+              ? '<select class="select" id="ap-zone" style="width:auto;min-width:120px"><option value="">全部战区</option>' +
+                  apZones.map(function (z) { return '<option value="' + UI.esc(z) + '">' + UI.esc(z) + '</option>'; }).join('') +
+                '</select>'
+              : '') +
+            (apStores.length > 1
+              ? '<select class="select" id="ap-store" style="width:auto;min-width:140px"><option value="">全部门店</option>' +
+                  apStores.map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
+                '</select>'
+              : '') +
+            '<select class="select" id="ap-cat" style="width:auto;min-width:130px">' +
+              '<option value="">全部物资类别</option>' +
+              '<option value="print">印刷品物料</option>' +
+              '<option value="community">社群活动物资</option>' +
+              '<option value="customer">客诉维护物资</option>' +
+              '<option value="revenue">增值服务</option>' +
+            '</select>' +
+          '</div>'
+        : '') +
+      '<div id="ap-list-host"></div>' +
       '<div class="note-box mt16">审批规则：所有门店下单一律先由<b>战区负责人</b>审核，再按物料合同类型交中台审批 —— ' +
         '印刷品物料由<b>' + UI.esc(domain.approverName(ac.printApprover)) + '</b>审批，社群活动物资由<b>' +
         UI.esc(domain.approverName(ac.communityApprover)) + '</b>审批，客诉维护物资由运营管理部审批；' +
@@ -9673,6 +9858,14 @@ module.exports = {
         '金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料，请分开下单。' +
         (me.role === 'central' ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台维护审批人 →</a>' : '') +
       '</div>';
+
+    const apZoneEl = root.querySelector('#ap-zone');
+    const apStoreEl = root.querySelector('#ap-store');
+    const apCatEl = root.querySelector('#ap-cat');
+    if (apZoneEl) apZoneEl.onchange = function () { apZone = apZoneEl.value; renderApprovalList(); };
+    if (apStoreEl) apStoreEl.onchange = function () { apStore = apStoreEl.value; renderApprovalList(); };
+    if (apCatEl) apCatEl.onchange = function () { apCat = apCatEl.value; renderApprovalList(); };
+    renderApprovalList();
 
     function decide(orderId, pass, extra) {
       const order = state.orders.filter(function (o) { return o.id === orderId; })[0];
@@ -9953,17 +10146,27 @@ module.exports = {
         return;
       }
 
+      if (e.target.closest('#ap-expand-all')) {
+        allExpanded = !allExpanded;
+        filteredSingle().forEach(function (o) { expanded[o.id] = allExpanded; });
+        Object.keys(deptGroups).forEach(function (gid) { expanded[gid] = allExpanded; });
+        renderApprovalList();
+        return;
+      }
+
       if (e.target.closest('#btn-batch-pass')) {
+        const eligible = currentBatchEligible();
+        if (!eligible.length) { UI.toast('当前没有可批量通过的预算内订单', 'warn'); return; }
         UI.confirm({
-          title: '一键通过 ' + batchEligible.length + ' 笔预算内订单？',
-          sub: '仅处理当前名下未超预算的待审订单（超预算核定单保留单独处理）。',
+          title: '一键通过 ' + eligible.length + ' 笔预算内订单？',
+          sub: '仅处理当前筛选范围内未超预算的待审订单（超预算核定单保留单独处理）。',
           okText: '确认批量通过'
         }).then(function (ok) {
           if (!ok) return;
           try {
             const res = App.mutate(function (st, ses) {
               return BIZ.domain.batchApproveOrders(st, ses, {
-                orderIds: batchEligible.map(function (o) { return o.id; })
+                orderIds: eligible.map(function (o) { return o.id; })
               });
             });
             UI.toast('已批量通过 ' + res.count + ' 笔订单', 'good');
@@ -12571,6 +12774,7 @@ module.exports = {
     let adminList = null;
     let adminLoading = false;
     let adminFilter = 'all';
+    let adminKeyword = '';
 
     function render() {
       sync();
@@ -12748,6 +12952,23 @@ module.exports = {
           }, 180));
         }
       }
+
+      if (tab === 'accounts') {
+        const aq = root.querySelector('#acc-q');
+        if (aq) {
+          let t = null;
+          aq.addEventListener('input', function () {
+            clearTimeout(t);
+            const val = aq.value;
+            t = setTimeout(function () {
+              adminKeyword = val;
+              render();
+              const next = root.querySelector('#acc-q');
+              if (next) { next.focus(); next.setSelectionRange(val.length, val.length); }
+            }, 200);
+          });
+        }
+      }
     }
 
     function catalogStats() {
@@ -12816,6 +13037,7 @@ module.exports = {
               : '<button class="btn ' + (isCentralOnly ? 'soft' : 'ghost') + ' xs" data-cat-scope="' + UI.esc(p.id) + '">' +
                   (isCentralOnly ? '开放全员采' : '设为仅中台采') + '</button>' +
                 '<button class="btn ghost xs" data-cat-edit="' + UI.esc(p.id) + '">编辑</button>' +
+                '<button class="btn ghost xs" data-cat-copy="' + UI.esc(p.id) + '">复制</button>' +
                 '<button class="btn ' + (p.enabled === false ? 'soft' : 'ghost') + ' xs" data-cat-toggle="' + UI.esc(p.id) + '">' +
                   (p.enabled === false ? '上架' : '下架') + '</button>' +
                 '<button class="btn danger xs" data-cat-del="' + UI.esc(p.id) + '">删除</button>') +
@@ -12866,8 +13088,10 @@ module.exports = {
             '<input id="con-q" type="search" placeholder="搜索物资名称 / 编号 / 规格 / 供应商" autocomplete="off">' +
             '<button class="clear" id="con-q-clear" type="button">' + UI.icon('close', 'sm') + '</button>' +
           '</div>' +
-          '<div class="row" style="gap:6px">' +
-            '<button class="btn ghost sm" id="con-export">导出目录</button>' +
+          '<div class="row wrap" style="gap:6px">' +
+            '<input type="file" id="con-csv-file" accept=".csv,text/csv" style="display:none">' +
+            '<button class="btn ghost sm" id="con-export-csv">' + UI.icon('download', 'xs') + ' 导出 CSV</button>' +
+            '<button class="btn ghost sm" id="con-import-csv">批量导入/调价</button>' +
             '<button class="btn primary sm" id="con-add">＋ 新增物资</button>' +
           '</div>' +
         '</div>' +
@@ -12893,8 +13117,8 @@ module.exports = {
         '<div class="note-box mt12">说明：中台新增、编辑、下架或删除物资后，采购下单页实时生效；已被在途订单引用的物资不可直接删除，请先「下架」避免影响履约与对账。</div>';
     }
 
-    function openItemModal(existing) {
-      const isEdit = !!existing;
+    function openItemModal(existing, isCopy) {
+      const isEdit = !!existing && !isCopy;
       const sups = domain.suppliersOf(state);
       const curSup = existing ? (existing.supplier || '') : (sups[0] || '');
       const hasSup = sups.indexOf(curSup) >= 0;
@@ -12959,13 +13183,13 @@ module.exports = {
       const body =
         '<div class="field-row">' +
           '<div class="field"><div class="label">物资编号' + (isEdit ? '' : '（选填）') + '</div>' +
-            '<input class="input mono" id="m-id" maxlength="24" value="' + UI.esc(existing ? existing.id : '') + '"' +
+            '<input class="input mono" id="m-id" maxlength="24" value="' + UI.esc(isEdit ? existing.id : '') + '"' +
               (isEdit ? ' readonly style="background:#f5f8fc;color:var(--muted)"' : ' placeholder="留空自动生成 WZ-xxx"') + '></div>' +
           '<div class="field"><div class="label">计量单位<span class="req">*</span></div>' +
             '<input class="input" id="m-unit" maxlength="16" value="' + UI.esc(existing ? (existing.unit || '个') : '个') + '" placeholder="个 / 箱 / 张"></div>' +
         '</div>' +
         '<div class="field"><div class="label">物资名称<span class="req">*</span></div>' +
-          '<input class="input" id="m-name" maxlength="60" value="' + UI.esc(existing ? existing.name : '') + '" placeholder="例如：A4 打印纸 80g"></div>' +
+          '<input class="input" id="m-name" maxlength="60" value="' + UI.esc(existing ? (isCopy ? (existing.name + '（复制）') : existing.name) : '') + '" placeholder="例如：A4 打印纸 80g"></div>' +
         '<div class="field-row">' +
           '<div class="field"><div class="label">所属大类（决定合同与预算项）<span class="req">*</span></div>' +
             '<select class="select" id="m-cat">' +
@@ -13324,6 +13548,154 @@ module.exports = {
       });
     }
 
+    function showPasswordSheet(title, username, password) {
+      const text = '登录账号：' + username + '\n登录密码：' + password;
+      UI.sheet({
+        title: title,
+        sub: '密码仅本次展示，请复制后单独发给本人。',
+        body: '<div class="note-box" style="font-family:var(--mono);white-space:pre-line">' + UI.esc(text) + '</div>',
+        actions: [
+          { label: '关闭', cls: 'ghost' },
+          { label: '复制账号密码', cls: 'primary', onClick: function () { UI.copy(text); return false; } }
+        ]
+      });
+    }
+
+    function openCreateAccountModal() {
+      const zones = Object.keys(BIZ.stores.ZONE_STORES || {});
+      const allStores = (BIZ.stores.STORES || []).slice();
+      const body =
+        '<div class="field-row">' +
+          '<div class="field"><div class="label">登录账号<span class="req">*</span></div>' +
+            '<input class="input mono" id="na-id" maxlength="40" placeholder="例如 ZhangSan"></div>' +
+          '<div class="field"><div class="label">姓名<span class="req">*</span></div>' +
+            '<input class="input" id="na-name" maxlength="40" placeholder="例如 张三"></div>' +
+        '</div>' +
+        '<div class="field-row">' +
+          '<div class="field"><div class="label">角色<span class="req">*</span></div>' +
+            '<select class="select" id="na-role">' +
+              '<option value="store">门店店长</option>' +
+              '<option value="operator">战区运营官（可看本战区）</option>' +
+              '<option value="region">战区负责人（一审）</option>' +
+              '<option value="central">运营管理部（中台）</option>' +
+            '</select></div>' +
+          '<div class="field"><div class="label">所属战区</div>' +
+            '<select class="select" id="na-zone"><option value="">无 / 不限</option>' +
+              zones.map(function (z) { return '<option value="' + UI.esc(z) + '">' + UI.esc(z) + '</option>'; }).join('') +
+            '</select></div>' +
+        '</div>' +
+        '<div class="field" id="na-stores-wrap"><div class="label">授权门店（店长/运营官可多选）</div>' +
+          '<div style="max-height:140px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px">' +
+            allStores.map(function (s) {
+              return '<label class="tiny" style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="na-st" value="' + UI.esc(s) + '"> ' + UI.esc(s) + '</label>';
+            }).join('') +
+          '</div></div>' +
+        '<div class="field-row">' +
+          '<div class="field"><div class="label">初始密码（留空自动生成）</div>' +
+            '<input class="input mono" id="na-pwd" maxlength="32" placeholder="至少6位，留空随机生成"></div>' +
+          '<div class="field"><div class="label">企微 userid（选填）</div>' +
+            '<input class="input mono" id="na-wecom" maxlength="64" placeholder="用于企微消息推送"></div>' +
+        '</div>';
+      UI.sheet({
+        title: '新建系统账号',
+        sub: '新建后立即生效，密码仅在创建成功后显示一次。',
+        body: body,
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '确认创建', cls: 'primary', onClick: function (_close, bodyEl) {
+              const id = bodyEl.querySelector('#na-id').value.trim();
+              const name = bodyEl.querySelector('#na-name').value.trim();
+              const rawRole = bodyEl.querySelector('#na-role').value;
+              const isOperator = rawRole === 'operator';
+              const role = isOperator ? 'store' : rawRole;
+              const zone = bodyEl.querySelector('#na-zone').value;
+              const stores = [].slice.call(bodyEl.querySelectorAll('.na-st:checked')).map(function (el) { return el.value; });
+              const password = bodyEl.querySelector('#na-pwd').value.trim();
+              const wecom_userid = bodyEl.querySelector('#na-wecom').value.trim();
+              if (!id || !name) { UI.toast('请填写登录账号和姓名', 'error'); return false; }
+              Remote.adminRequest('/api/admin/account', {
+                op: 'create', id: id, name: name, role: role, isOperator: isOperator,
+                zone: zone, stores: stores, password: password, wecom_userid: wecom_userid
+              }).then(function (res) {
+                UI.toast(res.message || '账号已创建', 'good');
+                loadAdminAccounts();
+                if (res && res.initialPassword) showPasswordSheet('账号已创建 · ' + name, id, res.initialPassword);
+              }).catch(function (err) { UI.toast(err.message || '创建失败', 'error', 3000); });
+            } }
+        ],
+        mount: function (bodyEl) {
+          const roleEl = bodyEl.querySelector('#na-role');
+          const stWrap = bodyEl.querySelector('#na-stores-wrap');
+          const syncRole = function () {
+            const v = roleEl.value;
+            if (stWrap) stWrap.style.display = (v === 'store' || v === 'operator') ? 'block' : 'none';
+          };
+          if (roleEl) roleEl.onchange = syncRole;
+          syncRole();
+        }
+      });
+    }
+
+    function openRoleModal(a) {
+      const zones = Object.keys(BIZ.stores.ZONE_STORES || {});
+      const curVal = a.role === 'store' && a.isOperator ? 'operator' : (['store', 'region', 'central'].indexOf(a.role) >= 0 ? a.role : 'store');
+      const body =
+        '<div class="field"><div class="label">姓名</div>' +
+          '<input class="input" id="er-name" maxlength="40" value="' + UI.esc(a.name || '') + '"></div>' +
+        '<div class="field-row">' +
+          '<div class="field"><div class="label">角色</div>' +
+            '<select class="select" id="er-role">' +
+              '<option value="store"' + (curVal === 'store' ? ' selected' : '') + '>门店店长</option>' +
+              '<option value="operator"' + (curVal === 'operator' ? ' selected' : '') + '>战区运营官</option>' +
+              '<option value="region"' + (curVal === 'region' ? ' selected' : '') + '>战区负责人</option>' +
+              '<option value="central"' + (curVal === 'central' ? ' selected' : '') + '>运营管理部（中台）</option>' +
+            '</select></div>' +
+          '<div class="field"><div class="label">所属战区</div>' +
+            '<select class="select" id="er-zone"><option value="">无 / 不限</option>' +
+              zones.map(function (z) { return '<option value="' + UI.esc(z) + '"' + (a.zone === z ? ' selected' : '') + '>' + UI.esc(z) + '</option>'; }).join('') +
+            '</select></div>' +
+        '</div>';
+      UI.sheet({
+        title: '调整角色与归属 · ' + a.name,
+        sub: '更改后立即生效，原有带期限的代管授权不受影响。',
+        body: body,
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '保存', cls: 'primary', onClick: function (_close, bodyEl) {
+              const rawRole = bodyEl.querySelector('#er-role').value;
+              const isOperator = rawRole === 'operator';
+              const role = isOperator ? 'store' : rawRole;
+              const zone = bodyEl.querySelector('#er-zone').value;
+              const name = bodyEl.querySelector('#er-name').value.trim();
+              adminCall({ op: 'role', id: a.id, role: role, isOperator: isOperator, zone: zone, name: name }, '已更新角色与归属');
+            } }
+        ]
+      });
+    }
+
+    function openResetPwdModal(a) {
+      const body =
+        '<div class="field"><div class="label">新密码（留空则自动生成 8 位随机密码）</div>' +
+          '<input class="input mono" id="rp-pwd" maxlength="32" placeholder="至少 6 位，留空随机生成"></div>';
+      UI.sheet({
+        title: '重置密码 · ' + a.name,
+        sub: '账号：' + a.username + '（重置后新密码立即生效）',
+        body: body,
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '确认重置', cls: 'primary', onClick: function (_close, bodyEl) {
+              const pwd = bodyEl.querySelector('#rp-pwd').value.trim();
+              if (pwd && pwd.length < 6) { UI.toast('新密码至少 6 位', 'error'); return false; }
+              Remote.adminRequest('/api/admin/account', { op: 'resetPassword', id: a.id, password: pwd })
+                .then(function (res) {
+                  UI.toast(res.message || '密码已重置', 'good');
+                  if (res && res.newPassword) showPasswordSheet('密码已重置 · ' + a.name, a.username || a.id, res.newPassword);
+                }).catch(function (err) { UI.toast(err.message || '重置失败', 'error', 3000); });
+            } }
+        ]
+      });
+    }
+
     // CSV 解析：支持引号包裹、逗号转义、CRLF；首行表头自动跳过
     function parseCsv(text) {
       const rows = [];
@@ -13379,13 +13751,18 @@ module.exports = {
         return names.map(function (n) { return '<option value="' + UI.esc(n) + '">' + UI.esc(n) + '</option>'; }).join('');
       })();
 
+      const pendingTrackCount = (state.orders || []).filter(function (o) {
+        return ['supplier', 'preparing'].indexOf(o.status) >= 0 && !(o.tracking && o.tracking.trackingNo);
+      }).length;
+
       return '<div class="card card-pad mb12">' +
           '<div class="section-title mb8">批量导入供应商发货单号（CSV）</div>' +
-          '<div class="tiny muted" style="line-height:1.7">供应商在每日汇总 CSV 后两列填写「快递公司」「快递单号」并回传后，可在此一键导入，订单将自动同步物流单号给门店。</div>' +
+          '<div class="tiny muted" style="line-height:1.7">可先导出「待发货清单 CSV」（已预填待发货订单号与收货信息，仅留空快递列）发给供应商填单号，回传后一键导入即可自动同步给门店。</div>' +
           '<div class="row wrap mt8" style="gap:8px;align-items:center">' +
             '<input type="file" id="csv-tracking-file" accept=".csv,text/csv" style="display:none">' +
             '<button class="btn primary sm" type="button" id="btn-import-tracking">选择发货回执 CSV 并导入</button>' +
-            '<button class="btn ghost sm" type="button" id="btn-tracking-tpl">下载回执模板 CSV</button>' +
+            '<button class="btn soft sm" type="button" id="btn-pending-tracking-csv">' + UI.icon('download', 'xs') + ' 导出待发货清单 CSV（' + pendingTrackCount + ' 单）</button>' +
+            '<button class="btn ghost sm" type="button" id="btn-tracking-tpl">空白模板</button>' +
             '<span class="tiny muted" id="tracking-import-msg"></span>' +
           '</div>' +
         '</div>' +
@@ -13461,14 +13838,23 @@ module.exports = {
         { k: 'central', t: '运营管理部' }, { k: 'region', t: '战区' },
         { k: 'department', t: '职能部门' }, { k: 'off', t: '已停用' }
       ];
+      const kw = adminKeyword.trim().toLowerCase();
       const list = adminList.filter(function (a) {
-        if (adminFilter === 'all') return true;
-        if (adminFilter === 'off') return !a.active;
-        return a.role === adminFilter;
+        if (adminFilter === 'off') { if (a.active) return false; }
+        else if (adminFilter !== 'all' && a.role !== adminFilter) return false;
+        if (!kw) return true;
+        const hay = [a.name, a.username, a.id, a.zone, a.department, (a.stores || []).join(' ')].join(' ').toLowerCase();
+        return hay.indexOf(kw) >= 0;
       });
       return '<div class="card card-pad">' +
-          '<div class="section-title mb8">账号权限维护</div>' +
-          '<div class="small muted mb12">共 ' + adminList.length + ' 个账号。这里只能改门店范围、启停和企微绑定；建账号、改角色、重置密码请联系系统管理员。所有改动都会留痕。</div>' +
+          '<div class="between wrap mb8" style="gap:8px">' +
+            '<div><div class="section-title">账号权限维护</div>' +
+              '<div class="tiny muted mt4">共 ' + adminList.length + ' 个账号 · 支持新建账号、调整角色与门店、重置密码、启停及企微绑定，所有改动均自动留痕。</div></div>' +
+            '<button class="btn primary sm" type="button" id="btn-acc-create">＋ 新建账号</button>' +
+          '</div>' +
+          '<div class="search mb8" style="max-width:360px">' + UI.icon('search') +
+            '<input id="acc-q" type="search" placeholder="搜索姓名 / 账号 / 战区 / 门店" value="' + UI.esc(adminKeyword) + '" autocomplete="off">' +
+          '</div>' +
           '<div class="chips mb12">' + filters.map(function (f) {
             const n = f.k === 'all' ? adminList.length : (f.k === 'off' ? adminList.filter(function (a) { return !a.active; }).length : adminList.filter(function (a) { return a.role === f.k; }).length);
             return '<button class="chip' + (adminFilter === f.k ? ' on' : '') + '" data-af="' + f.k + '">' + f.t + ' ' + n + '</button>';
@@ -13480,15 +13866,17 @@ module.exports = {
             const canStores = a.role === 'store';
             return '<tr>' +
               '<td><b>' + UI.esc(a.name) + '</b><div class="tiny muted">' + UI.esc(a.username) + '</div></td>' +
-              '<td>' + UI.esc(roleLabel(a.role)) + '</td>' +
+              '<td>' + UI.esc(roleLabel(a.role)) + (a.isOperator ? ' <span class="pill info">运营官</span>' : '') + '</td>' +
               '<td>' + UI.esc(a.zone || a.department || (a.dept || '').split('/').pop() || '-') + '</td>' +
               '<td>' + (canStores ? (a.stores.length + ' 家') : '<span class="muted">—</span>') + '</td>' +
               '<td>' + (a.wecom_userid ? (a.userid_verified ? '已绑定' : '待核对') : '<span class="muted">未绑定</span>') + '</td>' +
               '<td>' + (a.active ? '<span class="pill good">启用</span>' : '<span class="pill gray">' + UI.esc(a.status || '停用') + '</span>') + '</td>' +
               '<td><div style="display:flex;gap:4px;flex-wrap:wrap">' +
                 (canStores ? '<button class="btn xs" data-act="stores" data-id="' + UI.esc(a.id) + '">门店</button>' : '') +
-                '<button class="btn xs" data-act="wecom" data-id="' + UI.esc(a.id) + '">企微</button>' +
                 (a.id === 'LiuPeng' ? '<span class="tiny muted">管理员</span>' :
+                  '<button class="btn xs" data-act="role" data-id="' + UI.esc(a.id) + '">角色</button>' +
+                  '<button class="btn xs" data-act="resetPwd" data-id="' + UI.esc(a.id) + '">改密</button>' +
+                  '<button class="btn xs" data-act="wecom" data-id="' + UI.esc(a.id) + '">企微</button>' +
                   '<button class="btn xs ' + (a.active ? 'danger' : '') + '" data-act="active" data-id="' + UI.esc(a.id) + '" data-val="' + (a.active ? '0' : '1') + '">' + (a.active ? '停用' : '启用') + '</button>') +
               '</div></td>' +
             '</tr>';
@@ -13577,11 +13965,15 @@ module.exports = {
         return;
       }
 
+      if (e.target.closest('#btn-acc-create')) { openCreateAccountModal(); return; }
+
       const actBtn = e.target.closest('[data-act]');
       if (actBtn) {
         const acc = (adminList || []).filter(function (x) { return x.id === actBtn.dataset.id; })[0];
         if (!acc) return;
         if (actBtn.dataset.act === 'stores') { openStoresModal(acc); return; }
+        if (actBtn.dataset.act === 'role') { openRoleModal(acc); return; }
+        if (actBtn.dataset.act === 'resetPwd') { openResetPwdModal(acc); return; }
         if (actBtn.dataset.act === 'wecom') { openWecomModal(acc); return; }
         if (actBtn.dataset.act === 'active') {
           const on = actBtn.dataset.val === '1';
@@ -13619,13 +14011,100 @@ module.exports = {
         return;
       }
 
-      if (e.target.closest('#con-add')) { openItemModal(null); return; }
+      if (e.target.closest('#con-add')) { openItemModal(null, false); return; }
       if (e.target.closest('#con-export')) { openExportModal(); return; }
+
+      if (e.target.closest('#con-export-csv')) {
+        const list = domain.catalogOf(state, { includeDeleted: false });
+        UI.exportCSV(
+          '安居乐寓物资目录_' + UI.todayStr() + '.csv',
+          ['物资编号', '物资名称', '类别', '单价', '单位', '规格', '供应商', '采购权限', '状态'],
+          list.map(function (p) {
+            return [
+              p.id, p.name, p.category, Number(p.price || 0).toFixed(2), p.unit || '件',
+              p.spec || '', p.supplier || '', p.purchaseScope === 'central' ? '仅中台' : '全员',
+              p.enabled === false ? '下架' : '在售'
+            ];
+          })
+        );
+        return;
+      }
+
+      if (e.target.closest('#con-import-csv')) {
+        const fileEl = root.querySelector('#con-csv-file');
+        if (!fileEl) return;
+        fileEl.onchange = function () {
+          const f = fileEl.files && fileEl.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = function () {
+            try {
+              const buf = new Uint8Array(reader.result);
+              let text = new TextDecoder('utf-8').decode(buf);
+              if (text.indexOf('\uFFFD') >= 0) {
+                try { text = new TextDecoder('gbk').decode(buf); } catch (e2) { /* ignore */ }
+              }
+              const table = parseCsv(text);
+              if (table.length < 2) throw new Error('CSV 至少需要表头和一行数据');
+              const hdr = table[0].map(function (h) { return String(h || '').trim(); });
+              const idxOf = function (re) { return hdr.findIndex(function (h) { return re.test(h); }); };
+              const iId = idxOf(/编号|id/i);
+              const iName = idxOf(/名称|物资名|name/i);
+              const iCat = idxOf(/类别|分类|category/i);
+              const iPrice = idxOf(/单价|价格|price/i);
+              const iUnit = idxOf(/单位|unit/i);
+              const iSpec = idxOf(/规格|spec/i);
+              const iSup = idxOf(/供应商|supplier/i);
+              const iScope = idxOf(/权限|scope/i);
+              const iStatus = idxOf(/状态|上架|enabled/i);
+              if (iId < 0 && iName < 0) throw new Error('表头需包含「物资编号」或「物资名称」列');
+              const rows = table.slice(1).map(function (cols) {
+                const rawScope = iScope >= 0 ? String(cols[iScope] || '').trim() : '';
+                return {
+                  id: iId >= 0 ? cols[iId] : '',
+                  name: iName >= 0 ? cols[iName] : '',
+                  category: iCat >= 0 ? cols[iCat] : '',
+                  price: iPrice >= 0 ? cols[iPrice] : '',
+                  unit: iUnit >= 0 ? cols[iUnit] : '',
+                  spec: iSpec >= 0 ? cols[iSpec] : '',
+                  supplier: iSup >= 0 ? cols[iSup] : '',
+                  purchaseScope: /中台|central/i.test(rawScope) ? 'central' : (rawScope ? 'all' : ''),
+                  enabled: iStatus >= 0 ? cols[iStatus] : ''
+                };
+              });
+              const res = App.mutate(function (st, ses) { return domain.batchUpdateCatalogItems(st, ses, rows); }, {
+                confirmFlow: true,
+                onDone: function (err) {
+                  if (err) UI.toast(err, 'error', 3200);
+                  else {
+                    UI.toast('导入完成：更新 ' + res.updated + ' 项，新增 ' + res.added + ' 项', 'good', 3000);
+                    render();
+                  }
+                }
+              });
+            } catch (err) {
+              UI.toast(err.message || '导入失败', 'error', 3200);
+            } finally {
+              fileEl.value = '';
+            }
+          };
+          reader.readAsArrayBuffer(f);
+        };
+        fileEl.click();
+        return;
+      }
 
       const editBtn = e.target.closest('[data-cat-edit]');
       if (editBtn) {
         const item = domain.catalogMapOf(state)[editBtn.dataset.catEdit];
-        if (item) openItemModal(item);
+        if (item) openItemModal(item, false);
+        return;
+      }
+
+      const copyBtn = e.target.closest('[data-cat-copy]');
+      if (copyBtn) {
+        const item = domain.catalogMapOf(state)[copyBtn.dataset.catCopy];
+        if (item) openItemModal(item, true);
         return;
       }
 
@@ -13726,6 +14205,23 @@ module.exports = {
         }).catch(function (err) {
           UI.toast(err.message, 'error', 2800);
         }).finally(function () { wcSaveBtn.disabled = false; });
+        return;
+      }
+
+      const pendingTrackBtn = e.target.closest('#btn-pending-tracking-csv');
+      if (pendingTrackBtn) {
+        const list = (state.orders || []).filter(function (o) {
+          return ['supplier', 'preparing'].indexOf(o.status) >= 0 && !(o.tracking && o.tracking.trackingNo);
+        });
+        if (!list.length) { UI.toast('当前没有待录入快递单号的订单', 'warn'); return; }
+        UI.exportCSV(
+          '待发货订单回执清单_' + UI.todayStr() + '.csv',
+          ['订单号', '门店', '收货人', '联系电话', '商品清单', '快递公司', '快递单号'],
+          list.map(function (o) {
+            const summary = (o.items || []).map(function (x) { return x.name + '×' + x.qty; }).join('；');
+            return [o.id, o.store || o.department || '', o.receiver || '', o.phone || '', summary, '', ''];
+          })
+        );
         return;
       }
 

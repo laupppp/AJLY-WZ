@@ -995,3 +995,19 @@ test('24. 全量订单多条件筛选与双模式导出（filterOrdersForExport 
   assert.equal(expOrders.rows[0][0], o1.id);
   assert.equal(expOrders.rows[0][8], 2);
 });
+
+test('25. 中台批量导入/调价物资目录（batchUpdateCatalogItems）', () => {
+  const st = clone(SEED_STATE);
+  const res = domain.batchUpdateCatalogItems(st, C, [
+    { id: 'OP-001', price: '188.5', enabled: '下架', purchaseScope: 'central' },
+    { name: 'CSV新增测试物料', category: '客诉维护物资', price: '42', unit: '盒', supplier: '运营物资供应商（演示）' }
+  ]);
+  assert.equal(res.updated, 1);
+  assert.equal(res.added, 1);
+  const map = domain.catalogMapOf(st);
+  assert.equal(map['OP-001'].price, 188.5);
+  assert.equal(map['OP-001'].enabled, false);
+  assert.equal(map['OP-001'].purchaseScope, 'central');
+  assert.ok(domain.catalogOf(st).some((x) => x.name === 'CSV新增测试物料' && x.price === 42));
+  assert.throws(() => domain.batchUpdateCatalogItems(st, S, [{ id: 'OP-001', price: 10 }]), /仅运营管理部/);
+});

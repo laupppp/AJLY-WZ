@@ -35,9 +35,35 @@
       if (o.status === 'budget-central' || o.overPending) gapByOrder[o.id] = domain.budgetGap(state, o);
     });
 
-    const batchEligible = single.filter(function (o) { return !o.overPending; });
     const ac = domain.approvalConfigOf(state);
     const expanded = {};
+    let apZone = '';
+    let apStore = '';
+    let apCat = '';
+    let allExpanded = false;
+
+    const apZones = (function () {
+      const s = {};
+      single.forEach(function (o) { if (o.zone) s[o.zone] = 1; });
+      return Object.keys(s).sort();
+    })();
+    const apStores = (function () {
+      const s = {};
+      single.forEach(function (o) { if (o.store) s[o.store] = 1; });
+      return Object.keys(s).sort();
+    })();
+
+    function filteredSingle() {
+      return single.filter(function (o) {
+        if (apZone && String(o.zone || '') !== apZone) return false;
+        if (apStore && String(o.store || '') !== apStore) return false;
+        if (apCat && domain.orderCategoryKey(o) !== apCat) return false;
+        return true;
+      }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
+    }
+    function currentBatchEligible() {
+      return filteredSingle().filter(function (o) { return !o.overPending; });
+    }
 
     function orderItemsDetailHtml(o) {
       return '<div class="ap-detail" style="display:' + (expanded[o.id] ? 'block' : 'none') + '">' +
@@ -142,21 +168,62 @@
 
     const totalCount = list.length;
 
+    function renderApprovalList() {
+      const curSingle = filteredSingle();
+      const eligible = currentBatchEligible();
+      const batchHost = root.querySelector('#ap-batch-host');
+      if (batchHost) {
+        batchHost.innerHTML = eligible.length > 1
+          ? '<button class="btn soft sm" id="btn-batch-pass">一键通过预算内（' + eligible.length + '）</button>'
+          : '';
+      }
+      const expandBtn = root.querySelector('#ap-expand-all');
+      if (expandBtn) expandBtn.textContent = allExpanded ? '全部收起明细' : '全部展开明细';
+
+      const listHost = root.querySelector('#ap-list-host');
+      if (!listHost) return;
+      const hasGroups = Object.keys(deptGroups).length > 0 && !apZone && !apStore && !apCat;
+      if (!curSingle.length && !hasGroups) {
+        listHost.innerHTML = UI.empty('✅', totalCount ? '当前筛选条件下暂无待审单' : '没有待审批事项', totalCount ? '可切换战区、门店或类别筛选' : '门店单先过战区，再按物料类型流转到对应中台审批人');
+      } else {
+        listHost.innerHTML =
+          (hasGroups ? Object.keys(deptGroups).map(function (gid) { return groupCard(gid, deptGroups[gid]); }).join('') : '') +
+          curSingle.map(orderCard).join('');
+      }
+    }
+
     root.innerHTML =
-      '<div class="between" style="margin-bottom:10px">' +
+      '<div class="between wrap" style="margin-bottom:10px;gap:8px">' +
         '<div><div class="section-title">待我审批</div>' +
         '<div class="tiny muted mt4">' + UI.esc(BIZ.perm.roleMeta(me.role).duty) + '</div></div>' +
-        '<div class="row" style="gap:6px">' +
-          (batchEligible.length > 1
-            ? '<button class="btn soft sm" id="btn-batch-pass">一键通过预算内（' + batchEligible.length + '）</button>'
-            : '') +
+        '<div class="row wrap" style="gap:6px">' +
+          '<span id="ap-batch-host"></span>' +
+          (totalCount ? '<button class="btn ghost sm" type="button" id="ap-expand-all">全部展开明细</button>' : '') +
           '<span class="pill ' + (totalCount ? 'warn' : 'good') + '">' + totalCount + ' 单待处理</span>' +
         '</div>' +
       '</div>' +
-      (totalCount
-        ? Object.keys(deptGroups).map(function (gid) { return groupCard(gid, deptGroups[gid]); }).join('') +
-          single.sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }).map(orderCard).join('')
-        : UI.empty('✅', '没有待审批事项', '门店单先过战区，再按物料类型流转到对应中台审批人')) +
+      (single.length > 1
+        ? '<div class="row wrap mb12" style="gap:8px">' +
+            (apZones.length > 1
+              ? '<select class="select" id="ap-zone" style="width:auto;min-width:120px"><option value="">全部战区</option>' +
+                  apZones.map(function (z) { return '<option value="' + UI.esc(z) + '">' + UI.esc(z) + '</option>'; }).join('') +
+                '</select>'
+              : '') +
+            (apStores.length > 1
+              ? '<select class="select" id="ap-store" style="width:auto;min-width:140px"><option value="">全部门店</option>' +
+                  apStores.map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
+                '</select>'
+              : '') +
+            '<select class="select" id="ap-cat" style="width:auto;min-width:130px">' +
+              '<option value="">全部物资类别</option>' +
+              '<option value="print">印刷品物料</option>' +
+              '<option value="community">社群活动物资</option>' +
+              '<option value="customer">客诉维护物资</option>' +
+              '<option value="revenue">增值服务</option>' +
+            '</select>' +
+          '</div>'
+        : '') +
+      '<div id="ap-list-host"></div>' +
       '<div class="note-box mt16">审批规则：所有门店下单一律先由<b>战区负责人</b>审核，再按物料合同类型交中台审批 —— ' +
         '印刷品物料由<b>' + UI.esc(domain.approverName(ac.printApprover)) + '</b>审批，社群活动物资由<b>' +
         UI.esc(domain.approverName(ac.communityApprover)) + '</b>审批，客诉维护物资由运营管理部审批；' +
@@ -164,6 +231,14 @@
         '金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料，请分开下单。' +
         (me.role === 'central' ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台维护审批人 →</a>' : '') +
       '</div>';
+
+    const apZoneEl = root.querySelector('#ap-zone');
+    const apStoreEl = root.querySelector('#ap-store');
+    const apCatEl = root.querySelector('#ap-cat');
+    if (apZoneEl) apZoneEl.onchange = function () { apZone = apZoneEl.value; renderApprovalList(); };
+    if (apStoreEl) apStoreEl.onchange = function () { apStore = apStoreEl.value; renderApprovalList(); };
+    if (apCatEl) apCatEl.onchange = function () { apCat = apCatEl.value; renderApprovalList(); };
+    renderApprovalList();
 
     function decide(orderId, pass, extra) {
       const order = state.orders.filter(function (o) { return o.id === orderId; })[0];
@@ -444,17 +519,27 @@
         return;
       }
 
+      if (e.target.closest('#ap-expand-all')) {
+        allExpanded = !allExpanded;
+        filteredSingle().forEach(function (o) { expanded[o.id] = allExpanded; });
+        Object.keys(deptGroups).forEach(function (gid) { expanded[gid] = allExpanded; });
+        renderApprovalList();
+        return;
+      }
+
       if (e.target.closest('#btn-batch-pass')) {
+        const eligible = currentBatchEligible();
+        if (!eligible.length) { UI.toast('当前没有可批量通过的预算内订单', 'warn'); return; }
         UI.confirm({
-          title: '一键通过 ' + batchEligible.length + ' 笔预算内订单？',
-          sub: '仅处理当前名下未超预算的待审订单（超预算核定单保留单独处理）。',
+          title: '一键通过 ' + eligible.length + ' 笔预算内订单？',
+          sub: '仅处理当前筛选范围内未超预算的待审订单（超预算核定单保留单独处理）。',
           okText: '确认批量通过'
         }).then(function (ok) {
           if (!ok) return;
           try {
             const res = App.mutate(function (st, ses) {
               return BIZ.domain.batchApproveOrders(st, ses, {
-                orderIds: batchEligible.map(function (o) { return o.id; })
+                orderIds: eligible.map(function (o) { return o.id; })
               });
             });
             UI.toast('已批量通过 ' + res.count + ' 笔订单', 'good');

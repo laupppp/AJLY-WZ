@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-13T16:38:25.874Z
+ * 生成时间：2026-12-13T16:50:55.176Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：65484c8904027e15
+ * 源文件指纹：842b47770ee4e352
  */
 (function (global) {
   var defs = {};
@@ -4229,12 +4229,89 @@ function buildOrderExportRows(orders, mode) {
   return { headers: headers, rows: rows };
 }
 
+function batchUpdateCatalogItems(state, session, rows) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量维护物资目录');
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) throw new Error('导入列表为空');
+  const map = catalogMapOf(state);
+  let updated = 0;
+  let added = 0;
+  let skipped = 0;
+  const errors = [];
+
+  list.forEach(function (r, idx) {
+    const rowNo = idx + 2;
+    const id = String(r && r.id || '').trim();
+    const existing = id ? map[id] : null;
+    const name = String(r && r.name || '').trim();
+    const rawPrice = r && r.price !== undefined && r.price !== '' ? Number(r.price) : NaN;
+    const rawEnabled = r && r.enabled !== undefined && String(r.enabled).trim() !== '' ? String(r.enabled).trim() : '';
+
+    try {
+      if (existing && !existing.deleted) {
+        const nextPrice = isFinite(rawPrice) && rawPrice > 0 ? rawPrice : existing.price;
+        saveCatalogItem(state, session, {
+          isEdit: true,
+          id: existing.id,
+          name: name || existing.name,
+          category: String(r.category || '').trim() || existing.category,
+          price: nextPrice,
+          unit: String(r.unit || '').trim() || existing.unit,
+          spec: r.spec !== undefined && String(r.spec).trim() !== '' ? String(r.spec).trim() : (existing.spec || ''),
+          supplier: String(r.supplier || '').trim() || existing.supplier,
+          purchaseScope: r.purchaseScope ? (r.purchaseScope === 'central' ? 'central' : 'all') : normalizeScope(existing)
+        });
+        if (rawEnabled) {
+          const wantOn = ['1', 'true', 'yes', '在售', '上架', '启用', '是'].indexOf(rawEnabled.toLowerCase()) >= 0;
+          const wantOff = ['0', 'false', 'no', '下架', '停用', '否'].indexOf(rawEnabled.toLowerCase()) >= 0;
+          if ((wantOn && existing.enabled === false) || (wantOff && existing.enabled !== false)) {
+            toggleCatalogItem(state, session, { id: existing.id, enabled: wantOn });
+          }
+        }
+        updated++;
+      } else if (name && isFinite(rawPrice) && rawPrice > 0) {
+        saveCatalogItem(state, session, {
+          name: name,
+          category: String(r.category || '').trim() || '客诉维护物资',
+          price: rawPrice,
+          unit: String(r.unit || '').trim() || '件',
+          spec: String(r.spec || '').trim(),
+          supplier: String(r.supplier || '').trim() || '运营物资供应商（演示）',
+          purchaseScope: r.purchaseScope === 'central' ? 'central' : 'all'
+        });
+        added++;
+      } else {
+        skipped++;
+      }
+    } catch (e) {
+      errors.push('第 ' + rowNo + ' 行：' + e.message);
+    }
+  });
+
+  if (!updated && !added) {
+    throw new Error(errors.length ? errors.slice(0, 3).join('；') : '未识别到可更新或新增的物资行');
+  }
+  const now = new Date().toISOString();
+  return {
+    updated: updated,
+    added: added,
+    skipped: skipped,
+    errors: errors,
+    audit: {
+      orderId: '', kind: 'catalog', stage: 'catalog-batch', decision: '批量导入物资目录',
+      role: '运营管理部（' + session.id + '）', from: '', to: '',
+      note: '更新 ' + updated + ' 项，新增 ' + added + ' 项' + (skipped ? ('，跳过 ' + skipped + ' 行') : ''),
+      at: now
+    }
+  };
+}
+
 module.exports = {
   APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
   optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
-  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem,
+  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
   computeQuote, createStoreOrder, createDepartmentOrders, approveDepartmentGroup,
