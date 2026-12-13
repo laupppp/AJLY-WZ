@@ -1101,6 +1101,38 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
 .cat1-cart-tot .v { font-size: 20px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
 .cat1-mobile-budget { margin-bottom: 10px; }
 
+/* ---------------- 中台操作台：方案A 顶部下划线Tab + 全宽管理表格 ---------------- */
+.con-bar { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+.con-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; flex-wrap: wrap; }
+.con-summary { font-size: 12px; color: var(--muted); white-space: nowrap; padding: 8px 0; }
+.con-summary b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.con-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 10px 14px; background: #fafbfc; border-top: 1px solid var(--line-2);
+}
+.con-tbl-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.con-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.con-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+.con-dot.good { background: var(--good); }
+.con-dot.warn { background: var(--warn); }
+.con-dot.bad { background: var(--bad); }
+.con-dot.gray { background: #94a3b8; }
+.con-scope-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px;
+  font-size: 11.5px; font-weight: 500; border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+  cursor: pointer; transition: border-color .15s, background .15s;
+}
+.con-scope-btn:hover { border-color: #93c5fd; background: #f5f9ff; color: var(--brand); }
+.con-scope-btn.central { background: #f3e8ff; border-color: #d8b4fe; color: #7e22ce; }
+.con-acts { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.con-act-link { font-size: 12px; font-weight: 500; color: var(--brand); padding: 2px 3px; border-radius: 4px; }
+.con-act-link:hover { background: #e8f3ff; }
+.con-act-link.muted { color: var(--muted); }
+.con-act-link.muted:hover { background: #f2f4f7; color: var(--ink); }
+.con-act-link.danger { color: var(--bad); }
+.con-act-link.danger:hover { background: #fef2f2; }
+.con-act-sep { color: var(--line); font-size: 11px; user-select: none; }
+
 /* ---------------- 桌面端布局（必须位于文件末尾以取得优先级） ---------------- */
 @media (min-width: 900px) {
   body { padding-bottom: 0; }

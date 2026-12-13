@@ -1112,6 +1112,38 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
 .cat1-cart-tot .v { font-size: 20px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
 .cat1-mobile-budget { margin-bottom: 10px; }
 
+/* ---------------- 中台操作台：方案A 顶部下划线Tab + 全宽管理表格 ---------------- */
+.con-bar { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+.con-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; flex-wrap: wrap; }
+.con-summary { font-size: 12px; color: var(--muted); white-space: nowrap; padding: 8px 0; }
+.con-summary b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.con-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 10px 14px; background: #fafbfc; border-top: 1px solid var(--line-2);
+}
+.con-tbl-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.con-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.con-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+.con-dot.good { background: var(--good); }
+.con-dot.warn { background: var(--warn); }
+.con-dot.bad { background: var(--bad); }
+.con-dot.gray { background: #94a3b8; }
+.con-scope-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px;
+  font-size: 11.5px; font-weight: 500; border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+  cursor: pointer; transition: border-color .15s, background .15s;
+}
+.con-scope-btn:hover { border-color: #93c5fd; background: #f5f9ff; color: var(--brand); }
+.con-scope-btn.central { background: #f3e8ff; border-color: #d8b4fe; color: #7e22ce; }
+.con-acts { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.con-act-link { font-size: 12px; font-weight: 500; color: var(--brand); padding: 2px 3px; border-radius: 4px; }
+.con-act-link:hover { background: #e8f3ff; }
+.con-act-link.muted { color: var(--muted); }
+.con-act-link.muted:hover { background: #f2f4f7; color: var(--ink); }
+.con-act-link.danger { color: var(--bad); }
+.con-act-link.danger:hover { background: #fef2f2; }
+.con-act-sep { color: var(--line); font-size: 11px; user-select: none; }
+
 /* ---------------- 桌面端布局（必须位于文件末尾以取得优先级） ---------------- */
 @media (min-width: 900px) {
   body { padding-bottom: 0; }
@@ -13065,9 +13097,10 @@ module.exports = {
     const isAdmin = me && me.id === 'LiuPeng';
     const TABS_ALL = ['catalog', 'contracts', 'rules', 'addresses', 'notify'].concat(isAdmin ? ['accounts'] : []);
     let tab = TABS_ALL.indexOf(r.query.tab) >= 0 ? r.query.tab : 'catalog';
-    let filter = 'all';
+    let catFilter = 'all';
+    let statusFilter = 'live';
     let keyword = '';
-    let shown = 30;
+    let shown = 40;
     let adminList = null;
     let adminLoading = false;
     let adminFilter = 'all';
@@ -13075,14 +13108,31 @@ module.exports = {
 
     function render() {
       sync();
+      let summaryHtml = '';
+      if (tab === 'catalog') {
+        const stInfo = catalogStats();
+        summaryHtml = '在售 <b>' + stInfo.active.length + '</b> · 仅中台 <b>' + stInfo.centralOnly.length + '</b> · 已下架 <b>' + stInfo.off.length + '</b>';
+      } else if (tab === 'contracts') {
+        summaryHtml = '共 <b>' + domain.contractSummary(state).length + '</b> 份框架合同';
+      } else if (tab === 'accounts' && Array.isArray(adminList)) {
+        const activeN = adminList.filter(function (a) { return a.active; }).length;
+        summaryHtml = '共 <b>' + adminList.length + '</b> 个账号 · 启用 <b>' + activeN + '</b>';
+      }
+
       const tabsHtml =
-        '<div class="tab-seg" id="con-tabs">' +
-          '<button data-tab="catalog"' + (tab === 'catalog' ? ' class="on"' : '') + '>物资目录管理</button>' +
-          '<button data-tab="contracts"' + (tab === 'contracts' ? ' class="on"' : '') + '>供应商合同上限</button>' +
-          '<button data-tab="rules"' + (tab === 'rules' ? ' class="on"' : '') + '>审批规则配置</button>' +
-          '<button data-tab="addresses"' + (tab === 'addresses' ? ' class="on"' : '') + '>收货地址维护</button>' +
-          '<button data-tab="notify"' + (tab === 'notify' ? ' class="on"' : '') + '>供应商通知</button>' +
-          (isAdmin ? '<button data-tab="accounts"' + (tab === 'accounts' ? ' class="on"' : '') + '>账号权限维护</button>' : '') +
+        '<div class="con-bar">' +
+          '<div class="con-bar-top">' +
+            '<div class="ord-tabs" id="con-tabs">' +
+              '<button type="button" class="ord-tab' + (tab === 'catalog' ? ' on' : '') + '" data-tab="catalog">物资目录</button>' +
+              '<button type="button" class="ord-tab' + (tab === 'contracts' ? ' on' : '') + '" data-tab="contracts">合同上限</button>' +
+              '<button type="button" class="ord-tab' + (tab === 'rules' ? ' on' : '') + '" data-tab="rules">审批规则</button>' +
+              '<button type="button" class="ord-tab' + (tab === 'addresses' ? ' on' : '') + '" data-tab="addresses">收货地址</button>' +
+              '<button type="button" class="ord-tab' + (tab === 'notify' ? ' on' : '') + '" data-tab="notify">供应商通知</button>' +
+              (isAdmin ? '<button type="button" class="ord-tab' + (tab === 'accounts' ? ' on' : '') + '" data-tab="accounts">账号权限</button>' : '') +
+            '</div>' +
+            (summaryHtml ? '<div class="con-summary">' + summaryHtml + '</div>' : '') +
+          '</div>' +
+          (tab === 'catalog' ? renderCatalogToolbar() : '') +
         '</div>';
 
       let bodyHtml = '';
@@ -13244,10 +13294,14 @@ module.exports = {
           if (keyword && boxEl) boxEl.classList.add('has');
           qEl.addEventListener('input', UI.debounce(function () {
             keyword = qEl.value;
-            shown = 30;
+            shown = 40;
             renderCatalogListOnly();
           }, 180));
         }
+        const catSel = root.querySelector('#con-f-cat');
+        if (catSel) catSel.onchange = function () { catFilter = catSel.value; shown = 40; renderCatalogListOnly(); catSel.classList.toggle('active', catFilter !== 'all'); };
+        const stSel = root.querySelector('#con-f-status');
+        if (stSel) stSel.onchange = function () { statusFilter = stSel.value; shown = 40; renderCatalogListOnly(); stSel.classList.toggle('active', statusFilter !== 'live'); };
       }
 
       if (tab === 'accounts') {
@@ -13281,11 +13335,15 @@ module.exports = {
 
     function filterCatalog(stInfo) {
       let base;
-      if (filter === 'deleted') base = stInfo.deleted;
-      else if (filter === 'off') base = stInfo.off;
-      else if (filter === 'central') base = stInfo.centralOnly;
-      else if (filter === 'all') base = stInfo.live;
-      else base = stInfo.live.filter(function (p) { return p.category === filter; });
+      if (statusFilter === 'deleted') base = stInfo.deleted;
+      else if (statusFilter === 'off') base = stInfo.off;
+      else if (statusFilter === 'active') base = stInfo.active;
+      else if (statusFilter === 'central') base = stInfo.centralOnly;
+      else base = stInfo.live;
+
+      if (catFilter && catFilter !== 'all') {
+        base = base.filter(function (p) { return p.category === catFilter; });
+      }
 
       const kw = keyword.trim().toLowerCase();
       if (kw) {
@@ -13298,47 +13356,87 @@ module.exports = {
     }
 
     function catalogItemHtml(p) {
-      const bKey = UI.budgetKeyOf(p);
       const isCentralOnly = p.purchaseScope === 'central';
-      const statusPill = p.deleted
-        ? '<span class="pill bad">已删除</span>'
-        : (p.enabled === false ? '<span class="pill warn">已下架</span>' : '<span class="pill good">在售</span>');
-      const scopePill = !p.deleted
-        ? (isCentralOnly ? '<span class="pill violet">仅中台采</span>' : '<span class="pill line">全员可采</span>')
-        : '';
-      const sourcePill = p.isCustom
-        ? '<span class="pill info">新增</span>'
-        : (p.isModified ? '<span class="pill dark">已修改</span>' : '');
+      const statusHtml = p.deleted
+        ? '<span class="con-status"><i class="con-dot bad"></i>已删除</span>'
+        : (p.enabled === false
+            ? '<span class="con-status"><i class="con-dot gray"></i>已下架</span>'
+            : '<span class="con-status"><i class="con-dot good"></i>在售</span>');
+      const scopeHtml = p.deleted
+        ? '<span class="tiny muted">—</span>'
+        : '<button type="button" class="con-scope-btn' + (isCentralOnly ? ' central' : '') + '" data-cat-scope="' + UI.esc(p.id) + '" title="点击切换采购权限">' +
+            (isCentralOnly ? '仅中台采' : '全员可采') + '</button>';
+      const sourceTag = p.isCustom
+        ? ' <span class="pill info">新增</span>'
+        : (p.isModified ? ' <span class="pill line">已改</span>' : '');
+      const shortSup = String(p.supplier || '未指定').replace(/[（(].*[)）]/g, '');
 
-      return '<div class="card card-pad con-item">' +
-        '<div class="con-head">' +
-          '<div class="prod-ico tone-' + bKey + '" style="width:36px;height:36px">' + UI.catIcon(bKey) + '</div>' +
-          '<div class="grow" style="min-width:0">' +
-            '<div class="row" style="gap:6px;flex-wrap:wrap">' +
-              '<span class="strong">' + UI.esc(p.name) + '</span>' +
-              '<span class="tiny muted mono">' + UI.esc(p.id) + '</span>' +
-            '</div>' +
-            '<div class="tiny muted mt4">' + UI.esc(p.category) + '</div>' +
-          '</div>' +
-          '<div class="con-tags">' + statusPill + scopePill + sourcePill + '</div>' +
+      const actsHtml = p.deleted
+        ? '<button type="button" class="con-act-link" data-cat-restore="' + UI.esc(p.id) + '">恢复上架</button>'
+        : '<button type="button" class="con-act-link" data-cat-edit="' + UI.esc(p.id) + '">编辑</button>' +
+          '<span class="con-act-sep">·</span>' +
+          '<button type="button" class="con-act-link muted" data-cat-copy="' + UI.esc(p.id) + '">复制</button>' +
+          '<span class="con-act-sep">·</span>' +
+          '<button type="button" class="con-act-link muted" data-cat-toggle="' + UI.esc(p.id) + '">' + (p.enabled === false ? '上架' : '下架') + '</button>' +
+          '<span class="con-act-sep">·</span>' +
+          '<button type="button" class="con-act-link danger" data-cat-del="' + UI.esc(p.id) + '">删除</button>';
+
+      return '<tr class="cat1-row">' +
+        '<td>' +
+          '<div class="cat1-name"><span>' + UI.esc(p.name) + '</span><span class="tiny muted mono">' + UI.esc(p.id) + '</span>' + sourceTag + '</div>' +
+          (p.spec ? '<div class="cat1-spec">' + UI.esc(p.spec) + '</div>' : '') +
+        '</td>' +
+        '<td class="cat1-col-cat">' +
+          '<span class="order-cat-tag">' + UI.esc(p.category) + '</span>' +
+          '<div class="cat1-sup">' + UI.esc(shortSup) + '</div>' +
+        '</td>' +
+        '<td class="r"><span class="cat1-price">¥' + UI.money2(p.price) + '</span><span class="cat1-unit"> / ' + UI.esc(p.unit || '个') + '</span></td>' +
+        '<td>' + scopeHtml + '</td>' +
+        '<td>' + statusHtml + '</td>' +
+        '<td class="r"><div class="con-acts">' + actsHtml + '</div></td>' +
+      '</tr>';
+    }
+
+    function catalogTableHtml(slice) {
+      if (!slice.length) {
+        return UI.empty('📦', '没有匹配的物资', '可调整筛选条件或点右上角「＋ 新增物资」');
+      }
+      return '<div class="table-scroll"><table class="cat1-tbl"><thead><tr>' +
+        '<th>物资名称与编号</th>' +
+        '<th class="cat1-col-cat">分类 / 供应商</th>' +
+        '<th class="r" style="width:118px">单价</th>' +
+        '<th style="width:92px">采购权限</th>' +
+        '<th style="width:76px">状态</th>' +
+        '<th class="r" style="width:168px">操作</th>' +
+      '</tr></thead><tbody>' + slice.map(catalogItemHtml).join('') + '</tbody></table></div>';
+    }
+
+    function renderCatalogToolbar() {
+      const stInfo = catalogStats();
+      return '<div class="con-filters">' +
+        '<div class="cat1-search" id="con-search" style="background:#fff">' + UI.icon('search', 'xs') +
+          '<input id="con-q" type="search" placeholder="搜索物资名称 / 编号 / 规格 / 供应商" autocomplete="off">' +
+          '<button class="clear" id="con-q-clear" type="button">' + UI.icon('close', 'xs') + '</button>' +
         '</div>' +
-        (p.spec ? '<div class="tiny muted mt8">规格：' + UI.esc(p.spec) + '</div>' : '') +
-        '<div class="tiny muted mt4">供应商：' + UI.esc(p.supplier || '未指定') +
-          (p.note ? ' · ' + UI.esc(p.note) : '') + '</div>' +
-        '<div class="con-foot">' +
-          '<div><span class="money" style="font-size:16px">¥' + UI.money2(p.price) + '</span>' +
-            '<span class="tiny muted"> / ' + UI.esc(p.unit || '个') + '</span></div>' +
-          '<div class="row" style="gap:6px;flex-wrap:wrap">' +
-            (p.deleted
-              ? '<button class="btn soft xs" data-cat-restore="' + UI.esc(p.id) + '">恢复上架</button>'
-              : '<button class="btn ' + (isCentralOnly ? 'soft' : 'ghost') + ' xs" data-cat-scope="' + UI.esc(p.id) + '">' +
-                  (isCentralOnly ? '开放全员采' : '设为仅中台采') + '</button>' +
-                '<button class="btn ghost xs" data-cat-edit="' + UI.esc(p.id) + '">编辑</button>' +
-                '<button class="btn ghost xs" data-cat-copy="' + UI.esc(p.id) + '">复制</button>' +
-                '<button class="btn ' + (p.enabled === false ? 'soft' : 'ghost') + ' xs" data-cat-toggle="' + UI.esc(p.id) + '">' +
-                  (p.enabled === false ? '上架' : '下架') + '</button>' +
-                '<button class="btn danger xs" data-cat-del="' + UI.esc(p.id) + '">删除</button>') +
-          '</div>' +
+        '<select class="ord-sel' + (catFilter !== 'all' ? ' active' : '') + '" id="con-f-cat">' +
+          '<option value="all">全部分类（' + stInfo.live.length + '）</option>' +
+          BIZ.catalog.CATEGORY_ORDER.map(function (cat) {
+            const cnt = stInfo.live.filter(function (p) { return p.category === cat; }).length;
+            return '<option value="' + UI.esc(cat) + '"' + (catFilter === cat ? ' selected' : '') + '>' + UI.esc(cat) + '（' + cnt + '）</option>';
+          }).join('') +
+        '</select>' +
+        '<select class="ord-sel' + (statusFilter !== 'live' ? ' active' : '') + '" id="con-f-status">' +
+          '<option value="live"' + (statusFilter === 'live' ? ' selected' : '') + '>全部状态</option>' +
+          '<option value="active"' + (statusFilter === 'active' ? ' selected' : '') + '>仅在售（' + stInfo.active.length + '）</option>' +
+          '<option value="central"' + (statusFilter === 'central' ? ' selected' : '') + '>仅中台采（' + stInfo.centralOnly.length + '）</option>' +
+          '<option value="off"' + (statusFilter === 'off' ? ' selected' : '') + '>已下架（' + stInfo.off.length + '）</option>' +
+          '<option value="deleted"' + (statusFilter === 'deleted' ? ' selected' : '') + '>已删除（' + stInfo.deleted.length + '）</option>' +
+        '</select>' +
+        '<div class="row wrap" style="gap:6px;margin-left:auto">' +
+          '<input type="file" id="con-csv-file" accept=".csv,text/csv" style="display:none">' +
+          '<button class="btn ghost xs" type="button" id="con-export-csv">' + UI.icon('download', 'xs') + ' 导出 CSV</button>' +
+          '<button class="btn ghost xs" type="button" id="con-import-csv">批量导入</button>' +
+          '<button class="btn primary sm" type="button" id="con-add" style="height:32px;padding:0 12px">＋ 新增物资</button>' +
         '</div>' +
       '</div>';
     }
@@ -13352,13 +13450,11 @@ module.exports = {
       const boxEl = root.querySelector('#con-search');
       if (boxEl) boxEl.classList.toggle('has', !!keyword);
       if (!host) return;
-      host.innerHTML = slice.length
-        ? slice.map(catalogItemHtml).join('')
-        : UI.empty('📦', '没有匹配的物资', '可修改关键词或点右上角「＋ 新增物资」');
+      host.innerHTML = catalogTableHtml(slice);
       if (moreHost) {
         moreHost.innerHTML = list.length > shown
           ? '<button class="more" id="con-btn-more">加载更多（还有 ' + (list.length - shown) + ' 项）</button>'
-          : (list.length ? '<div class="tiny muted" style="text-align:center;padding:8px 0">共 ' + list.length + ' 项物资</div>' : '');
+          : (list.length ? '<div class="tiny muted" style="text-align:center;padding:10px 0">共 ' + list.length + ' 项物资</div>' : '');
       }
     }
 
@@ -13367,51 +13463,15 @@ module.exports = {
       const list = filterCatalog(stInfo);
       const slice = list.slice(0, shown);
 
-      const catChips = BIZ.catalog.CATEGORY_ORDER.map(function (cat) {
-        const cnt = stInfo.live.filter(function (p) { return p.category === cat; }).length;
-        return '<button class="chip' + (filter === cat ? ' on' : '') + '" data-cat-filter="' + UI.esc(cat) + '">' +
-          UI.esc(cat) + '<span class="n">' + cnt + '</span></button>';
-      }).join('');
-
-      return '<div class="stat-grid">' +
-          '<div class="stat"><div class="k">当前在售</div><div class="v num">' + stInfo.active.length + '</div><div class="d">共 ' + stInfo.live.length + ' 项（含下架）</div></div>' +
-          '<div class="stat"><div class="k">仅中台采</div><div class="v num">' + stInfo.centralOnly.length + '</div><div class="d">门店与部门不可自采</div></div>' +
-          '<div class="stat"><div class="k">已下架</div><div class="v num">' + stInfo.off.length + '</div><div class="d">暂不可新下单</div></div>' +
-          '<div class="stat"><div class="k">中台维护</div><div class="v num">' + stInfo.custom.length + '</div><div class="d">已新增/修改</div></div>' +
-        '</div>' +
-
-        '<div class="between wrap mt12" style="gap:8px">' +
-          '<div class="search grow" id="con-search" style="margin-top:0;min-width:200px">' + UI.icon('search') +
-            '<input id="con-q" type="search" placeholder="搜索物资名称 / 编号 / 规格 / 供应商" autocomplete="off">' +
-            '<button class="clear" id="con-q-clear" type="button">' + UI.icon('close', 'sm') + '</button>' +
-          '</div>' +
-          '<div class="row wrap" style="gap:6px">' +
-            '<input type="file" id="con-csv-file" accept=".csv,text/csv" style="display:none">' +
-            '<button class="btn ghost sm" id="con-export-csv">' + UI.icon('download', 'xs') + ' 导出 CSV</button>' +
-            '<button class="btn ghost sm" id="con-import-csv">批量导入/调价</button>' +
-            '<button class="btn primary sm" id="con-add">＋ 新增物资</button>' +
+      return '<div class="con-tbl-card">' +
+          '<div id="con-list">' + catalogTableHtml(slice) + '</div>' +
+          '<div id="con-more" style="padding:0 12px 8px">' +
+            (list.length > shown
+              ? '<button class="more" id="con-btn-more">加载更多（还有 ' + (list.length - shown) + ' 项）</button>'
+              : (list.length ? '<div class="tiny muted" style="text-align:center;padding:10px 0">共 ' + list.length + ' 项物资</div>' : '')) +
           '</div>' +
         '</div>' +
-
-        '<div class="chips mt8">' +
-          '<button class="chip' + (filter === 'all' ? ' on' : '') + '" data-cat-filter="all">全部<span class="n">' + stInfo.live.length + '</span></button>' +
-          catChips +
-          '<button class="chip' + (filter === 'central' ? ' on' : '') + '" data-cat-filter="central">仅中台采<span class="n">' + stInfo.centralOnly.length + '</span></button>' +
-          '<button class="chip' + (filter === 'off' ? ' on' : '') + '" data-cat-filter="off">已下架<span class="n">' + stInfo.off.length + '</span></button>' +
-          '<button class="chip' + (filter === 'deleted' ? ' on' : '') + '" data-cat-filter="deleted">已删除<span class="n">' + stInfo.deleted.length + '</span></button>' +
-        '</div>' +
-
-        '<div class="con-list" id="con-list">' +
-          (slice.length
-            ? slice.map(catalogItemHtml).join('')
-            : UI.empty('📦', '没有匹配的物资', '可修改关键词或点「＋ 新增物资」')) +
-        '</div>' +
-        '<div id="con-more">' +
-          (list.length > shown
-            ? '<button class="more" id="con-btn-more">加载更多（还有 ' + (list.length - shown) + ' 项）</button>'
-            : (list.length ? '<div class="tiny muted" style="text-align:center;padding:8px 0">共 ' + list.length + ' 项物资</div>' : '')) +
-        '</div>' +
-        '<div class="note-box mt12">说明：中台新增、编辑、下架或删除物资后，采购下单页实时生效；已被在途订单引用的物资不可直接删除，请先「下架」避免影响履约与对账。</div>';
+        '<div class="note-box mt12">提示：点击表格中的「采购权限」标签可一键切换全员/仅中台采购；已被在途订单引用的物资不可删除，可先下架。</div>';
     }
 
     function openItemModal(existing, isCopy) {
@@ -14167,14 +14227,18 @@ module.exports = {
               '<td>' + UI.esc(a.zone || a.department || (a.dept || '').split('/').pop() || '-') + '</td>' +
               '<td>' + (canStores ? (a.stores.length + ' 家') : '<span class="muted">—</span>') + '</td>' +
               '<td>' + (a.wecom_userid ? (a.userid_verified ? '已绑定' : '待核对') : '<span class="muted">未绑定</span>') + '</td>' +
-              '<td>' + (a.active ? '<span class="pill good">启用</span>' : '<span class="pill gray">' + UI.esc(a.status || '停用') + '</span>') + '</td>' +
-              '<td><div style="display:flex;gap:4px;flex-wrap:wrap">' +
-                (canStores ? '<button class="btn xs" data-act="stores" data-id="' + UI.esc(a.id) + '">门店</button>' : '') +
-                (a.id === 'LiuPeng' ? '<span class="tiny muted">管理员</span>' :
-                  '<button class="btn xs" data-act="role" data-id="' + UI.esc(a.id) + '">角色</button>' +
-                  '<button class="btn xs" data-act="resetPwd" data-id="' + UI.esc(a.id) + '">改密</button>' +
-                  '<button class="btn xs" data-act="wecom" data-id="' + UI.esc(a.id) + '">企微</button>' +
-                  '<button class="btn xs ' + (a.active ? 'danger' : '') + '" data-act="active" data-id="' + UI.esc(a.id) + '" data-val="' + (a.active ? '0' : '1') + '">' + (a.active ? '停用' : '启用') + '</button>') +
+              '<td>' + (a.active ? '<span class="con-status"><i class="con-dot good"></i>启用</span>' : '<span class="con-status"><i class="con-dot gray"></i>' + UI.esc(a.status || '停用') + '</span>') + '</td>' +
+              '<td class="r"><div class="con-acts">' +
+                (canStores ? '<button type="button" class="con-act-link" data-act="stores" data-id="' + UI.esc(a.id) + '">门店</button>' : '') +
+                (a.id === 'LiuPeng' ? '<span class="tiny muted">系统管理员</span>' :
+                  (canStores ? '<span class="con-act-sep">·</span>' : '') +
+                  '<button type="button" class="con-act-link" data-act="role" data-id="' + UI.esc(a.id) + '">角色</button>' +
+                  '<span class="con-act-sep">·</span>' +
+                  '<button type="button" class="con-act-link muted" data-act="resetPwd" data-id="' + UI.esc(a.id) + '">改密</button>' +
+                  '<span class="con-act-sep">·</span>' +
+                  '<button type="button" class="con-act-link muted" data-act="wecom" data-id="' + UI.esc(a.id) + '">企微</button>' +
+                  '<span class="con-act-sep">·</span>' +
+                  '<button type="button" class="con-act-link ' + (a.active ? 'danger' : '') + '" data-act="active" data-id="' + UI.esc(a.id) + '" data-val="' + (a.active ? '0' : '1') + '">' + (a.active ? '停用' : '启用') + '</button>') +
               '</div></td>' +
             '</tr>';
           }).join('') : '<tr><td colspan="7"><div class="small muted" style="padding:20px;text-align:center">没有符合条件的账号</div></td></tr>') +
