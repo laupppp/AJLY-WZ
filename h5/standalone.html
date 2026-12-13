@@ -5802,7 +5802,16 @@ module.exports = {
 
   // 种子结构版本：与小程序 SCHEMA 对齐，结构变化时自增会重建演示数据
   const SCHEMA = 3;   // 3：预算改为「门店 × 费用科目」（budgetConfig）
-  const clone = function (v) { return JSON.parse(JSON.stringify(v)); };
+  const clone = function (v) {
+    return typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
+  };
+
+  let memState = null;
+  if (global.addEventListener) {
+    global.addEventListener('storage', function (ev) {
+      if (!ev || !ev.key || ev.key === K.state) memState = null;
+    });
+  }
 
   function read(key, dft) {
     try {
@@ -5824,6 +5833,9 @@ module.exports = {
   }
 
   function ensureState() {
+    if (memState && Array.isArray(memState.orders) && memState.schema === SCHEMA) {
+      return clone(memState);
+    }
     let state = read(K.state, null);
     if (!state || !Array.isArray(state.orders) || state.schema !== SCHEMA) {
       state = clone(global.BIZ.seed.SEED_STATE);
@@ -5831,6 +5843,7 @@ module.exports = {
       state.revision = 1;
       write(K.state, state);
     }
+    memState = clone(state);
     return state;
   }
 
@@ -5838,16 +5851,19 @@ module.exports = {
     state.revision = (state.revision || 0) + 1;
     state.updatedAt = new Date().toISOString();
     write(K.state, state);
+    memState = clone(state);
     return state;
   }
 
   // 共享模式：用服务端返回的权威 state 直接覆盖本地缓存（不改变 revision）
   function replaceState(state) {
     write(K.state, state);
+    memState = clone(state);
     return state;
   }
 
   function resetState() {
+    memState = null;
     [K.state, K.drafts, K.audit, K.evidence, K.cart].forEach(function (key) {
       try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
     });
@@ -5987,6 +6003,7 @@ module.exports = {
   let token = '';
   let recording = null;
   let busy = false;
+  let pulling = null;
   let profile = null;
 
   function toast(msg, kind) {
@@ -6081,12 +6098,13 @@ module.exports = {
     }).then(function () { busy = false; });
   }
 
-  /* ---------- 4. 拉取最新状态 ---------- */
+  /* ---------- 4. 拉取最新状态（并发去重，避免弱网/VPN下请求堆积） ---------- */
   function pull(force) {
     if (!ENABLED || !token) return Promise.resolve(null);
+    if (!force && pulling) return pulling;
     let url = API + '/api/state';
     if (!force) url += '?since=' + ((global.Store && Store.loadState().revision) || 0);
-    return fetch(url, { headers: auth() })
+    const req = fetch(url, { headers: auth() })
       .then(function (r) {
         if (r.status === 401) throw new Error('访问令牌已失效');
         return r.json();
@@ -6095,7 +6113,12 @@ module.exports = {
         if (!data.state) return null;
         applyState(data.state);
         return data.state;
+      })
+      .finally(function () {
+        if (pulling === req) pulling = null;
       });
+    if (!force) pulling = req;
+    return req;
   }
 
   /* ---------- 5. 登录遮罩 ---------- */
@@ -6236,7 +6259,7 @@ module.exports = {
   }
 
   function startPolling() {
-    const ms = Number(cfg.pollMs || 4000);
+    const ms = Number(cfg.pollMs || 10000);
     setInterval(function () {
       if (busy || document.hidden || profile == null) return;
       pull(false).then(function (state) {

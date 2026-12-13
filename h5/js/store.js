@@ -14,7 +14,16 @@
 
   // 种子结构版本：与小程序 SCHEMA 对齐，结构变化时自增会重建演示数据
   const SCHEMA = 3;   // 3：预算改为「门店 × 费用科目」（budgetConfig）
-  const clone = function (v) { return JSON.parse(JSON.stringify(v)); };
+  const clone = function (v) {
+    return typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
+  };
+
+  let memState = null;
+  if (global.addEventListener) {
+    global.addEventListener('storage', function (ev) {
+      if (!ev || !ev.key || ev.key === K.state) memState = null;
+    });
+  }
 
   function read(key, dft) {
     try {
@@ -36,6 +45,9 @@
   }
 
   function ensureState() {
+    if (memState && Array.isArray(memState.orders) && memState.schema === SCHEMA) {
+      return clone(memState);
+    }
     let state = read(K.state, null);
     if (!state || !Array.isArray(state.orders) || state.schema !== SCHEMA) {
       state = clone(global.BIZ.seed.SEED_STATE);
@@ -43,6 +55,7 @@
       state.revision = 1;
       write(K.state, state);
     }
+    memState = clone(state);
     return state;
   }
 
@@ -50,16 +63,19 @@
     state.revision = (state.revision || 0) + 1;
     state.updatedAt = new Date().toISOString();
     write(K.state, state);
+    memState = clone(state);
     return state;
   }
 
   // 共享模式：用服务端返回的权威 state 直接覆盖本地缓存（不改变 revision）
   function replaceState(state) {
     write(K.state, state);
+    memState = clone(state);
     return state;
   }
 
   function resetState() {
+    memState = null;
     [K.state, K.drafts, K.audit, K.evidence, K.cart].forEach(function (key) {
       try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
     });

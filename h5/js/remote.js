@@ -19,6 +19,7 @@
   let token = '';
   let recording = null;
   let busy = false;
+  let pulling = null;
   let profile = null;
 
   function toast(msg, kind) {
@@ -113,12 +114,13 @@
     }).then(function () { busy = false; });
   }
 
-  /* ---------- 4. 拉取最新状态 ---------- */
+  /* ---------- 4. 拉取最新状态（并发去重，避免弱网/VPN下请求堆积） ---------- */
   function pull(force) {
     if (!ENABLED || !token) return Promise.resolve(null);
+    if (!force && pulling) return pulling;
     let url = API + '/api/state';
     if (!force) url += '?since=' + ((global.Store && Store.loadState().revision) || 0);
-    return fetch(url, { headers: auth() })
+    const req = fetch(url, { headers: auth() })
       .then(function (r) {
         if (r.status === 401) throw new Error('访问令牌已失效');
         return r.json();
@@ -127,7 +129,12 @@
         if (!data.state) return null;
         applyState(data.state);
         return data.state;
+      })
+      .finally(function () {
+        if (pulling === req) pulling = null;
       });
+    if (!force) pulling = req;
+    return req;
   }
 
   /* ---------- 5. 登录遮罩 ---------- */
@@ -268,7 +275,7 @@
   }
 
   function startPolling() {
-    const ms = Number(cfg.pollMs || 4000);
+    const ms = Number(cfg.pollMs || 10000);
     setInterval(function () {
       if (busy || document.hidden || profile == null) return;
       pull(false).then(function (state) {

@@ -17,6 +17,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const { DatabaseSync, backup } = require('node:sqlite');
 const domain = require('../miniprogram/utils/domain');
 const { SEED_STATE } = require('../miniprogram/data/seed');
@@ -40,6 +41,9 @@ const DB = new DatabaseSync(path.join(DATA, 'shared.sqlite'));
 DB.exec(`
   PRAGMA busy_timeout = 5000;
   PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
+  PRAGMA temp_store = MEMORY;
+  PRAGMA cache_size = -16000;
   CREATE TABLE IF NOT EXISTS shared_state (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     body TEXT NOT NULL CHECK(json_valid(body))
@@ -61,6 +65,7 @@ DB.exec(`
     at TEXT NOT NULL
   ) STRICT;
   CREATE INDEX IF NOT EXISTS audit_order ON audit_log(orderId);
+  CREATE INDEX IF NOT EXISTS audit_at ON audit_log(at);
   CREATE TABLE IF NOT EXISTS login_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     key TEXT NOT NULL,
@@ -124,19 +129,31 @@ DB.prepare('INSERT OR IGNORE INTO shared_state VALUES (1, ?)').run(JSON.stringif
   }
 })();
 
-/* 读回时把分表装配成旧版 state，前端和 domain.js 都无需改动 */
-const load = () => {
+/* 读回时把分表装配成旧版 state，并用内存只读缓存避免每次轮询/读接口重复解析整库 JSON */
+let stateCache = null;
+let orderJsonCache = new Map();
+function invalidateStateCache() { stateCache = null; }
+
+const loadFromDb = () => {
   const s = JSON.parse(DB.prepare('SELECT body FROM shared_state WHERE id = 1').get().body);
+  const nextOrderJson = new Map();
   s.orders = DB.prepare('SELECT id,rev,body FROM orders ORDER BY rowid').all().map(function (r) {
+    nextOrderJson.set(r.id, r.rev + ':' + r.body);
     const o = JSON.parse(r.body);
     o._rev = r.rev;
     return o;
   });
+  orderJsonCache = nextOrderJson;
   s.recons = DB.prepare('SELECT body FROM recons ORDER BY rowid').all().map(function (r) { return JSON.parse(r.body); });
   s.serverAudit = DB.prepare('SELECT body FROM audit_log ORDER BY id DESC LIMIT 600').all()
     .map(function (r) { return JSON.parse(r.body); });
   return s;
 };
+const loadReadOnly = () => {
+  if (!stateCache) stateCache = loadFromDb();
+  return stateCache;
+};
+const load = () => structuredClone(loadReadOnly());
 // 通知模块复用同一份订单加载逻辑（避免重复实现分表读取）
 notify.setOrdersLoader(function () {
   return DB.prepare('SELECT body FROM orders').all().map(function (r) { return JSON.parse(r.body); });
@@ -151,9 +168,17 @@ const save = (s) => {
     const keep = new Set((s.orders || []).map(function (o) { return o.id; }));
     const old = DB.prepare('SELECT id FROM orders').all().map(function (r) { return r.id; });
     const del = DB.prepare('DELETE FROM orders WHERE id=?');
-    old.forEach(function (id) { if (!keep.has(id)) del.run(id); });
+    old.forEach(function (id) { if (!keep.has(id)) { del.run(id); orderJsonCache.delete(id); } });
     const upOrder = DB.prepare('INSERT INTO orders (id,rev,body) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET rev=excluded.rev, body=excluded.body');
-    (s.orders || []).forEach(function (o) { upOrder.run(o.id, Number(o._rev || 1), JSON.stringify(o)); });
+    (s.orders || []).forEach(function (o) {
+      const rev = Number(o._rev || 1);
+      const json = JSON.stringify(o);
+      const sig = rev + ':' + json;
+      if (orderJsonCache.get(o.id) !== sig) {
+        upOrder.run(o.id, rev, json);
+        orderJsonCache.set(o.id, sig);
+      }
+    });
     const keepR = new Set((s.recons || []).map(function (r) { return r.id; }));
     const oldR = DB.prepare('SELECT id FROM recons').all().map(function (r) { return r.id; });
     const delR = DB.prepare('DELETE FROM recons WHERE id=?');
@@ -161,8 +186,10 @@ const save = (s) => {
     const upRecon = DB.prepare('INSERT INTO recons (id,body) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body');
     (s.recons || []).forEach(function (r) { upRecon.run(r.id, JSON.stringify(r)); });
     DB.exec('COMMIT');
+    invalidateStateCache();
   } catch (e) {
     DB.exec('ROLLBACK');
+    invalidateStateCache();
     throw e;
   }
 };
@@ -261,7 +288,7 @@ identity.writeAccountSheet(DATA, IDX);
  */
 const MUTATIONS = new Set([
   'acceptDelivery', 'adjustFlex', 'approveDepartmentGroup', 'approveOrder',
-  'batchApproveOrders', 'batchSaveBudgetCoef', 'cancelOrder', 'closeOrder', 'confirmReceipt', 'createDepartmentOrders',
+  'batchApproveOrders', 'batchSaveBudgetCoef', 'batchUpdateCatalogItems', 'cancelOrder', 'closeOrder', 'confirmReceipt', 'createDepartmentOrders',
   'createReconciliation', 'createStoreOrder', 'deleteCatalogItem',
   'finalizeShortDelivery', 'importTrackingBatch', 'reconAction', 'reopenSupplierAck',
   'reportDeliveryIssue', 'resolveAcceptanceIssue', 'restoreCatalogItem', 'saveApprovalConfig',
@@ -276,16 +303,24 @@ const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
+const COMPRESSIBLE_EXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.md', '.txt']);
+const STATIC_GZIP_CACHE = new Map();
 
 function send(res, status, value, type, extraHeaders) {
-  const body = typeof value === 'string' ? value : JSON.stringify(value);
+  const raw = typeof value === 'string' ? value : JSON.stringify(value);
+  let buf = Buffer.from(raw, 'utf8');
   const headers = Object.assign({
     'Content-Type': type || 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Content-Length': Buffer.byteLength(body)
+    'Cache-Control': 'no-store'
   }, extraHeaders || {});
+  if (res._acceptsGzip && buf.length >= 1024 && !headers['Content-Encoding']) {
+    buf = zlib.gzipSync(buf, { level: 6 });
+    headers['Content-Encoding'] = 'gzip';
+    headers['Vary'] = 'Accept-Encoding';
+  }
+  headers['Content-Length'] = buf.length;
   res.writeHead(status, headers);
-  res.end(body);
+  res.end(buf);
 }
 
 function readBody(req, limit) {
@@ -326,15 +361,49 @@ function serveStatic(req, res, pathname) {
   try { st = fs.statSync(file); } catch (e) { return send(res, 404, { error: 'Not found' }); }
   if (!st.isFile()) return send(res, 404, { error: 'Not found' });
 
+  const ext = path.extname(file).toLowerCase();
+  const contentType = MIME[ext] || 'application/octet-stream';
+  const isConfig = rel === '/js/config.js';
+  const etag = 'W/"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + (isConfig ? '-r' : '') + '"';
+  const isImmutableMedia = ext === '.png' || ext === '.jpg' || ext === '.ico';
+  const cacheControl = isImmutableMedia ? 'public, max-age=3600' : 'no-cache';
+
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, { 'ETag': etag, 'Cache-Control': cacheControl, 'Vary': 'Accept-Encoding' });
+    return res.end();
+  }
+
   // 同一份代码：经服务端访问时自动开启共享模式，GitHub Pages / 本地双击仍是 demo
-  if (rel === '/js/config.js') {
+  if (isConfig) {
     const src = fs.readFileSync(file, 'utf8');
     const patched = src.replace('/*REMOTE_FLAG*/enabled: false', 'enabled: true');
-    return send(res, 200, patched, MIME['.js']);
+    return send(res, 200, patched, MIME['.js'], { 'ETag': etag, 'Cache-Control': 'no-cache' });
   }
+
+  if (res._acceptsGzip && COMPRESSIBLE_EXT.has(ext) && st.size >= 1024) {
+    const cacheKey = file + '|' + etag;
+    let gz = STATIC_GZIP_CACHE.get(cacheKey);
+    if (!gz) {
+      gz = zlib.gzipSync(fs.readFileSync(file), { level: 6 });
+      if (STATIC_GZIP_CACHE.size > 64) STATIC_GZIP_CACHE.clear();
+      STATIC_GZIP_CACHE.set(cacheKey, gz);
+    }
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Encoding': 'gzip',
+      'Vary': 'Accept-Encoding',
+      'ETag': etag,
+      'Cache-Control': cacheControl,
+      'Content-Length': gz.length
+    });
+    return res.end(gz);
+  }
+
   res.writeHead(200, {
-    'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-    'Cache-Control': 'no-cache'
+    'Content-Type': contentType,
+    'ETag': etag,
+    'Cache-Control': cacheControl,
+    'Content-Length': st.size
   });
   fs.createReadStream(file).pipe(res);
 }
@@ -417,7 +486,9 @@ function replay(body, actor) {
   if (justReady.length && !domain.approvalConfigOf(state).supplierMailDigest) {
     setImmediate(function () {
       justReady.forEach(function (id) {
-        notify.notifySupplierOrder(DB, DATA, id, 'supplier', false).catch(function () { /* 通知失败不影响订单 */ });
+        notify.notifySupplierOrder(DB, DATA, id, 'supplier', false)
+          .catch(function () { /* 通知失败不影响订单 */ })
+          .finally(invalidateStateCache);
       });
     });
   }
@@ -499,10 +570,11 @@ function replay(body, actor) {
 }
 
 async function handler(req, res) {
+  res._acceptsGzip = /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.pathname;
 
-  if (pathname === '/api/health') return send(res, 200, { ok: true, revision: load().revision });
+  if (pathname === '/api/health') return send(res, 200, { ok: true, revision: loadReadOnly().revision });
 
   /* 企业微信扫码登录（经 IT 中转服务）——登录入口，不需要 Bearer 令牌 */
   if (pathname === '/login/wecom' && req.method === 'GET') {
@@ -614,7 +686,7 @@ async function handler(req, res) {
     (pathname === '/api/file' && url.searchParams.get('t') ? 'Bearer ' + url.searchParams.get('t') : '');
   const actor = resolveActor(authLike, req);
   if (!actor) return send(res, 401, { error: '访问令牌无效，请重新登录' });
-  const stateNow = load();
+  const stateNow = loadReadOnly();
   const effectiveActor = scope.supplierFromState(stateNow, actor, CONTRACTS_DEFAULT);
 
   if (pathname === '/api/logout' && req.method === 'POST') {
@@ -887,12 +959,13 @@ async function handler(req, res) {
         force: !!body.force
       });
       addressAudit('mail.digest', { by: actor.id, orderCount: r.orderCount || 0 });
+      invalidateStateCache();
       return send(res, 200, r);
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
 
   if (pathname === '/api/account' && req.method === 'GET') {
-    return send(res, 200, { profile: actor, revision: load().revision });
+    return send(res, 200, { profile: actor, revision: stateNow.revision });
   }
 
   if (pathname === '/api/state' && req.method === 'GET') {
@@ -985,7 +1058,9 @@ if (require.main === module) {
       const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
       if (now.getHours() === Number(cfg.supplierMailDigestHour) && lastDigestDate !== today) {
         lastDigestDate = today;
-        notify.notifySupplierDailyDigest(DB, DATA, { windowHours: 24 }).catch(function () { /* 定时汇总失败不影响服务 */ });
+        notify.notifySupplierDailyDigest(DB, DATA, { windowHours: 24 })
+          .catch(function () { /* 定时汇总失败不影响服务 */ })
+          .finally(invalidateStateCache);
       }
     } catch (e) { /* ignore */ }
   }, 60 * 1000).unref();
