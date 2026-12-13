@@ -189,30 +189,46 @@
     }
 
     root.innerHTML =
-      '<div class="cat-page">' +
-        '<div class="cat-top">' +
-          '<div class="ctx-line">' +
-            '<div class="ctx-left">' +
-              '<div class="ctx-k">' + (isDept ? '采购部门' : '收货门店') + '</div>' +
-              '<div class="ctx-v" id="ctx-v"></div>' +
+      '<div class="cat1-wrap">' +
+        '<div class="cat1-bar">' +
+          '<div class="cat1-bar-row1">' +
+            '<div class="cat1-ctx">' +
+              '<span class="cat1-ctx-k">' + (isDept ? '采购部门' : '收货门店') + '</span>' +
+              '<span class="cat1-ctx-v" id="ctx-v"></span>' +
             '</div>' +
-            '<div class="ctx-sum"><b id="ctx-amt">¥0</b><span id="ctx-qty">未选商品</span></div>' +
+            '<div class="cat1-tools">' +
+              '<div class="cat1-search" id="search"><svg class="ic xs"><use href="#i-search"/></svg>' +
+                '<input id="q" type="search" placeholder="搜索商品名称 / 规格 / 供应商" autocomplete="off">' +
+                '<button class="clear" id="q-clear" type="button"><svg class="ic xs"><use href="#i-close"/></svg></button>' +
+              '</div>' +
+              '<button type="button" class="chip" id="cat-only-sel" style="height:32px">只看已选 (0)</button>' +
+            '</div>' +
           '</div>' +
-          '<div class="cat-budget" id="cat-budget"></div>' +
-          '<div class="search" id="search"><svg class="ic"><use href="#i-search"/></svg>' +
-            '<input id="q" type="search" placeholder="搜索商品名称 / 规格 / 供应商" autocomplete="off">' +
-            '<button class="clear" id="q-clear"><svg class="ic sm"><use href="#i-close"/></svg></button>' +
-          '</div>' +
-          '<div class="cat-head"><span class="t" id="cat-title">全部物资 <span id="cat-count"></span></span>' +
-            '<button type="button" class="chip" id="cat-only-sel" style="margin-left:auto;margin-right:8px">只看已选 (0)</button>' +
-            '<span class="c" id="cat-sub"></span></div>' +
+          '<div class="cat1-tabs" id="rail"></div>' +
+          '<div class="cat1-subbar" id="cat-subbar" style="display:none"></div>' +
         '</div>' +
-        '<div class="cat-body">' +
-          '<aside class="rail" id="rail"></aside>' +
-          '<section class="goods">' +
-            '<div class="plist" id="plist"></div>' +
-            '<div id="more"></div>' +
+        '<div class="cat1-mobile-budget" id="cat-budget-mobile"></div>' +
+        '<div class="cat1-main">' +
+          '<section class="cat1-table-card">' +
+            '<div class="cat1-table-head">' +
+              '<span class="strong" id="cat-title">全部物资 <span class="tiny muted" style="font-weight:400" id="cat-count"></span></span>' +
+              '<span class="tiny muted" id="cat-sub"></span>' +
+            '</div>' +
+            '<div id="plist"></div>' +
+            '<div id="more" style="padding:0 12px 10px"></div>' +
           '</section>' +
+          '<aside class="cat1-cart">' +
+            '<div class="cat1-cart-h">' +
+              '<div><span class="strong">采购清单</span> <span class="tiny muted" id="side-cart-count">0 种 / 0 件</span></div>' +
+              '<button type="button" class="btn-inline" id="side-cart-clear" style="display:none;color:var(--muted)">清空</button>' +
+            '</div>' +
+            '<div class="cat1-cart-budget" id="cat-budget"></div>' +
+            '<div class="cat1-cart-list" id="side-cart-items"></div>' +
+            '<div class="cat1-cart-foot">' +
+              '<div class="cat1-cart-tot"><span class="tiny muted">合计金额</span><span class="v" id="side-cart-amt">¥0.00</span></div>' +
+              '<button type="button" class="btn primary block" id="side-cart-go">去结算</button>' +
+            '</div>' +
+          '</aside>' +
         '</div>' +
       '</div>' +
       '<div class="cartbar" id="cartbar">' +
@@ -240,32 +256,36 @@
 
     function renderRail() {
       const rail = root.querySelector('#rail');
+      const subbar = root.querySelector('#cat-subbar');
       rail.innerHTML = NAV.list.map(function (c) {
-        if (c.key === 'all') {
-          return '<div class="rail-cat' + (view.cat === 'all' && !view.keyword ? ' on' : '') + '" data-cat="all">' +
-            '<span>全部物资</span><span class="n">' + c.count + '</span></div>';
+        const active = (c.key === 'all' ? (view.cat === 'all' && !view.keyword) : (view.cat === c.key && !view.keyword));
+        return '<button type="button" class="cat1-tab' + (active ? ' on' : '') + '" data-cat="' + UI.esc(c.key) + '">' +
+          '<span>' + UI.esc(c.key === 'all' ? '全部物资' : c.short) + '</span>' +
+          '<span class="n">' + c.count + '</span></button>';
+      }).join('');
+
+      const activeCat = NAV.list.filter(function (c) { return c.key === view.cat && c.subs.length > 0; })[0];
+      if (subbar) {
+        if (activeCat && !view.keyword) {
+          subbar.style.display = 'flex';
+          subbar.innerHTML =
+            '<button type="button" class="cat1-subchip' + (!view.sub ? ' on' : '') + '" data-sub="">全部' + UI.esc(activeCat.short) + '</button>' +
+            activeCat.subs.map(function (s) {
+              return '<button type="button" class="cat1-subchip' + (view.sub === s.key ? ' on' : '') + '" data-sub="' + UI.esc(s.key) + '">' +
+                UI.esc(s.short) + '<span class="n">' + s.count + '</span></button>';
+            }).join('');
+        } else {
+          subbar.style.display = 'none';
+          subbar.innerHTML = '';
         }
-        // 再点同一大类收起二级目录（列表仍停在该大类）：view.open 必须真正参与渲染
-        const open = view.cat === c.key && view.open;
-        const on = view.cat === c.key && !view.sub;
-        const tone = UI.budgetKeyOf(c.label);
-        return '<div class="rail-cat tone-' + tone + (on ? ' on' : '') + (open ? ' open' : '') + '" data-cat="' + UI.esc(c.key) + '"' +
-          (c.subs.length ? ' title="再点一次可收起二级目录"' : '') + '>' +
-          '<span>' + UI.esc(c.short) + '</span>' +
-          (c.subs.length ? UI.icon('right') : '<span class="n">' + c.count + '</span>') +
-        '</div>' +
-        (open ? c.subs.map(function (s) {
-          return '<div class="rail-sub compact' + (view.sub === s.key ? ' on' : '') + '" data-sub="' + UI.esc(s.key) + '">' +
-            '<span>' + UI.esc(s.short) + '</span><span class="n">' + s.count + '</span></div>';
-        }).join('') + '<div class="rail-fold" data-fold="' + UI.esc(c.key) + '">收起 ⌃</div>' : '');
-      }).join('') + '<div class="rail-pad"></div>';
+      }
     }
 
     const onlySelBtn = root.querySelector('#cat-only-sel');
     if (onlySelBtn) onlySelBtn.onclick = function () {
       onlySelected = !onlySelected;
       onlySelBtn.classList.toggle('on', onlySelected);
-      view.shown = PAGE;
+      view.shown = 40;
       renderList();
     };
 
@@ -315,38 +335,47 @@
 
       const host = root.querySelector('#plist');
       if (!slice.length) {
-        host.innerHTML = UI.empty('🔍', '没有匹配的商品', '换个关键词，或点左侧其他分类');
+        host.innerHTML = UI.empty('🔍', '没有匹配的商品', '换个关键词，或切换上方物资分类');
       } else {
-        host.innerHTML = slice.map(function (entry) {
-          const p = entry.product;
-          const isTiered = entry.variants.length > 1;
-          const qty = cart.lines[p.id] || 0;
-          const bKey = UI.budgetKeyOf(p);
-          const scopeBadge = (me.role === 'central' && p.purchaseScope === 'central')
-            ? '<span class="pill violet" style="margin-left:auto">仅中台采</span>'
-            : '';
-          return '<div class="prod" data-id="' + UI.esc(p.id) + '">' +
-            '<div class="prod-ico tone-' + bKey + '">' + UI.catIcon(bKey) + '</div>' +
-            '<div class="prod-main">' +
-              '<div class="prod-name">' + UI.esc(p.name) + '</div>' +
-              '<div class="prod-spec">' + UI.esc(p.spec || '') +
-                (p.supplier ? '<span class="prod-sup"> · ' + UI.esc(p.supplier) + '</span>' : '') + '</div>' +
-              (isTiered ? '<div class="activity-tier" style="margin:8px 0 6px">' +
-                '<label class="tiny muted" for="tier-' + UI.esc(entry.key) + '">参与人数档位（选择后自动更新价格）</label>' +
-                '<select class="select" style="width:100%;max-width:300px;margin-top:4px;min-height:36px" id="tier-' + UI.esc(entry.key) + '" data-activity-tier="' + UI.esc(entry.key) + '">' +
-                entry.variants.map(function (v) {
-                  return '<option value="' + UI.esc(v.id) + '"' + (v.id === p.id ? ' selected' : '') + '>' +
-                    UI.esc(v.participants || v.spec) + ' — ¥' + UI.money2(v.price) + ' / ' + UI.esc(v.unit || '场') + '</option>';
-                }).join('') + '</select></div>' : '') +
-              '<div class="prod-foot"><span class="prod-price">¥' + UI.money2(p.price) + '</span>' +
-                '<span class="prod-unit">/ ' + UI.esc(p.unit || '件') + '</span>' +
-                (p.category === '社区活动服务' ? '<span class="tiny muted" style="margin-left:6px">预算指导价·非合同价</span>' : '') +
-                scopeBadge + '</div>' +
-              (p.category === '社区活动服务' ? '<div><button class="btn ghost xs" style="margin-top:5px" data-service-detail="' + UI.esc(p.id) + '">查看执行方案</button></div>' : '') +
-            '</div>' +
-            '<div class="prod-act">' + stepperHtml(p.id, qty) + '</div>' +
-          '</div>';
-        }).join('');
+        host.innerHTML =
+          '<table class="cat1-tbl"><thead><tr>' +
+            '<th>物资名称与规格</th>' +
+            '<th class="cat1-col-cat">分类 / 供应商</th>' +
+            '<th class="r" style="width:110px">单价</th>' +
+            '<th class="r" style="width:138px">数量</th>' +
+          '</tr></thead><tbody>' +
+          slice.map(function (entry) {
+            const p = entry.product;
+            const isTiered = entry.variants.length > 1;
+            const qty = cart.lines[p.id] || 0;
+            const scopeBadge = (me.role === 'central' && p.purchaseScope === 'central')
+              ? '<span class="pill violet">仅中台采</span>'
+              : '';
+            const shortCat = TOP_SHORT[p.category] || p.category || '';
+            const shortSup = String(p.supplier || '').replace(/[（(].*[)）]/g, '');
+            return '<tr class="cat1-row' + (qty > 0 ? ' selected' : '') + '" data-id="' + UI.esc(p.id) + '">' +
+              '<td>' +
+                '<div class="cat1-name">' + UI.esc(p.name) + scopeBadge + '</div>' +
+                (p.spec ? '<div class="cat1-spec">' + UI.esc(p.spec) + '</div>' : '') +
+                (isTiered ? '<div class="activity-tier" style="margin-top:6px">' +
+                  '<select class="ord-sel" style="max-width:260px;height:28px;font-size:12px" id="tier-' + UI.esc(entry.key) + '" data-activity-tier="' + UI.esc(entry.key) + '">' +
+                  entry.variants.map(function (v) {
+                    return '<option value="' + UI.esc(v.id) + '"' + (v.id === p.id ? ' selected' : '') + '>' +
+                      UI.esc(v.participants || v.spec) + ' — ¥' + UI.money2(v.price) + '/' + UI.esc(v.unit || '场') + '</option>';
+                  }).join('') + '</select></div>' : '') +
+                (p.category === '社区活动服务'
+                  ? '<div style="margin-top:4px"><button type="button" class="btn-inline" data-service-detail="' + UI.esc(p.id) + '">查看执行方案</button> <span class="tiny muted">· 预算指导价</span></div>'
+                  : '') +
+              '</td>' +
+              '<td class="cat1-col-cat">' +
+                '<span class="order-cat-tag">' + UI.esc(shortCat) + '</span>' +
+                (shortSup ? '<div class="cat1-sup">' + UI.esc(shortSup) + '</div>' : '') +
+              '</td>' +
+              '<td class="r"><span class="cat1-price">¥' + UI.money2(p.price) + '</span><div class="cat1-unit">/ ' + UI.esc(p.unit || '件') + '</div></td>' +
+              '<td class="r"><div class="prod-act" style="display:flex;justify-content:flex-end">' + stepperHtml(p.id, qty) + '</div></td>' +
+            '</tr>';
+          }).join('') +
+          '</tbody></table>';
       }
 
       const more = root.querySelector('#more');
@@ -376,7 +405,7 @@
               return { supplier: c.supplier, total: c.total, used: c.used, remaining: c.remaining, apply: 0, over: 0, overCap: false };
             });
         if (!rows.length) { host.innerHTML = ''; return; }
-        host.innerHTML = '<div class="cb-grid" style="grid-template-columns:repeat(' + Math.min(3, rows.length) + ',minmax(0,1fr))">' +
+        host.innerHTML = '<div class="cb-grid">' +
           rows.slice(0, 3).map(function (r) {
             const total = Number(r.total || 0);
             const usedAll = Number(r.used || 0) + Number(r.apply || 0);
@@ -392,6 +421,8 @@
               '<div class="cb-sub">' + (r.overCap ? ('超 ¥' + UI.money(r.over)) : ('余 ¥' + UI.money(Math.max(0, remain)))) + '</div>' +
             '</div>';
           }).join('') + '</div>';
+        const mob = root.querySelector('#cat-budget-mobile');
+        if (mob) mob.innerHTML = host.innerHTML;
         return;
       }
 
@@ -433,22 +464,59 @@
           '<div class="cb-sub">' + (isOver ? ('超 ¥' + UI.money(over)) : ('余 ¥' + UI.money(Math.max(0, left)))) + '</div>' +
         '</div>';
       }).join('') + '</div>' + warnHtml;
+      const mob = root.querySelector('#cat-budget-mobile');
+      if (mob) mob.innerHTML = host.innerHTML;
     }
 
     function renderCart() {
       const t = totals();
+      const ls = lines();
       const bar = root.querySelector('#cartbar');
-      bar.classList.toggle('on', t.qty > 0);
-      root.querySelector('#ctx-amt').textContent = '¥' + UI.money2(t.amount);
-      root.querySelector('#ctx-qty').textContent = t.qty ? t.qty + ' 件 · ' + t.count + ' 种' : '未选商品';
-      root.querySelector('#cart-v').textContent = '¥' + UI.money2(t.amount);
-      root.querySelector('#cart-k').textContent = t.count + ' 种 / ' + t.qty + ' 件';
+      if (bar) bar.classList.toggle('on', t.qty > 0);
+      const cartV = root.querySelector('#cart-v');
+      const cartK = root.querySelector('#cart-k');
+      if (cartV) cartV.textContent = '¥' + UI.money2(t.amount);
+      if (cartK) cartK.textContent = t.count + ' 种 / ' + t.qty + ' 件';
+      if (onlySelBtn) onlySelBtn.textContent = '只看已选 (' + t.count + ')';
+
+      // 右侧常驻采购清单同步
+      const scCount = root.querySelector('#side-cart-count');
+      const scClear = root.querySelector('#side-cart-clear');
+      const scAmt = root.querySelector('#side-cart-amt');
+      const scItems = root.querySelector('#side-cart-items');
+      const scGo = root.querySelector('#side-cart-go');
+      if (scCount) scCount.textContent = t.count + ' 种 / ' + t.qty + ' 件';
+      if (scClear) scClear.style.display = t.qty > 0 ? '' : 'none';
+      if (scAmt) scAmt.textContent = '¥' + UI.money2(t.amount);
+      if (scGo) scGo.disabled = t.qty === 0;
+      if (scItems) {
+        if (!ls.length) {
+          scItems.innerHTML = '<div class="cat1-cart-empty">从左侧点击 <b>+</b> 加入采购清单</div>';
+        } else {
+          scItems.innerHTML = ls.map(function (x) {
+            const subAmt = Math.round(x.qty * x.product.price * 100) / 100;
+            return '<div class="cat1-cart-item">' +
+              '<div style="min-width:0;flex:1">' +
+                '<div class="nm">' + UI.esc(x.product.name) + '</div>' +
+                '<div class="sub">¥' + UI.money2(x.product.price) + ' × ' + x.qty + ' = <b>¥' + UI.money2(subAmt) + '</b></div>' +
+              '</div>' +
+              '<div class="stepper" style="flex:0 0 auto">' +
+                '<button type="button" class="step-btn" data-minus="' + UI.esc(x.id) + '">' + UI.icon('minus') + '</button>' +
+                '<span class="tiny strong" style="min-width:22px;text-align:center;font-variant-numeric:tabular-nums">' + x.qty + '</span>' +
+                '<button type="button" class="step-btn" data-plus="' + UI.esc(x.id) + '">' + UI.icon('plus') + '</button>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+        }
+      }
+
       renderBudgetBar();
-      // 同步列表中的数量显示
-      const rows = root.querySelectorAll('.prod[data-id]');
+      // 同步表格行中的数量显示与高亮
+      const rows = root.querySelectorAll('.cat1-row[data-id]');
       rows.forEach(function (row) {
         const id = row.dataset.id;
         const qty = cart.lines[id] || 0;
+        row.classList.toggle('selected', qty > 0);
         const act = row.querySelector('.prod-act');
         if (!act) return;
         const has = act.querySelector('.stepper');
@@ -491,7 +559,7 @@
             cart.lines = {};
             cart.lines[id] = next;
             persist();
-            renderGrid();
+            renderList();
           });
           return;
         }
@@ -682,8 +750,7 @@
       input.focus();
     };
 
-    root.querySelector('#cart-open').onclick = openCart;
-    root.querySelector('#cart-go').onclick = function () {
+    function goCheckout() {
       if (!totals().qty) { UI.toast('请先选择商品', 'error'); return; }
       const types = {};
       Object.keys(cart.lines).forEach(function (id) {
@@ -696,6 +763,17 @@
         return;
       }
       App.go('/checkout');
+    }
+
+    root.querySelector('#cart-open').onclick = openCart;
+    root.querySelector('#cart-go').onclick = goCheckout;
+    const sideGo = root.querySelector('#side-cart-go');
+    if (sideGo) sideGo.onclick = goCheckout;
+    const sideClear = root.querySelector('#side-cart-clear');
+    if (sideClear) sideClear.onclick = function () {
+      cart.lines = {};
+      persist();
+      if (onlySelected) renderList();
     };
 
     renderCtx();
