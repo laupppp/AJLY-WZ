@@ -946,6 +946,81 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
   .ov-status { grid-template-columns: 1fr; gap: 9px; }
 }
 
+/* ---------------- 订单列表：飞书极简统一工具栏与卡片 ---------------- */
+.ord-bar { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+.ord-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line-2); flex-wrap: wrap; }
+.ord-tabs { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.ord-tabs::-webkit-scrollbar { display: none; }
+.ord-tab {
+  position: relative; flex: 0 0 auto; height: 42px; padding: 0 10px;
+  font-size: 13px; font-weight: 500; color: var(--muted);
+  display: inline-flex; align-items: center; gap: 5px; transition: color .15s;
+}
+.ord-tab:hover { color: var(--ink); }
+.ord-tab.on { color: var(--brand); font-weight: 600; }
+.ord-tab.on::after {
+  content: ''; position: absolute; left: 8px; right: 8px; bottom: 0;
+  height: 2px; border-radius: 2px 2px 0 0; background: var(--brand);
+}
+.ord-tab .n {
+  font-size: 11px; font-weight: 500; padding: 0 5px; height: 17px; line-height: 17px;
+  border-radius: 999px; background: #f2f4f7; color: var(--muted);
+}
+.ord-tab.on .n { background: #e8f3ff; color: var(--brand); }
+
+.ord-top-right { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.ord-scope {
+  display: inline-flex; padding: 2px; background: #f2f4f7; border-radius: 6px; gap: 2px;
+}
+.ord-scope button {
+  height: 26px; padding: 0 10px; border-radius: 5px; font-size: 12px; font-weight: 500;
+  color: var(--muted); transition: background .15s, color .15s;
+}
+.ord-scope button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+
+.ord-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 10px 14px; background: #fafbfc;
+}
+.ord-search {
+  display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
+  background: #fff; border: 1px solid var(--line); border-radius: 6px;
+  flex: 1 1 180px; max-width: 240px; min-width: 150px;
+}
+.ord-search .ic { color: var(--muted-2); flex: 0 0 auto; }
+.ord-search input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 12.5px; color: var(--ink); outline: none; }
+.ord-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(22, 119, 255, .1); }
+.ord-sel {
+  height: 32px; padding: 0 24px 0 9px; font-size: 12.5px; color: var(--ink-2);
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238c95a4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 7px center;
+  border: 1px solid var(--line); border-radius: 6px; appearance: none; -webkit-appearance: none;
+  cursor: pointer; width: auto; max-width: 148px;
+}
+.ord-sel:focus { outline: none; border-color: var(--brand); }
+.ord-sel.active { border-color: #93c5fd; background-color: #f5f9ff; color: var(--brand); font-weight: 500; }
+.ord-meta-bar {
+  display: flex; align-items: center; gap: 8px; margin-left: auto;
+  font-size: 12px; color: var(--muted); white-space: nowrap;
+}
+.ord-meta-bar b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.order-card { padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none; display: block; transition: border-color .15s, box-shadow .15s; }
+.order-card:hover { border-color: #cbd5e1; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); background: #fff; }
+.order-top { display: flex; align-items: center; gap: 6px; }
+.order-amt-top { margin-left: auto; font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.2px; }
+.order-items-box {
+  margin-top: 9px; padding: 7px 10px; border-radius: 6px; background: #f8f9fb;
+  font-size: 12.5px; color: var(--ink-2); line-height: 1.45;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.order-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line-2); }
+.order-cat-tag {
+  font-size: 11px; padding: 2px 7px; border-radius: 4px;
+  background: #f2f4f7; color: var(--ink-2); font-weight: 500;
+}
+.order-detail-link { font-size: 12px; color: var(--muted); font-weight: 500; }
+.order-card:hover .order-detail-link { color: var(--brand); }
+
 /* ---------------- 桌面端布局（必须位于文件末尾以取得优先级） ---------------- */
 @media (min-width: 900px) {
   body { padding-bottom: 0; }

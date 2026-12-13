@@ -121,18 +121,34 @@
             : UI.statusPill(o.status));
       const trackBadge = o.tracking && o.tracking.trackingNo ? '<span class="pill info">已发货</span>' : '';
       const issueBadge = o.hasDeliveryIssue ? '<span class="pill bad">到货异常</span>' : '';
+      const catKey = domain.orderCategoryKey ? domain.orderCategoryKey(o) : '';
+      const catLabel = (domain.APPROVAL_TYPE_LABEL && domain.APPROVAL_TYPE_LABEL[catKey]) || (BIZ.fmt.TIER_LABEL[o.tier] || '');
+      const placeParts = [];
+      if (o.purchaseType === 'department') {
+        placeParts.push(o.department || '部门采购');
+        if (o.store) placeParts.push(o.store);
+      } else {
+        if (domain.isRevenueOrder(o)) placeParts.push('增值服务');
+        if (o.store) placeParts.push(o.store);
+      }
+      if (o.manager && scope !== 'mine') placeParts.push(o.manager);
+      placeParts.push(BIZ.fmt.shortTime(o.createdAt || o.created));
+
       return '<a class="order-card accent-' + UI.esc(cls) + '" href="#/order/' + UI.esc(o.id) + '">' +
-        '<div class="order-top"><span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + trackBadge + issueBadge +
-          (sla ? '<span class="sla ' + (sla.level === 'overdue' ? 'bad' : 'warn') + '" style="margin-left:auto">' + UI.icon('clock', 'xs') + BIZ.fmt.hoursText(sla.hours) + (sla.level === 'overdue' ? '超时' : '') + '</span>' : '') +
+        '<div class="order-top">' +
+          '<span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + trackBadge + issueBadge +
+          (sla ? '<span class="sla ' + (sla.level === 'overdue' ? 'bad' : 'warn') + '">' + UI.icon('clock', 'xs') + BIZ.fmt.hoursText(sla.hours) + (sla.level === 'overdue' ? '超时' : '') + '</span>' : '') +
+          '<span class="order-amt-top">¥' + UI.money(o.total) + '</span>' +
         '</div>' +
-        '<div class="order-meta">' + UI.esc(o.purchaseType === 'department' ? ('部门采购 · ' + (o.department || '')) : (domain.isRevenueOrder(o) ? '增值服务 · ' + o.store : o.store)) +
-          ' · ' + UI.esc(BIZ.fmt.shortTime(o.createdAt || o.created)) + '</div>' +
-        '<div class="order-items">' + UI.esc(itemNames + more) + '</div>' +
+        '<div class="order-meta">' + UI.esc(placeParts.join(' · ')) + '</div>' +
+        '<div class="order-items-box">' + UI.esc(itemNames + more) + '</div>' +
         '<div class="order-foot">' +
-          '<span class="pill line">' + UI.esc(BIZ.fmt.TIER_LABEL[o.tier] || '') + '</span>' +
+          (catLabel ? '<span class="order-cat-tag">' + UI.esc(catLabel) + '</span>' : '') +
           '<span class="tiny muted">' + (o.items || []).length + ' 种商品</span>' +
-          (BIZ.perm.can(me, 'order.create') ? '<button type="button" class="btn ghost xs" data-quick-reorder="' + UI.esc(o.id) + '" style="margin-left:auto;margin-right:8px">再来一单</button>' : '') +
-          '<span class="order-amt"' + (BIZ.perm.can(me, 'order.create') ? '' : ' style="margin-left:auto"') + '>¥' + UI.money(o.total) + '<small>' + (o.store || '') + '</small></span>' +
+          '<span style="margin-left:auto;display:inline-flex;align-items:center;gap:8px">' +
+            (BIZ.perm.can(me, 'order.create') ? '<button type="button" class="btn ghost xs" data-quick-reorder="' + UI.esc(o.id) + '">再来一单</button>' : '') +
+            '<span class="order-detail-link">详情 ›</span>' +
+          '</span>' +
         '</div>' +
       '</a>';
     }
@@ -141,71 +157,85 @@
       const list = orders.filter(function (o) { return matches(o, filter); })
         .sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
       const c = counts();
+      const sumAmt = list.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+      const hasAnyFilter = !!(keyword || monthFilter || catFilter || amountRange || storeFilter || submitterFilter);
 
       root.querySelectorAll('[data-scope]').forEach(function (b) {
         b.classList.toggle('on', b.dataset.scope === scope);
       });
       root.querySelector('#chips').innerHTML = GROUPS.map(function (g) {
-        return '<button class="chip' + (filter === g.key ? ' on' : '') + '" data-f="' + g.key + '">' +
+        return '<button type="button" class="ord-tab' + (filter === g.key ? ' on' : '') + '" data-f="' + g.key + '">' +
           g.label + (c[g.key] ? '<span class="n">' + c[g.key] + '</span>' : '') + '</button>';
       }).join('');
 
+      [['#f-month', monthFilter], ['#f-cat', catFilter], ['#f-amount', amountRange], ['#f-store', storeFilter], ['#f-submitter', submitterFilter]].forEach(function (pair) {
+        const el = root.querySelector(pair[0]);
+        if (el) el.classList.toggle('active', !!pair[1]);
+      });
+      const resetBtn = root.querySelector('#f-reset');
+      if (resetBtn) resetBtn.style.display = hasAnyFilter ? '' : 'none';
+
       const host = root.querySelector('#order-list');
       if (!list.length) {
-        host.innerHTML = UI.empty('📋', keyword ? '没有匹配的订单' : '该分类暂无订单', keyword ? '换个关键词试试' : '');
+        host.innerHTML = UI.empty('📋', hasAnyFilter ? '没有匹配的订单' : '该分类暂无订单', hasAnyFilter ? '可点「重置」或换个条件试试' : '');
       } else {
         host.innerHTML = list.map(card).join('');
       }
-      root.querySelector('#list-count').textContent = '共 ' + list.length + ' 笔';
+      root.querySelector('#list-count').innerHTML = '共 <b>' + list.length + '</b> 笔 · <b>¥' + UI.money(sumAmt) + '</b>';
     }
 
     root.innerHTML =
-      '<div class="between" style="margin-bottom:8px">' +
-        '<div class="search" style="margin:0;flex:1;max-width:420px">' +
-          UI.icon('search') +
-          '<input id="q" type="search" placeholder="搜索订单号 / 门店 / 商品" autocomplete="off">' +
+      '<div class="ord-bar">' +
+        '<div class="ord-bar-top">' +
+          '<div class="ord-tabs" id="chips"></div>' +
+          '<div class="ord-top-right">' +
+            (hasScopeBar
+              ? '<div class="ord-scope">' +
+                  '<button type="button" class="' + (scope === 'mine' ? 'on' : '') + '" data-scope="mine">我的订单</button>' +
+                  (isAdmin ? '<button type="button" class="' + (scope === 'all' ? 'on' : '') + '" data-scope="all">全部门店</button>' : '') +
+                  (isOperator ? '<button type="button" class="' + (scope === 'zone' ? 'on' : '') + '" data-scope="zone">本战区</button>' : '') +
+                '</div>'
+              : '') +
+            '<button class="btn ghost xs" type="button" id="f-export">' + UI.icon('download', 'xs') + ' 导出</button>' +
+          '</div>' +
         '</div>' +
-        '<span class="tiny muted nowrap" id="list-count"></span>' +
-      '</div>' +
-      (hasScopeBar
-        ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center">' +
-            '<span class="tiny muted">查看范围</span>' +
-            '<button class="chip' + (scope === 'mine' ? ' on' : '') + '" data-scope="mine">我的订单</button>' +
-            (isAdmin ? '<button class="chip' + (scope === 'all' ? ' on' : '') + '" data-scope="all">全部门店 / 所有人</button>' : '') +
-            (isOperator ? '<button class="chip' + (scope === 'zone' ? ' on' : '') + '" data-scope="zone">本战区全部订单</button>' : '') +
-            '<span class="tiny muted" style="margin-left:4px">' +
-              (isAdmin ? '可查看其他门店及其他人的下单情况'
-                : isOperator ? '默认仅显示你本人提交的订单，可切换查看所在战区全部门店'
-                : '仅显示你本人提交的订单') + '</span>' +
-          '</div>'
-        : '') +
-      '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<select class="select" id="f-month" style="width:auto;min-width:120px">' +
-            '<option value="">全部月份</option>' +
-            monthOptions.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('') +
-          '</select>' +
-          '<select class="select" id="f-cat" style="width:auto;min-width:130px">' +
-            '<option value="">全部物资类别</option>' +
+        '<div class="ord-filters">' +
+          '<div class="ord-search">' +
+            UI.icon('search', 'xs') +
+            '<input id="q" type="search" placeholder="搜索单号 / 门店 / 商品" autocomplete="off">' +
+          '</div>' +
+          (monthOptions.length
+            ? '<select class="ord-sel" id="f-month">' +
+                '<option value="">全部月份</option>' +
+                monthOptions.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('') +
+              '</select>'
+            : '') +
+          '<select class="ord-sel" id="f-cat">' +
+            '<option value="">全部类别</option>' +
             '<option value="print">印刷品物料</option>' +
             '<option value="community">社群活动物资</option>' +
             '<option value="customer">客诉维护物资</option>' +
             '<option value="revenue">增值服务</option>' +
           '</select>' +
-          '<select class="select" id="f-amount" style="width:auto;min-width:130px">' +
+          (storeOptions.length > 1
+            ? '<select class="ord-sel" id="f-store">' +
+                '<option value="">全部门店</option>' +
+                storeOptions.map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
+              '</select>'
+            : '') +
+          '<select class="ord-sel" id="f-amount">' +
             AMOUNTS.map(function (a) { return '<option value="' + a.key + '">' + a.label + '</option>'; }).join('') +
           '</select>' +
-          '<select class="select" id="f-store" style="width:auto;min-width:150px">' +
-            '<option value="">全部门店</option>' +
-            storeOptions.map(function (s) { return '<option value="' + UI.esc(s) + '">' + UI.esc(s) + '</option>'; }).join('') +
-          '</select>' +
-          (isAdmin ? '<select class="select" id="f-submitter" style="width:auto;min-width:150px">' +
-            '<option value="">全部下单人</option>' +
-            submitterOptions.map(function (p) { return '<option value="' + UI.esc(p.id) + '">' + UI.esc(p.name) + '</option>'; }).join('') +
-          '</select>' : '') +
-          '<button class="btn ghost sm" type="button" id="f-reset">清除筛选</button>' +
-          '<button class="btn ghost sm" type="button" id="f-export">' + UI.icon('download', 'xs') + ' 导出当前筛选</button>' +
+          (isAdmin && submitterOptions.length > 1
+            ? '<select class="ord-sel" id="f-submitter">' +
+                '<option value="">全部下单人</option>' +
+                submitterOptions.map(function (p) { return '<option value="' + UI.esc(p.id) + '">' + UI.esc(p.name) + '</option>'; }).join('') +
+              '</select>'
+            : '') +
+          '<button class="btn ghost xs" type="button" id="f-reset" style="display:none">重置</button>' +
+          '<div class="ord-meta-bar" id="list-count"></div>' +
         '</div>' +
-      '<div class="chips" id="chips"></div>' +
+      '</div>' +
       '<div id="order-list"></div>';
 
     const monthEl = root.querySelector('#f-month');
