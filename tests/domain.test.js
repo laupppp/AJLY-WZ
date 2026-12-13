@@ -930,3 +930,18 @@ test('22. 方案三闭环：中台导入物流单号 → 门店反馈异常 → 
   assert.equal(order.status, 'done');
   assert.ok(order.receivedAt);
 });
+
+test('23. 中台批量调整门店预算系数（batchSaveBudgetCoef）', () => {
+  const st = clone(SEED_STATE);
+  const res = domain.batchSaveBudgetCoef(st, C, {
+    stores: ['安居瑞龙苑店', '萃云阁店'],
+    key: 'marketing',
+    coef: 12.5,
+    scopeLabel: '第一战区'
+  });
+  assert.equal(res.count, 2);
+  const cfgA = domain.budgetConfigOf(st, '安居瑞龙苑店');
+  const mkt = cfgA.items.find((x) => x.key === 'marketing');
+  assert.equal(mkt.coef, 12.5);
+  assert.throws(() => domain.batchSaveBudgetCoef(st, S, { stores: ['萃云阁店'], key: 'marketing', coef: 15 }), /仅运营管理部/);
+});

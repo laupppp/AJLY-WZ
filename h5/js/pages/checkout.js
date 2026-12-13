@@ -158,7 +158,16 @@
       return p && p.category === CUSTOM_CATEGORY;
     });
     const customs = {};
-    customItems.forEach(function (x) { customs[x.id] = { sourceMode: 'standard', size: '', craft: '', cloudLink: '', uploads: [] }; });
+    customItems.forEach(function (x) {
+      const prev = cart.reorderCustoms && cart.reorderCustoms[x.id];
+      customs[x.id] = {
+        sourceMode: (prev && prev.sourceMode) || 'standard',
+        size: (prev && prev.size) || '',
+        craft: (prev && prev.craft) || '',
+        cloudLink: (prev && prev.cloudLink) || '',
+        uploads: (prev && Array.isArray(prev.uploads)) ? prev.uploads.slice() : []
+      };
+    });
 
     const SIZE_PRESETS = ['按标准规格', 'A4', 'A3', '60×80cm', '80×180cm 易拉宝'];
     const MODE_OPTIONS = [

@@ -261,7 +261,7 @@ identity.writeAccountSheet(DATA, IDX);
  */
 const MUTATIONS = new Set([
   'acceptDelivery', 'adjustFlex', 'approveDepartmentGroup', 'approveOrder',
-  'batchApproveOrders', 'cancelOrder', 'closeOrder', 'confirmReceipt', 'createDepartmentOrders',
+  'batchApproveOrders', 'batchSaveBudgetCoef', 'cancelOrder', 'closeOrder', 'confirmReceipt', 'createDepartmentOrders',
   'createReconciliation', 'createStoreOrder', 'deleteCatalogItem',
   'finalizeShortDelivery', 'importTrackingBatch', 'reconAction', 'reopenSupplierAck',
   'reportDeliveryIssue', 'resolveAcceptanceIssue', 'restoreCatalogItem', 'saveApprovalConfig',

@@ -1126,9 +1126,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-13T15:34:25.314Z
+ * 生成时间：2026-12-13T16:14:16.759Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：ba5e12c0a66d0d88
+ * 源文件指纹：12fe93258f718e01
  */
 (function (global) {
   var defs = {};
@@ -5160,6 +5160,32 @@ function reportDeliveryIssue(state, session, payload) {
   };
 }
 
+function batchSaveBudgetCoef(state, session, payload) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量调整预算系数');
+  const p = payload || {};
+  const stores = Array.isArray(p.stores) ? p.stores.filter(function (s) { return STORES.indexOf(s) >= 0; }) : [];
+  if (!stores.length) throw new Error('没有可调整的目标门店');
+  const key = String(p.key || '');
+  if (BUDGET.KEYS.indexOf(key) < 0) throw new Error('预算科目无效');
+  const val = Number(p.coef);
+  if (!isFinite(val) || val < 0 || val > 100000) throw new Error('系数需在 0 至 100000 元/间之间');
+  const coefObj = {};
+  coefObj[key] = round2(val);
+  stores.forEach(function (store) {
+    saveBudgetConfig(state, session, { store: store, coef: coefObj });
+  });
+  const now = new Date().toISOString();
+  return {
+    count: stores.length,
+    audit: {
+      orderId: '', kind: 'budget', stage: 'budget-batch', decision: '批量调整预算系数',
+      role: '运营管理部（' + session.id + '）', from: '', to: '',
+      note: (p.scopeLabel || (stores.length + ' 家门店')) + ' · ' + ((BUDGET.LABELS && BUDGET.LABELS[key]) || (BUDGET.SHORT && BUDGET.SHORT[key]) || key) + ' 系数调整为 ' + round2(val) + ' 元/间',
+      at: now
+    }
+  };
+}
+
 module.exports = {
   APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
@@ -5176,7 +5202,7 @@ module.exports = {
   isRevenueOrder, revenueApproverOf, revenueReport,
   APPROVAL_TYPE_LABEL, approverName, approvalTypeOfItem, approvalTypesOf, approvalAssigneeOf, assertSingleApprovalType,
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
-  saveBudgetConfig, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
+  saveBudgetConfig, batchSaveBudgetCoef, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
   importTrackingBatch, confirmReceipt, reportDeliveryIssue,
   pendingApprovals, actionCount, uid
@@ -7824,7 +7850,16 @@ module.exports = {
       return p && p.category === CUSTOM_CATEGORY;
     });
     const customs = {};
-    customItems.forEach(function (x) { customs[x.id] = { sourceMode: 'standard', size: '', craft: '', cloudLink: '', uploads: [] }; });
+    customItems.forEach(function (x) {
+      const prev = cart.reorderCustoms && cart.reorderCustoms[x.id];
+      customs[x.id] = {
+        sourceMode: (prev && prev.sourceMode) || 'standard',
+        size: (prev && prev.size) || '',
+        craft: (prev && prev.craft) || '',
+        cloudLink: (prev && prev.cloudLink) || '',
+        uploads: (prev && Array.isArray(prev.uploads)) ? prev.uploads.slice() : []
+      };
+    });
 
     const SIZE_PRESETS = ['按标准规格', 'A4', 'A3', '60×80cm', '80×180cm 易拉宝'];
     const MODE_OPTIONS = [
@@ -9094,7 +9129,7 @@ module.exports = {
       '</div>' +
 
       '<div class="actionbar">' +
-        (canReorder ? '<button class="btn ghost" id="btn-reorder">再次下单</button>' : '') +
+        (canReorder ? '<button class="btn ' + (order.status === 'rejected' ? 'primary' : 'ghost') + '" id="btn-reorder">' + (order.status === 'rejected' ? '修改后重提' : '再次下单') + '</button>' : '') +
         (canCancel ? '<button class="btn danger" id="btn-cancel">撤销</button>' : '') +
         (canClose ? '<button class="btn danger" id="btn-close">关闭订单</button>' : '') +
         (canReceipt ? '<button class="btn ghost" id="btn-report-issue">反馈异常</button>' : '') +
@@ -9211,7 +9246,8 @@ module.exports = {
         return cp && domain.approvalTypeOfItem(cp) !== orderType;
       });
       const applyReorder = function (clearOld) {
-        if (clearOld) cart.lines = {};
+        const isRejected = order.status === 'rejected';
+        if (clearOld || isRejected) cart.lines = {};
         validItems.forEach(function (v) {
           cart.lines[v.product.id] = Math.min(9999, (cart.lines[v.product.id] || 0) + v.qty);
         });
@@ -9222,9 +9258,10 @@ module.exports = {
           phone: order.phone || '',
           address: order.address || ''
         };
+        cart.reorderCustoms = order.customs ? JSON.parse(JSON.stringify(order.customs)) : null;
         Store.saveCart(me.id, cart);
-        UI.toast(skipped ? ('已加入 ' + validItems.length + ' 项（已跳过 ' + skipped + ' 项下架商品）') : '已加入清单，可调整数量后提交', 'good');
-        App.go('/catalog');
+        UI.toast(skipped ? ('已载入 ' + validItems.length + ' 项（已跳过 ' + skipped + ' 项下架商品）') : (isRejected ? '已载入原订单与定制信息，修改后即可重新提交' : '已加入清单，可调整数量后提交'), 'good');
+        App.go(isRejected ? '/checkout' : '/catalog');
       };
       if (hasOtherType) {
         UI.confirm({
@@ -11868,10 +11905,14 @@ module.exports = {
       const list = rows();
       const shown = list.slice(0, limit);
       root.innerHTML =
-        '<div class="between" style="margin-bottom:10px">' +
+        '<div class="between wrap" style="margin-bottom:10px;gap:8px">' +
           '<div><div class="section-title">门店费用预算</div>' +
             '<div class="tiny muted mt4">额度 = 管理房间数 × 科目系数，可对单店直接定额；机动池余额 ¥' + UI.money(state.flex) + '</div></div>' +
-          '<span class="pill line">' + list.length + ' 家门店</span>' +
+          '<div class="row" style="gap:6px">' +
+            '<button class="btn primary xs" type="button" id="b-batch-coef">批量调系数</button>' +
+            '<button class="btn ghost xs" type="button" id="b-export-csv">' + UI.icon('download', 'xs') + ' 导出预算表</button>' +
+            '<span class="pill line">' + list.length + ' 家门店</span>' +
+          '</div>' +
         '</div>' +
         '<div class="card card-pad" style="padding:12px 14px">' +
           '<div class="field" style="margin:0"><div class="label">搜索门店</div>' +
@@ -11882,7 +11923,82 @@ module.exports = {
           ? '<div style="text-align:center;margin-top:10px"><button class="btn ghost" id="b-more" style="width:210px">显示更多（' + shown.length + '/' + list.length + '）</button></div>'
           : '') +
         '<div class="note-box mt12">三项费用均按「管理房间数 × 系数」计提，默认 1000 间房 × 10 元/间 = 每科目 ¥10,000。' +
-          '机动池追加与门店间调剂不计入基数，在「统一对账 → 预算占用」中查看明细。</div>';
+          '机动池追加与门店间调剂不计入基数，在「统计看板 → 预算占用」中查看明细。</div>';
+
+      const expBtn = root.querySelector('#b-export-csv');
+      if (expBtn) expBtn.onclick = function () {
+        const all = rows();
+        const csvRows = all.map(function (rw) {
+          const z = (BIZ.catalog.zoneOf && BIZ.catalog.zoneOf(rw.store)) || '';
+          const byK = {};
+          rw.items.forEach(function (it) { byK[it.key] = it; });
+          const c1 = byK.community || {};
+          const c2 = byK.customer || {};
+          const c3 = byK.marketing || {};
+          return [
+            z, rw.store, rw.rooms,
+            c1.basis === 'override' ? '直接定额' : (c1.coef || 0), (c1.budget || 0).toFixed(2),
+            c2.basis === 'override' ? '直接定额' : (c2.coef || 0), (c2.budget || 0).toFixed(2),
+            c3.basis === 'override' ? '直接定额' : (c3.coef || 0), (c3.budget || 0).toFixed(2),
+            (rw.total || 0).toFixed(2), (rw.used || 0).toFixed(2), rw.pct + '%'
+          ];
+        });
+        UI.exportCSV(
+          '门店预算基数表_' + new Date().toISOString().slice(0, 10) + '.csv',
+          ['战区', '门店', '房间数', '社群活动系数(元/间)', '社群活动额度(元)', '客诉系数(元/间)', '客诉额度(元)', '营销系数(元/间)', '营销额度(元)', '预算总额(元)', '已用金额(元)', '占用率'],
+          csvRows
+        );
+      };
+
+      const batchBtn = root.querySelector('#b-batch-coef');
+      if (batchBtn) batchBtn.onclick = function () {
+        const zones = [];
+        BIZ.catalog.STORES.forEach(function (s) {
+          const z = (BIZ.catalog.zoneOf && BIZ.catalog.zoneOf(s)) || '';
+          if (z && zones.indexOf(z) < 0) zones.push(z);
+        });
+        UI.sheet({
+          title: '批量调整门店预算系数',
+          sub: '按战区或全公司统一修改指定科目的每间房系数（已设直接定额的门店不受影响）。',
+          body: '<div class="field"><div class="label">适用范围</div>' +
+            '<select class="select" id="bc-scope"><option value="all">全公司全部门店（' + BIZ.catalog.STORES.length + ' 家）</option>' +
+            zones.map(function (z) { return '<option value="' + UI.esc(z) + '">' + UI.esc(z) + '</option>'; }).join('') +
+            '</select></div>' +
+            '<div class="field"><div class="label">预算科目</div>' +
+            '<select class="select" id="bc-key">' +
+            BUDGET.KEYS.map(function (k) { return '<option value="' + UI.esc(k) + '">' + UI.esc((BUDGET.LABELS && BUDGET.LABELS[k]) || (BUDGET.SHORT && BUDGET.SHORT[k]) || k) + '</option>'; }).join('') +
+            '</select></div>' +
+            '<div class="field"><div class="label">新系数（元/间）<span class="req">*</span></div>' +
+            '<input class="input" id="bc-val" type="number" min="0" step="0.01" placeholder="例如 12"></div>',
+          actions: [
+            { label: '取消', cls: 'ghost' },
+            { label: '确认批量应用', cls: 'primary', onClick: function (s) {
+                const scope = s.body.querySelector('#bc-scope').value;
+                const key = s.body.querySelector('#bc-key').value;
+                const valStr = s.body.querySelector('#bc-val').value.trim();
+                const val = Number(valStr);
+                if (valStr === '' || !isFinite(val) || val < 0) { UI.toast('请输入有效的非负系数', 'error'); return false; }
+                const targets = scope === 'all'
+                  ? BIZ.catalog.STORES.slice()
+                  : BIZ.catalog.STORES.filter(function (stName) { return BIZ.catalog.zoneOf && BIZ.catalog.zoneOf(stName) === scope; });
+                try {
+                  App.mutate(function (st, ses) {
+                    return BIZ.domain.batchSaveBudgetCoef(st, ses, {
+                      stores: targets, key: key, coef: val,
+                      scopeLabel: scope === 'all' ? '全公司' : scope
+                    });
+                  }, {
+                    confirmFlow: true,
+                    onDone: function (err) {
+                      if (err) UI.toast(err, 'error', 3000);
+                      else { UI.toast('已批量更新 ' + targets.length + ' 家门店的系数', 'good'); sync(); render(); }
+                    }
+                  });
+                } catch (err) { UI.toast(err.message, 'error', 3000); return false; }
+              } }
+          ]
+        });
+      };
 
       const kwInput = root.querySelector('#b-kw');
       kwInput.addEventListener('input', UI.debounce(function () {

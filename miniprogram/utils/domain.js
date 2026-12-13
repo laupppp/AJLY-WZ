@@ -3506,6 +3506,32 @@ function reportDeliveryIssue(state, session, payload) {
   };
 }
 
+function batchSaveBudgetCoef(state, session, payload) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量调整预算系数');
+  const p = payload || {};
+  const stores = Array.isArray(p.stores) ? p.stores.filter(function (s) { return STORES.indexOf(s) >= 0; }) : [];
+  if (!stores.length) throw new Error('没有可调整的目标门店');
+  const key = String(p.key || '');
+  if (BUDGET.KEYS.indexOf(key) < 0) throw new Error('预算科目无效');
+  const val = Number(p.coef);
+  if (!isFinite(val) || val < 0 || val > 100000) throw new Error('系数需在 0 至 100000 元/间之间');
+  const coefObj = {};
+  coefObj[key] = round2(val);
+  stores.forEach(function (store) {
+    saveBudgetConfig(state, session, { store: store, coef: coefObj });
+  });
+  const now = new Date().toISOString();
+  return {
+    count: stores.length,
+    audit: {
+      orderId: '', kind: 'budget', stage: 'budget-batch', decision: '批量调整预算系数',
+      role: '运营管理部（' + session.id + '）', from: '', to: '',
+      note: (p.scopeLabel || (stores.length + ' 家门店')) + ' · ' + ((BUDGET.LABELS && BUDGET.LABELS[key]) || (BUDGET.SHORT && BUDGET.SHORT[key]) || key) + ' 系数调整为 ' + round2(val) + ' 元/间',
+      at: now
+    }
+  };
+}
+
 module.exports = {
   APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
@@ -3522,7 +3548,7 @@ module.exports = {
   isRevenueOrder, revenueApproverOf, revenueReport,
   APPROVAL_TYPE_LABEL, approverName, approvalTypeOfItem, approvalTypesOf, approvalAssigneeOf, assertSingleApprovalType,
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
-  saveBudgetConfig, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
+  saveBudgetConfig, batchSaveBudgetCoef, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
   importTrackingBatch, confirmReceipt, reportDeliveryIssue,
   pendingApprovals, actionCount, uid

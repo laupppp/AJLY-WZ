@@ -152,7 +152,7 @@
       '</div>' +
 
       '<div class="actionbar">' +
-        (canReorder ? '<button class="btn ghost" id="btn-reorder">再次下单</button>' : '') +
+        (canReorder ? '<button class="btn ' + (order.status === 'rejected' ? 'primary' : 'ghost') + '" id="btn-reorder">' + (order.status === 'rejected' ? '修改后重提' : '再次下单') + '</button>' : '') +
         (canCancel ? '<button class="btn danger" id="btn-cancel">撤销</button>' : '') +
         (canClose ? '<button class="btn danger" id="btn-close">关闭订单</button>' : '') +
         (canReceipt ? '<button class="btn ghost" id="btn-report-issue">反馈异常</button>' : '') +
@@ -269,7 +269,8 @@
         return cp && domain.approvalTypeOfItem(cp) !== orderType;
       });
       const applyReorder = function (clearOld) {
-        if (clearOld) cart.lines = {};
+        const isRejected = order.status === 'rejected';
+        if (clearOld || isRejected) cart.lines = {};
         validItems.forEach(function (v) {
           cart.lines[v.product.id] = Math.min(9999, (cart.lines[v.product.id] || 0) + v.qty);
         });
@@ -280,9 +281,10 @@
           phone: order.phone || '',
           address: order.address || ''
         };
+        cart.reorderCustoms = order.customs ? JSON.parse(JSON.stringify(order.customs)) : null;
         Store.saveCart(me.id, cart);
-        UI.toast(skipped ? ('已加入 ' + validItems.length + ' 项（已跳过 ' + skipped + ' 项下架商品）') : '已加入清单，可调整数量后提交', 'good');
-        App.go('/catalog');
+        UI.toast(skipped ? ('已载入 ' + validItems.length + ' 项（已跳过 ' + skipped + ' 项下架商品）') : (isRejected ? '已载入原订单与定制信息，修改后即可重新提交' : '已加入清单，可调整数量后提交'), 'good');
+        App.go(isRejected ? '/checkout' : '/catalog');
       };
       if (hasOtherType) {
         UI.confirm({
