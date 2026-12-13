@@ -1116,7 +1116,7 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-12T18:11:48.892Z
+ * 生成时间：2026-12-13T00:43:45.873Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
  * 源文件指纹：ba5e12c0a66d0d88
  */
@@ -10409,16 +10409,34 @@ module.exports = {
       depts = me.role === 'central' ? domain.departmentSummary(state) : [];
     }
 
-    const tabs = [];
-    if (budgets.length) tabs.push({ key: 'budget', label: '预算占用' });
-    if (me.role === 'central' || me.role === 'region') tabs.push({ key: 'contract', label: '合同与预算' });
-    if (me.role !== 'supplier') tabs.push({ key: 'zone', label: '战区金额' });
-    if (me.role === 'central') tabs.push({ key: 'dept', label: '部门' });
-    tabs.push({ key: 'supplier', label: '供应商' });
-    if (me.role === 'central' || me.role === 'supplier') tabs.push({ key: 'recon', label: '对账' });
+    const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+    const isOperator = !!(me && me.role === 'store' && me.isOperator && me.zone);
+    const isStoreOnly = me.role === 'store' && !isOperator;
+    const isRegionOrOp = me.role === 'region' || isOperator;
+    const isCentralNonAdmin = me.role === 'central' && !isAdmin;
 
-    // 数据总览放在第一位作为默认首页；供应商默认仍落在供应商/对账页
-    tabs.unshift({ key: 'overview', label: '数据总览' });
+    const tabs = [{ key: 'overview', label: '数据总览' }];
+    if (isStoreOnly) {
+      if (budgets.length) tabs.push({ key: 'budget', label: '预算明细' });
+    } else if (isRegionOrOp) {
+      if (budgets.length) tabs.push({ key: 'budget', label: '预算占用' });
+      tabs.push({ key: 'contract', label: '合同与预算' });
+      tabs.push({ key: 'zone', label: '战区金额' });
+    } else if (isCentralNonAdmin) {
+      tabs.push({ key: 'contract', label: '合同与预算' });
+      tabs.push({ key: 'supplier', label: '供应商' });
+    } else if (isAdmin) {
+      if (budgets.length) tabs.push({ key: 'budget', label: '预算占用' });
+      tabs.push({ key: 'contract', label: '合同与预算' });
+      tabs.push({ key: 'zone', label: '战区金额' });
+      tabs.push({ key: 'dept', label: '部门' });
+      tabs.push({ key: 'supplier', label: '供应商' });
+      tabs.push({ key: 'recon', label: '对账' });
+    } else {
+      tabs.push({ key: 'supplier', label: '供应商' });
+      if (me.role === 'supplier') tabs.push({ key: 'recon', label: '对账' });
+    }
+
     let tab = r.query.tab && tabs.some(function (t) { return t.key === r.query.tab; }) ? r.query.tab : 'overview';
     if (me.role === 'supplier' && r.query.tab !== 'supplier') tab = r.query.tab === 'recon' ? 'recon' : 'supplier';
     const openRecons = {};
@@ -10543,20 +10561,179 @@ module.exports = {
         return { label: m.slice(5) + '月', value: monthAgg[m].amount };
       });
 
-      const kpis = [
-        { label: '下单总额', value: '¥' + UI.money(totalReq), sub: totalOrders + ' 笔有效订单', color: PALETTE.brand, icon: 'box' },
-        { label: '预算占用', value: '¥' + UI.money(bUsed), sub: bTotal > 0 ? '占总额度 ' + Math.round(bUsed / bTotal * 100) + '%' : '暂无预算', color: PALETTE.warn, icon: 'chart' },
-        { label: '已完成', value: doneOrders + ' 单', sub: '已收货 / 已结算', color: PALETTE.good, icon: 'check' },
-        { label: '进行中', value: inFlight + ' 单', sub: '待发货 / 配送中', color: PALETTE.violet, icon: 'truck' }
-      ];
+      function topItems(orderList, limit) {
+        const map = {};
+        orderList.forEach(function (o) {
+          (o.items || []).forEach(function (it) {
+            const k = it.name || it.id || '未知物资';
+            if (!map[k]) map[k] = { name: k, amount: 0, qty: 0, unit: it.unit || '件' };
+            map[k].amount += Number(it.price || 0) * Number(it.qty || 0);
+            map[k].qty += Number(it.qty || 0);
+          });
+        });
+        return Object.keys(map).map(function (k) { return map[k]; })
+          .sort(function (a, b) { return b.amount - a.amount; })
+          .slice(0, limit || 5);
+      }
+      const topList = topItems(valid, 5);
+      const topMax = Math.max.apply(null, topList.map(function (x) { return x.amount; })) || 1;
+      const issueOrders = valid.filter(function (o) { return !!o.hasDeliveryIssue; });
+      const shippedUnconfirmed = valid.filter(function (o) { return o.tracking && o.tracking.trackingNo && o.status !== 'done'; });
+      const unsentMailOrders = valid.filter(function (o) { return o.status === 'supplier' && !o.mailSentAt; });
+      const pendingMyApprovals = domain.pendingApprovals(state, me);
+      const visibleIds = orders.map(function (o) { return o.id; });
+      const overdueCount = domain.slaEntries(state).filter(function (x) {
+        return visibleIds.indexOf(x.orderId) >= 0 && x.level === 'overdue';
+      }).length;
 
-      return '<div class="ov">' +
-        '<div class="ov-kpis">' + kpis.map(function (k) {
+      function renderKpis(list) {
+        return '<div class="ov-kpis">' + list.map(function (k) {
           return '<div class="ov-kpi"><div class="ov-kpi-top"><span>' + k.label + '</span>' +
             '<span class="ov-kpi-ic" style="color:' + k.color + '">' + UI.icon(k.icon, 'sm') + '</span></div>' +
             '<div class="ov-kpi-val" style="color:' + k.color + '">' + k.value + '</div>' +
             '<div class="ov-kpi-sub">' + UI.esc(k.sub) + '</div></div>';
-        }).join('') + '</div>' +
+        }).join('') + '</div>';
+      }
+
+      function topItemsCard(title) {
+        return '<div class="ov-card">' +
+          '<div class="ov-card-h">' + title + ' <span class="ov-hint">按采购金额</span></div>' +
+          (topList.length ? topList.map(function (it) {
+            return hbar(it.name, it.amount, topMax, PALETTE.brand, it.qty + ' ' + it.unit);
+          }).join('') : '<div class="ch-empty">暂无采购明细</div>') +
+        '</div>';
+      }
+
+      function statusCard(title) {
+        return '<div class="ov-card ov-wide">' +
+          '<div class="ov-card-h">' + title + ' <span class="ov-hint">' + totalOrders + ' 笔订单</span></div>' +
+          (statusList.length ? '<div class="ov-status">' + statusList.map(function (s) {
+            return '<div class="os-item">' +
+              '<div class="os-dot" style="background:' + s.color + '"></div>' +
+              '<div class="os-name">' + UI.esc(s.label) + '</div>' +
+              '<div class="os-bar"><i style="width:' + Math.round(s.n / statusMax * 100) + '%;background:' + s.color + '"></i></div>' +
+              '<div class="os-num">' + s.n + ' <span>单</span></div>' +
+              '<div class="os-amt">¥' + UI.money(s.amount) + '</div>' +
+            '</div>';
+          }).join('') + '</div>' : '<div class="ch-empty">暂无订单</div>') +
+        '</div>';
+      }
+
+      function subjectCard(title) {
+        return '<div class="ov-card">' +
+          '<div class="ov-card-h">' + title + ' <span class="ov-hint">按科目</span></div>' +
+          (subjects.length ? subjects.map(function (s) {
+            const pct = s.budget > 0 ? Math.round(s.used / s.budget * 100) : 0;
+            const c = pct >= 90 ? 'var(--bad)' : pct >= 80 ? PALETTE.warn : (PALETTE[s.key] || PALETTE.brand);
+            return hbar(s.name, s.used, subjectMax, c, '预算 ¥' + UI.money(s.budget) + ' · 占用 ' + pct + '%');
+          }).join('') : '<div class="ch-empty">暂无预算科目数据</div>') +
+        '</div>';
+      }
+
+      // 1. 门店店长视角：本店三科目余额 + 趋势 + 高频物资 + 待收货物流
+      if (isStoreOnly) {
+        const bAvail = Math.max(0, bTotal - bUsed);
+        const kpis = [
+          { label: '可用预算', value: '¥' + UI.money(bAvail), sub: bTotal > 0 ? '总额 ¥' + UI.money(bTotal) : '暂无预算', color: PALETTE.good, icon: 'bill' },
+          { label: '已下单占用', value: '¥' + UI.money(bUsed), sub: bTotal > 0 ? '占用率 ' + Math.round(bUsed / bTotal * 100) + '%' : '暂无预算', color: PALETTE.warn, icon: 'chart' },
+          { label: '待确认收货', value: shippedUnconfirmed.length + ' 单', sub: '已发货未完结', color: PALETTE.brand, icon: 'truck' },
+          { label: '已完成', value: doneOrders + ' 单', sub: '共 ' + totalOrders + ' 笔有效单', color: PALETTE.violet, icon: 'check' }
+        ];
+        return '<div class="ov">' +
+          renderKpis(kpis) +
+          '<div class="ov-grid">' +
+            subjectCard('本店三科目预算') +
+            '<div class="ov-card"><div class="ov-card-h">本店月度采购趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' + trendBars(months, PALETTE.brand) + '</div>' +
+            topItemsCard('本店高频采购物资 Top 5') +
+            '<div class="ov-card">' +
+              '<div class="ov-card-h">在途物流与待收货 <span class="ov-hint">' + shippedUnconfirmed.length + ' 单</span></div>' +
+              (shippedUnconfirmed.length ? shippedUnconfirmed.slice(0, 5).map(function (o) {
+                return '<a class="todo" style="padding:8px 0" href="#/order/' + UI.esc(o.id) + '">' +
+                  '<div class="todo-main"><div class="todo-title">' + UI.esc(o.id) + ' · ' + UI.esc((o.tracking.carrier || '快递') + ' ' + o.tracking.trackingNo) + '</div>' +
+                  '<div class="todo-sub">¥' + UI.money(o.total) + ' · 点击确认收货</div></div>' + UI.icon('right', 'xs') + '</a>';
+              }).join('') : '<div class="ch-empty">暂无待确认收货的在途订单</div>') +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }
+
+      // 2. 战区负责人 / 运营官视角：门店预算红黑榜 + 趋势 + 科目 + 到货异常
+      if (isRegionOrOp) {
+        const sortedStores = budgets.slice().sort(function (a, b) { return b.usedPct - a.usedPct; }).slice(0, 8);
+        const storeMax = Math.max.apply(null, sortedStores.map(function (b) { return Number(b.budget || 0); })) || 1;
+        const kpis = [
+          { label: isOperator ? '战区有效单' : '待我审批', value: (isOperator ? totalOrders : pendingMyApprovals.length) + ' 单', sub: isOperator ? '本战区累计' : '请及时处理', color: PALETTE.brand, icon: 'check' },
+          { label: '战区采购额', value: '¥' + UI.money(totalReq), sub: totalOrders + ' 笔有效订单', color: PALETTE.info, icon: 'box' },
+          { label: '战区预算占用', value: '¥' + UI.money(bUsed), sub: bTotal > 0 ? '占总额度 ' + Math.round(bUsed / bTotal * 100) + '%' : '暂无预算', color: PALETTE.warn, icon: 'chart' },
+          { label: '超时 / 异常', value: (overdueCount + issueOrders.length) + ' 单', sub: '超时 ' + overdueCount + ' · 异常 ' + issueOrders.length, color: (overdueCount + issueOrders.length) > 0 ? 'var(--bad)' : PALETTE.good, icon: 'alert' }
+        ];
+        return '<div class="ov">' +
+          renderKpis(kpis) +
+          '<div class="ov-grid">' +
+            '<div class="ov-card">' +
+              '<div class="ov-card-h">本战区门店预算占用排行 <span class="ov-hint">Top ' + sortedStores.length + '</span></div>' +
+              (sortedStores.length ? sortedStores.map(function (b) {
+                const c = b.usedPct >= 90 ? 'var(--bad)' : b.usedPct >= 75 ? PALETTE.warn : PALETTE.brand;
+                return hbar(b.store, b.used, storeMax, c, '额度 ¥' + UI.money(b.budget) + ' · 占用 ' + b.usedPct + '%');
+              }).join('') : '<div class="ch-empty">暂无门店预算数据</div>') +
+            '</div>' +
+            '<div class="ov-card"><div class="ov-card-h">本战区月度下单趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' + trendBars(months, PALETTE.brand) + '</div>' +
+            subjectCard('本战区三大科目占用') +
+            '<div class="ov-card">' +
+              '<div class="ov-card-h">本战区到货异常 <span class="ov-hint">' + issueOrders.length + ' 单</span></div>' +
+              (issueOrders.length ? issueOrders.slice(0, 5).map(function (o) {
+                return '<a class="todo" style="padding:8px 0" href="#/order/' + UI.esc(o.id) + '">' +
+                  '<div class="todo-main"><div class="todo-title">' + UI.esc(o.id + ' · ' + (o.store || '')) + '</div>' +
+                  '<div class="todo-sub">' + UI.esc(o.lastIssueNote || '到货异常') + '</div></div>' + UI.icon('right', 'xs') + '</a>';
+              }).join('') : '<div class="ch-empty">暂无到货异常反馈</div>') +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }
+
+      // 3. 普通中台审批人视角：经手审批与物料执行（不展示无关的全公司预算环形图）
+      if (isCentralNonAdmin) {
+        const kpis = [
+          { label: '待我审批', value: pendingMyApprovals.length + ' 单', sub: '需本人审批', color: PALETTE.warn, icon: 'check' },
+          { label: '经手有效单', value: totalOrders + ' 单', sub: '提交及经手审批', color: PALETTE.brand, icon: 'box' },
+          { label: '经手采购额', value: '¥' + UI.money(totalReq), sub: '有效订单累计', color: PALETTE.info, icon: 'chart' },
+          { label: '已完成', value: doneOrders + ' 单', sub: '已确认收货', color: PALETTE.good, icon: 'truck' }
+        ];
+        return '<div class="ov">' +
+          renderKpis(kpis) +
+          '<div class="ov-grid">' +
+            '<div class="ov-card"><div class="ov-card-h">经手订单月度趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' + trendBars(months, PALETTE.brand) + '</div>' +
+            '<div class="ov-card"><div class="ov-card-h">经手订单战区分布 <span class="ov-hint">' + zones.length + ' 个战区</span></div>' +
+              (zones.length ? zones.map(function (z) { return hbar(z.key, z.amount, zoneMax, PALETTE.brand, z.orders + ' 笔订单'); }).join('') : '<div class="ch-empty">暂无战区数据</div>') +
+            '</div>' +
+            topItemsCard('经手高频物资 Top 5') +
+            statusCard('经手订单状态分布') +
+          '</div>' +
+        '</div>';
+      }
+
+      // 4. 系统管理员 / 超管（刘鹏）全局视角：监控条 + 合同水位 + 高频物资 + 全局趋势
+      const cb = domain.contractBudgetReport(state);
+      const contracts = (cb && cb.contracts) || [];
+      const contractMax = Math.max.apply(null, contracts.map(function (c) { return Number(c.total || 0); })) || 1;
+      const alertLinks = [];
+      if (unsentMailOrders.length) alertLinks.push('<a href="#/console?tab=rules">待发汇总邮件 <b>' + unsentMailOrders.length + '</b> 单</a>');
+      if (overdueCount) alertLinks.push('<a href="#/approvals">超时未审批 <b>' + overdueCount + '</b> 单</a>');
+      if (issueOrders.length) alertLinks.push('<a href="#/orders">到货异常 <b>' + issueOrders.length + '</b> 单</a>');
+
+      const kpis = [
+        { label: '下单总额', value: '¥' + UI.money(totalReq), sub: totalOrders + ' 笔有效订单', color: PALETTE.brand, icon: 'box' },
+        { label: '预算占用', value: '¥' + UI.money(bUsed), sub: bTotal > 0 ? '占总额度 ' + Math.round(bUsed / bTotal * 100) + '%' : '暂无预算', color: PALETTE.warn, icon: 'chart' },
+        { label: '已完成', value: doneOrders + ' 单', sub: '已确认收货', color: PALETTE.good, icon: 'check' },
+        { label: '进行中', value: inFlight + ' 单', sub: '待发货 / 配送中', color: PALETTE.violet, icon: 'truck' }
+      ];
+
+      return '<div class="ov">' +
+        (alertLinks.length
+          ? '<div class="alert warn mb12">' + UI.icon('alert', 'sm') +
+              '<span>待关注：' + alertLinks.join(' · ') + '</span></div>'
+          : '') +
+        renderKpis(kpis) +
 
         '<div class="ov-grid">' +
           '<div class="ov-card">' +
@@ -10576,12 +10753,17 @@ module.exports = {
           '</div>' +
 
           '<div class="ov-card">' +
-            '<div class="ov-card-h">预算科目占用 <span class="ov-hint">按科目</span></div>' +
-            (subjects.length ? subjects.map(function (s) {
-              return hbar(s.name, s.used, subjectMax, PALETTE[s.key] || PALETTE.brand,
-                '预算 ¥' + UI.money(s.budget) + ' · 占用 ' + (s.budget > 0 ? Math.round(s.used / s.budget * 100) : 0) + '%');
-            }).join('') : '<div class="ch-empty">暂无预算科目数据</div>') +
+            '<div class="ov-card-h">框架合同消耗进度 <a class="ov-hint" href="#/reports?tab=contract">按月导出 →</a></div>' +
+            (contracts.length ? contracts.map(function (c) {
+              const p = c.usedPct || 0;
+              const col = p >= 90 ? 'var(--bad)' : p >= 75 ? PALETTE.warn : PALETTE.brand;
+              return hbar(c.id + ' · ' + String(c.supplier || '').replace(/[（(].*[)）]/g, ''), c.used, contractMax, col, '总额 ¥' + UI.money(c.total) + ' · 已用 ' + p + '%');
+            }).join('') : '<div class="ch-empty">暂无框架合同</div>') +
           '</div>' +
+
+          topItemsCard('高频采购物资 Top 5') +
+
+          subjectCard('预算科目占用') +
 
           '<div class="ov-card">' +
             '<div class="ov-card-h">战区下单金额 <span class="ov-hint">' + zones.length + ' 个战区</span></div>' +
@@ -10590,19 +10772,7 @@ module.exports = {
             }).join('') : '<div class="ch-empty">暂无战区数据</div>') +
           '</div>' +
 
-          '<div class="ov-card ov-wide">' +
-            '<div class="ov-card-h">订单状态分布 <span class="ov-hint">' + totalOrders + ' 笔订单</span></div>' +
-            '<div class="ov-status">' + statusList.map(function (s) {
-              const pct = Math.round(s.n / totalOrders * 100);
-              return '<div class="os-item">' +
-                '<div class="os-dot" style="background:' + s.color + '"></div>' +
-                '<div class="os-name">' + UI.esc(s.label) + '</div>' +
-                '<div class="os-bar"><i style="width:' + Math.round(s.n / statusMax * 100) + '%;background:' + s.color + '"></i></div>' +
-                '<div class="os-num">' + s.n + ' <span>单</span></div>' +
-                '<div class="os-amt">¥' + UI.money(s.amount) + '</div>' +
-              '</div>';
-            }).join('') + '</div>' +
-          '</div>' +
+          statusCard('订单状态分布') +
         '</div>' +
 
         '<div class="note-box mt12">数据总览按当前身份可见范围统计（部门采购单不计入战区金额）。下方各标签页提供合同、预算与对账的明细表格与导出。</div>' +
@@ -11046,7 +11216,6 @@ module.exports = {
       }
     }
 
-    const isCentralNonAdmin = me.role === 'central' && !(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
     const scopeNotice = isCentralNonAdmin
       ? '<div class="note-box mb12">当前统计与导出仅包含您本人提交及经手审批的订单；如需全公司汇总或全量合同明细导出，请联系系统管理员（刘鹏）。</div>'
       : '';
