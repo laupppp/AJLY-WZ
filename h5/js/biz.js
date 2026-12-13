@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-13T16:14:16.759Z
+ * 生成时间：2026-12-13T16:38:25.874Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：12fe93258f718e01
+ * 源文件指纹：65484c8904027e15
  */
 (function (global) {
   var defs = {};
@@ -4061,6 +4061,174 @@ function batchSaveBudgetCoef(state, session, payload) {
   };
 }
 
+/* ------------------------- 全量订单多条件筛选与导出 ------------------------- */
+const EXPORT_STATUS_GROUPS = {
+  all: function () { return true; },
+  valid: function (s) { return ['rejected', 'cancelled'].indexOf(s) < 0; },
+  approving: function (s) {
+    return ['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(s) >= 0;
+  },
+  sent: function (s) {
+    return ['supplier', 'preparing', 'delivering', 'delivered', 'partial', 'settle-pending', 'settle-supplier', 'settle-disputed', 'accepted'].indexOf(s) >= 0;
+  },
+  done: function (s) { return s === 'done' || s === 'settled'; },
+  closed: function (s) { return ['rejected', 'cancelled'].indexOf(s) >= 0; }
+};
+
+function orderCategoryKey(order) {
+  if (!order) return 'customer';
+  if (order.approvalType && APPROVAL_TYPE_LABEL[order.approvalType]) return order.approvalType;
+  if (isRevenueOrder(order)) return 'revenue';
+  const first = (order.items && order.items[0]) || null;
+  return first ? approvalTypeOfItem(first) : 'customer';
+}
+
+function orderSuppliersOf(order) {
+  const set = {};
+  (order && order.items || []).forEach(function (it) {
+    if (it && it.supplier) set[it.supplier] = 1;
+  });
+  if (order && order.supplier) set[order.supplier] = 1;
+  return Object.keys(set);
+}
+
+function filterOrdersForExport(state, session, criteria) {
+  const c = criteria || {};
+  const list = visibleOrders(state, session);
+  const statusFn = EXPORT_STATUS_GROUPS[c.statusGroup || 'valid'] || EXPORT_STATUS_GROUPS.valid;
+  const zone = String(c.zone || '').trim();
+  const store = String(c.store || '').trim();
+  const category = String(c.category || '').trim();
+  const supplier = String(c.supplier || '').trim();
+  const dateFrom = String(c.dateFrom || '').trim();
+  const dateTo = String(c.dateTo || '').trim();
+  const keyword = String(c.keyword || '').trim().toLowerCase();
+
+  return list.filter(function (o) {
+    if (!statusFn(o.status)) return false;
+    if (zone && String(o.zone || '') !== zone) return false;
+    if (store && String(o.store || '') !== store) return false;
+    if (category && orderCategoryKey(o) !== category) return false;
+    if (supplier && orderSuppliersOf(o).indexOf(supplier) < 0) return false;
+    const day = String(o.createdAt || o.created || '').slice(0, 10);
+    if (dateFrom && day && day < dateFrom) return false;
+    if (dateTo && day && day > dateTo) return false;
+    if (keyword) {
+      const hay = [
+        o.id, o.store, o.zone, o.manager, o.receiver, o.department, o.supplier,
+        (o.items || []).map(function (it) { return (it.name || '') + ' ' + (it.id || ''); }).join(' ')
+      ].join(' ').toLowerCase();
+      if (hay.indexOf(keyword) < 0) return false;
+    }
+    return true;
+  }).sort(function (a, b) {
+    return String(b.createdAt || b.created || '').localeCompare(String(a.createdAt || a.created || ''));
+  });
+}
+
+function buildOrderExportRows(orders, mode) {
+  const isOrdersMode = mode === 'orders';
+  const list = Array.isArray(orders) ? orders : [];
+
+  function orderReceiptStatus(o, trackStr) {
+    if (o.status === 'done' || o.status === 'settled') return '已收货';
+    if (o.status === 'rejected') return '已驳回';
+    if (o.status === 'cancelled') return '已取消';
+    if (trackStr) return '已发货';
+    if (o.mailSentAt) return '已发单待发货';
+    return '审批中/待发单';
+  }
+
+  if (isOrdersMode) {
+    const headers = [
+      '订单号', '下单时间', '战区', '门店/部门', '下单人', '订单状态', '物资类别',
+      '供应商', '商品种类数', '商品清单摘要', '订单总额(元)',
+      '收货人', '联系电话', '收货地址', '快递单号', '收货状态', '异常备注', '订单备注'
+    ];
+    const rows = list.map(function (o) {
+      const catKey = orderCategoryKey(o);
+      const catLabel = APPROVAL_TYPE_LABEL[catKey] || catKey;
+      const sups = orderSuppliersOf(o).join(' / ');
+      const items = o.items || [];
+      const summary = items.map(function (it) {
+        return (it.name || it.id || '') + '×' + Number(it.qty || 0);
+      }).join('；');
+      const trackStr = o.tracking && o.tracking.trackingNo
+        ? ((o.tracking.carrier ? o.tracking.carrier + ' ' : '') + o.tracking.trackingNo)
+        : '';
+      const issueStr = (o.deliveryIssues || []).map(function (iss) { return iss.note; }).join('；');
+      return [
+        o.id || '',
+        String(o.createdAt || o.created || '').slice(0, 19).replace('T', ' '),
+        o.zone || '',
+        o.store || o.department || '',
+        o.manager || o.submittedBy || '',
+        fmt.statusLabel(o.status) || o.status || '',
+        catLabel,
+        sups,
+        items.length,
+        summary,
+        Number(o.total || 0).toFixed(2),
+        o.receiver || '',
+        o.phone || '',
+        o.address || '',
+        trackStr,
+        orderReceiptStatus(o, trackStr),
+        issueStr,
+        o.note || ''
+      ];
+    });
+    return { headers: headers, rows: rows };
+  }
+
+  const headers = [
+    '订单号', '下单时间', '战区', '门店/部门', '下单人', '订单状态', '物资类别',
+    '供应商', '物资编号', '物资名称', '规格/选项', '单位', '数量', '单价(元)', '行金额(元)', '订单总额(元)',
+    '收货人', '联系电话', '收货地址', '快递单号', '收货状态', '异常备注', '订单备注'
+  ];
+  const rows = [];
+  list.forEach(function (o) {
+    const catKey = orderCategoryKey(o);
+    const catLabel = APPROVAL_TYPE_LABEL[catKey] || catKey;
+    const trackStr = o.tracking && o.tracking.trackingNo
+      ? ((o.tracking.carrier ? o.tracking.carrier + ' ' : '') + o.tracking.trackingNo)
+      : '';
+    const receiptStatus = orderReceiptStatus(o, trackStr);
+    const issueStr = (o.deliveryIssues || []).map(function (iss) { return iss.note; }).join('；');
+    const items = (o.items && o.items.length) ? o.items : [{}];
+    items.forEach(function (it) {
+      const qty = Number(it.qty || 0);
+      const price = Number(it.price || 0);
+      rows.push([
+        o.id || '',
+        String(o.createdAt || o.created || '').slice(0, 19).replace('T', ' '),
+        o.zone || '',
+        o.store || o.department || '',
+        o.manager || o.submittedBy || '',
+        fmt.statusLabel(o.status) || o.status || '',
+        catLabel,
+        it.supplier || o.supplier || '',
+        it.id || '',
+        it.name || '',
+        [it.spec, it.optionsText].filter(Boolean).join('；'),
+        it.unit || '',
+        qty,
+        price.toFixed(2),
+        (qty * price).toFixed(2),
+        Number(o.total || 0).toFixed(2),
+        o.receiver || '',
+        o.phone || '',
+        o.address || '',
+        trackStr,
+        receiptStatus,
+        issueStr,
+        o.note || ''
+      ]);
+    });
+  });
+  return { headers: headers, rows: rows };
+}
+
 module.exports = {
   APPROVAL_STATUS,
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
@@ -4080,6 +4248,7 @@ module.exports = {
   saveBudgetConfig, batchSaveBudgetCoef, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
   importTrackingBatch, confirmReceipt, reportDeliveryIssue,
+  orderCategoryKey, filterOrdersForExport, buildOrderExportRows,
   pendingApprovals, actionCount, uid
 };
 

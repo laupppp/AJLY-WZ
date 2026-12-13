@@ -180,6 +180,7 @@
             submitterOptions.map(function (p) { return '<option value="' + UI.esc(p.id) + '">' + UI.esc(p.name) + '</option>'; }).join('') +
           '</select>' : '') +
           '<button class="btn ghost sm" type="button" id="f-reset">清除筛选</button>' +
+          '<button class="btn ghost sm" type="button" id="f-export">' + UI.icon('download', 'xs') + ' 导出当前筛选</button>' +
         '</div>' +
       '<div class="chips" id="chips"></div>' +
       '<div id="order-list"></div>';
@@ -211,6 +212,14 @@
       if (submitterEl) submitterEl.value = '';
       const q = root.querySelector('#q'); if (q) q.value = '';
       renderList();
+    };
+    const exportEl = root.querySelector('#f-export');
+    if (exportEl) exportEl.onclick = function () {
+      const list = orders.filter(function (o) { return matches(o, filter); })
+        .sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+      if (!list.length) { UI.toast('当前筛选结果为空，暂无可导出订单', 'warn'); return; }
+      const exp = domain.buildOrderExportRows(list, 'items');
+      UI.exportCSV('订单明细_' + UI.todayStr() + '.csv', exp.headers, exp.rows);
     };
 
     root.querySelector('#order-list').addEventListener('click', function (e) {

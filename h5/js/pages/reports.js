@@ -32,18 +32,22 @@
     const tabs = [{ key: 'overview', label: '数据总览' }];
     if (isStoreOnly) {
       if (budgets.length) tabs.push({ key: 'budget', label: '预算明细' });
+      tabs.push({ key: 'export', label: '订单导出' });
     } else if (isRegionOrOp) {
       if (budgets.length) tabs.push({ key: 'budget', label: '预算占用' });
       tabs.push({ key: 'contract', label: '合同与预算' });
       tabs.push({ key: 'zone', label: '战区金额' });
+      tabs.push({ key: 'export', label: '订单导出' });
     } else if (isCentralNonAdmin) {
       tabs.push({ key: 'contract', label: '合同与预算' });
       tabs.push({ key: 'supplier', label: '供应商' });
+      tabs.push({ key: 'export', label: '订单导出' });
     } else if (isAdmin) {
       if (budgets.length) tabs.push({ key: 'budget', label: '预算占用' });
       tabs.push({ key: 'contract', label: '合同与预算' });
       tabs.push({ key: 'zone', label: '战区金额' });
       tabs.push({ key: 'supplier', label: '供应商' });
+      tabs.push({ key: 'export', label: '订单导出' });
     } else {
       tabs.push({ key: 'supplier', label: '供应商' });
       if (me.role === 'supplier') tabs.push({ key: 'recon', label: '对账' });
@@ -52,6 +56,10 @@
     let tab = r.query.tab && tabs.some(function (t) { return t.key === r.query.tab; }) ? r.query.tab : 'overview';
     if (me.role === 'supplier' && r.query.tab !== 'supplier') tab = r.query.tab === 'recon' ? 'recon' : 'supplier';
     const openRecons = {};
+    const exportFilters = {
+      zone: '', store: '', statusGroup: 'valid', category: '',
+      supplier: '', dateFrom: '', dateTo: '', keyword: '', quickDate: 'all'
+    };
 
     /* ---------------- 可视化图表工具（纯 SVG/CSS，零依赖） ---------------- */
     const PALETTE = {
@@ -727,6 +735,159 @@
       '</div>';
     }
 
+    function localDateStr(d) {
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+
+    function applyQuickDate(preset) {
+      exportFilters.quickDate = preset;
+      const now = new Date();
+      if (preset === 'all') {
+        exportFilters.dateFrom = '';
+        exportFilters.dateTo = '';
+      } else if (preset === 'thisMonth') {
+        exportFilters.dateFrom = localDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
+        exportFilters.dateTo = localDateStr(now);
+      } else if (preset === 'lastMonth') {
+        const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const end = new Date(now.getFullYear(), now.getMonth(), 0);
+        exportFilters.dateFrom = localDateStr(start);
+        exportFilters.dateTo = localDateStr(end);
+      } else if (preset === 'last3Months') {
+        exportFilters.dateFrom = localDateStr(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+        exportFilters.dateTo = localDateStr(now);
+      } else if (preset === 'thisYear') {
+        exportFilters.dateFrom = now.getFullYear() + '-01-01';
+        exportFilters.dateTo = localDateStr(now);
+      }
+    }
+
+    function exportPanel() {
+      const allVisible = domain.visibleOrders(state, me);
+      const zoneSet = {};
+      const supSet = {};
+      allVisible.forEach(function (o) {
+        if (o.zone) zoneSet[o.zone] = 1;
+        if (o.supplier) supSet[o.supplier] = 1;
+        (o.items || []).forEach(function (it) { if (it && it.supplier) supSet[it.supplier] = 1; });
+      });
+      const zoneOptions = Object.keys(zoneSet).sort();
+      const storeSet = {};
+      allVisible.forEach(function (o) {
+        if (exportFilters.zone && o.zone !== exportFilters.zone) return;
+        if (o.store) storeSet[o.store] = 1;
+      });
+      const storeOptions = Object.keys(storeSet).sort();
+      if (exportFilters.store && storeOptions.indexOf(exportFilters.store) < 0) exportFilters.store = '';
+      const supplierOptions = Object.keys(supSet).sort();
+
+      const matched = domain.filterOrdersForExport(state, me, exportFilters);
+      const totalAmount = matched.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+      const itemLinesCount = matched.reduce(function (s, o) { return s + Math.max(1, (o.items || []).length); }, 0);
+
+      const QUICK_DATES = [
+        { key: 'all', label: '全部时间' },
+        { key: 'thisMonth', label: '本月' },
+        { key: 'lastMonth', label: '上月' },
+        { key: 'last3Months', label: '近3个月' },
+        { key: 'thisYear', label: '今年' }
+      ];
+      const STATUS_OPTS = [
+        { key: 'valid', label: '有效订单（不含驳回/取消）' },
+        { key: 'all', label: '全部状态' },
+        { key: 'approving', label: '审批中' },
+        { key: 'sent', label: '已发供应商（含在途）' },
+        { key: 'done', label: '已完成（已收货）' },
+        { key: 'closed', label: '已关闭（驳回/取消）' }
+      ];
+      const CAT_OPTS = [
+        { key: '', label: '全部物资类别' },
+        { key: 'print', label: '印刷品物料' },
+        { key: 'community', label: '社群活动物资' },
+        { key: 'customer', label: '客诉维护物资' },
+        { key: 'revenue', label: '增值服务' }
+      ];
+
+      const preview = matched.slice(0, 50);
+      const previewRows = preview.map(function (o) {
+        const catKey = domain.orderCategoryKey(o);
+        const catLabel = (domain.APPROVAL_TYPE_LABEL && domain.APPROVAL_TYPE_LABEL[catKey]) || catKey;
+        return '<tr>' +
+          '<td><a class="tbl-link mono" href="#/order/' + UI.esc(o.id) + '">' + UI.esc(o.id) + '</a></td>' +
+          '<td class="tiny muted nowrap">' + UI.esc(String(o.createdAt || o.created || '').slice(0, 16).replace('T', ' ')) + '</td>' +
+          '<td><span class="strong">' + UI.esc(o.store || o.department || '-') + '</span>' +
+            (o.zone ? '<div class="tiny muted">' + UI.esc(o.zone) + '</div>' : '') + '</td>' +
+          '<td>' + UI.esc(catLabel) + '</td>' +
+          '<td>' + UI.statusPill(o.status) + '</td>' +
+          '<td class="r">' + (o.items || []).length + ' 项</td>' +
+          '<td class="r strong mono">¥' + UI.money(o.total) + '</td>' +
+        '</tr>';
+      }).join('');
+
+      return '<div class="card card-pad mb12">' +
+        '<div class="between mb8">' +
+          '<div><span class="section-title">全量订单多条件导出</span>' +
+            '<div class="tiny muted mt4">按当前身份权限范围筛选，支持按商品明细（适合透视表核算）或按订单汇总导出 CSV</div></div>' +
+          '<button class="btn ghost xs" type="button" id="ex-reset">重置筛选</button>' +
+        '</div>' +
+        '<div class="chips mb12" id="ex-quick-dates">' +
+          QUICK_DATES.map(function (q) {
+            return '<button type="button" class="chip' + (exportFilters.quickDate === q.key ? ' on' : '') + '" data-qdate="' + q.key + '">' + q.label + '</button>';
+          }).join('') +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
+          (zoneOptions.length > 1
+            ? '<div class="field" style="margin:0"><div class="label">战区</div><select class="select" id="ex-zone">' +
+                '<option value="">全部战区</option>' +
+                zoneOptions.map(function (z) { return '<option value="' + UI.esc(z) + '"' + (exportFilters.zone === z ? ' selected' : '') + '>' + UI.esc(z) + '</option>'; }).join('') +
+              '</select></div>'
+            : '') +
+          (storeOptions.length > 1
+            ? '<div class="field" style="margin:0"><div class="label">门店</div><select class="select" id="ex-store">' +
+                '<option value="">全部门店</option>' +
+                storeOptions.map(function (s) { return '<option value="' + UI.esc(s) + '"' + (exportFilters.store === s ? ' selected' : '') + '>' + UI.esc(s) + '</option>'; }).join('') +
+              '</select></div>'
+            : '') +
+          '<div class="field" style="margin:0"><div class="label">订单状态</div><select class="select" id="ex-status">' +
+            STATUS_OPTS.map(function (s) { return '<option value="' + s.key + '"' + (exportFilters.statusGroup === s.key ? ' selected' : '') + '>' + s.label + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div class="field" style="margin:0"><div class="label">物资类别</div><select class="select" id="ex-cat">' +
+            CAT_OPTS.map(function (c) { return '<option value="' + c.key + '"' + (exportFilters.category === c.key ? ' selected' : '') + '>' + c.label + '</option>'; }).join('') +
+          '</select></div>' +
+          (supplierOptions.length > 0
+            ? '<div class="field" style="margin:0"><div class="label">供应商</div><select class="select" id="ex-sup">' +
+                '<option value="">全部供应商</option>' +
+                supplierOptions.map(function (s) { return '<option value="' + UI.esc(s) + '"' + (exportFilters.supplier === s ? ' selected' : '') + '>' + UI.esc(s) + '</option>'; }).join('') +
+              '</select></div>'
+            : '') +
+          '<div class="field" style="margin:0"><div class="label">开始日期</div>' +
+            '<input class="input" type="date" id="ex-from" value="' + UI.esc(exportFilters.dateFrom) + '"></div>' +
+          '<div class="field" style="margin:0"><div class="label">结束日期</div>' +
+            '<input class="input" type="date" id="ex-to" value="' + UI.esc(exportFilters.dateTo) + '"></div>' +
+          '<div class="field" style="margin:0"><div class="label">关键词</div>' +
+            '<input class="input" type="search" id="ex-kw" placeholder="单号 / 物资 / 下单人" value="' + UI.esc(exportFilters.keyword) + '"></div>' +
+        '</div>' +
+        '<div class="between wrap mt12" style="gap:10px;padding-top:12px;border-top:1px solid var(--line)">' +
+          '<div class="tiny muted">命中 <b style="color:var(--ink)">' + matched.length + '</b> 笔订单 · ' +
+            '<b style="color:var(--ink)">' + itemLinesCount + '</b> 条商品明细 · 合计 ' +
+            '<b style="color:var(--brand)">¥' + UI.money(totalAmount) + '</b></div>' +
+          '<div class="row wrap" style="gap:8px">' +
+            '<button class="btn ghost sm" type="button" id="ex-export-orders"' + (matched.length ? '' : ' disabled') + '>' + UI.icon('download', 'xs') + ' 导出订单汇总 CSV</button>' +
+            '<button class="btn primary sm" type="button" id="ex-export-items"' + (matched.length ? '' : ' disabled') + '>' + UI.icon('download', 'xs') + ' 导出商品明细 CSV</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card card-pad">' +
+        '<div class="between mb8"><span class="section-title">筛选结果预览</span>' +
+          '<span class="tiny muted">' + (matched.length > 50 ? ('显示前 50 笔，导出包含全部 ' + matched.length + ' 笔') : ('共 ' + matched.length + ' 笔')) + '</span></div>' +
+        (matched.length
+          ? '<div class="table-scroll"><table class="tbl"><thead><tr>' +
+              '<th>订单号</th><th>下单时间</th><th>门店 / 战区</th><th>物资类别</th><th>状态</th><th class="r">商品</th><th class="r">金额</th>' +
+            '</tr></thead><tbody>' + previewRows + '</tbody></table></div>'
+          : UI.empty('📭', '当前筛选条件下暂无订单', '可调整时间段或筛选条件后重试')) +
+      '</div>';
+    }
+
     function renderBody() {
       refreshData();
       const host = root.querySelector('#report-body');
@@ -736,11 +897,81 @@
       else if (tab === 'zone') host.innerHTML = zoneTable() + deptTable();
       else if (tab === 'dept') host.innerHTML = deptTable() || UI.empty('🏢', '暂无部门采购数据', '');
       else if (tab === 'supplier') host.innerHTML = supplierTable();
+      else if (tab === 'export') host.innerHTML = exportPanel();
       else host.innerHTML = reconPanel();
 
       root.querySelectorAll('#tabs button').forEach(function (b) {
         b.classList.toggle('on', b.dataset.t === tab);
       });
+
+      if (tab === 'export') {
+        const bindSel = function (id, key) {
+          const el = host.querySelector(id);
+          if (!el) return;
+          el.onchange = function () {
+            exportFilters[key] = el.value;
+            if (key === 'zone') exportFilters.store = '';
+            if (key === 'dateFrom' || key === 'dateTo') exportFilters.quickDate = '';
+            renderBody();
+          };
+        };
+        bindSel('#ex-zone', 'zone');
+        bindSel('#ex-store', 'store');
+        bindSel('#ex-status', 'statusGroup');
+        bindSel('#ex-cat', 'category');
+        bindSel('#ex-sup', 'supplier');
+        bindSel('#ex-from', 'dateFrom');
+        bindSel('#ex-to', 'dateTo');
+
+        const kwEl = host.querySelector('#ex-kw');
+        if (kwEl) {
+          let kwTimer = null;
+          kwEl.oninput = function () {
+            clearTimeout(kwTimer);
+            const val = kwEl.value;
+            kwTimer = setTimeout(function () {
+              exportFilters.keyword = val;
+              renderBody();
+              const nextKw = root.querySelector('#ex-kw');
+              if (nextKw) { nextKw.focus(); nextKw.setSelectionRange(val.length, val.length); }
+            }, 220);
+          };
+        }
+
+        const qWrap = host.querySelector('#ex-quick-dates');
+        if (qWrap) qWrap.addEventListener('click', function (e) {
+          const b = e.target.closest('[data-qdate]');
+          if (!b) return;
+          applyQuickDate(b.dataset.qdate);
+          renderBody();
+        });
+
+        const resetBtn = host.querySelector('#ex-reset');
+        if (resetBtn) resetBtn.onclick = function () {
+          exportFilters.zone = ''; exportFilters.store = ''; exportFilters.statusGroup = 'valid';
+          exportFilters.category = ''; exportFilters.supplier = ''; exportFilters.dateFrom = '';
+          exportFilters.dateTo = ''; exportFilters.keyword = ''; exportFilters.quickDate = 'all';
+          renderBody();
+        };
+
+        const doExport = function (mode) {
+          const matched = domain.filterOrdersForExport(state, me, exportFilters);
+          if (!matched.length) { UI.toast('当前筛选条件下没有可导出的订单', 'warn'); return; }
+          const exp = domain.buildOrderExportRows(matched, mode);
+          const tag = [
+            exportFilters.zone || '',
+            exportFilters.store || '',
+            exportFilters.dateFrom && exportFilters.dateTo ? (exportFilters.dateFrom + '至' + exportFilters.dateTo) : (exportFilters.dateFrom || exportFilters.dateTo || '')
+          ].filter(Boolean).join('_');
+          const prefix = mode === 'orders' ? '订单汇总' : '订单商品明细';
+          UI.exportCSV(prefix + (tag ? '_' + tag : '') + '_' + UI.todayStr() + '.csv', exp.headers, exp.rows);
+        };
+
+        const expItemsBtn = host.querySelector('#ex-export-items');
+        if (expItemsBtn) expItemsBtn.onclick = function () { doExport('items'); };
+        const expOrdersBtn = host.querySelector('#ex-export-orders');
+        if (expOrdersBtn) expOrdersBtn.onclick = function () { doExport('orders'); };
+      }
 
       if (tab === 'contract') {
         const expBtn = host.querySelector('#btn-export-cb');

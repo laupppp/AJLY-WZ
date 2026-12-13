@@ -945,3 +945,53 @@ test('23. 中台批量调整门店预算系数（batchSaveBudgetCoef）', () => 
   assert.equal(mkt.coef, 12.5);
   assert.throws(() => domain.batchSaveBudgetCoef(st, S, { stores: ['萃云阁店'], key: 'marketing', coef: 15 }), /仅运营管理部/);
 });
+
+test('24. 全量订单多条件筛选与双模式导出（filterOrdersForExport / buildOrderExportRows）', () => {
+  const st = clone(SEED_STATE);
+  st.orders = [];
+  const o1 = domain.createStoreOrder(st, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 2 }, { id: 'OP-002', qty: 1 }],
+    details: { address: '萃云阁店', receiver: '张三', phone: '13800000001' }
+  }).order;
+  o1.createdAt = '2026-10-15T10:00:00.000Z';
+  approveToSupplier(st, o1);
+  o1.status = 'done';
+
+  const o2 = domain.createStoreOrder(st, S, {
+    store: '萃云阁店',
+    items: [{ id: 'OP-001', qty: 1 }],
+    details: { address: '萃云阁店', receiver: '李四', phone: '13800000002' }
+  }).order;
+  o2.createdAt = '2026-11-20T10:00:00.000Z';
+  o2.status = 'cancelled';
+
+  // 默认有效订单不含 cancelled
+  const validOnly = domain.filterOrdersForExport(st, C, { statusGroup: 'valid' });
+  assert.equal(validOnly.length, 1);
+  assert.equal(validOnly[0].id, o1.id);
+
+  // 按状态 closed 筛选
+  const closedOnly = domain.filterOrdersForExport(st, C, { statusGroup: 'closed' });
+  assert.equal(closedOnly.length, 1);
+  assert.equal(closedOnly[0].id, o2.id);
+
+  // 按日期段与关键词筛选
+  const byDate = domain.filterOrdersForExport(st, C, { statusGroup: 'all', dateFrom: '2026-11-01', dateTo: '2026-11-30' });
+  assert.equal(byDate.length, 1);
+  assert.equal(byDate[0].id, o2.id);
+
+  const byKw = domain.filterOrdersForExport(st, C, { statusGroup: 'all', keyword: '张三' });
+  assert.equal(byKw.length, 1);
+  assert.equal(byKw[0].id, o1.id);
+
+  // 商品明细模式 vs 订单汇总模式
+  const expItems = domain.buildOrderExportRows(validOnly, 'items');
+  assert.equal(expItems.rows.length, 2);
+  assert.equal(expItems.headers[0], '订单号');
+
+  const expOrders = domain.buildOrderExportRows(validOnly, 'orders');
+  assert.equal(expOrders.rows.length, 1);
+  assert.equal(expOrders.rows[0][0], o1.id);
+  assert.equal(expOrders.rows[0][8], 2);
+});
