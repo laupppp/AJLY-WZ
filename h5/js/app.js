@@ -85,7 +85,7 @@
     const tabKeys = perm.tabs(me).map(function (t) { return t.key; }).filter(function (k) { return k !== 'accept'; });
     const extra = [];
     if (me.role === 'central') { extra.push('console'); extra.push('budget'); }
-    const sideKeys = tabKeys.concat(extra);
+    const sideKeys = tabKeys.filter(function (k) { return k !== 'me'; }).concat(extra);
 
     document.getElementById('side-nav').innerHTML = sideKeys.map(function (key) {
       const n = NAV[key];

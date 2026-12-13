@@ -118,18 +118,21 @@
         '<div class="section-title mb8">关于</div>' +
         '<div class="kv"><span class="k">系统</span><span class="v">' + UI.esc(APP_CONFIG.brand) + '</span></div>' +
         '<div class="kv"><span class="k">版本</span><span class="v">' + UI.esc(APP_CONFIG.version) + ' · H5</span></div>' +
-        '<div class="kv"><span class="k">业务规则</span><span class="v">与小程序版共用同一套 domain / perm 代码</span></div>' +
-        '<div class="note-box mt8">所有数据均为虚构演示数据，仅保存在当前浏览器。换设备或清缓存后会恢复初始状态。</div>' +
+        (window.Remote && Remote.enabled
+          ? ''
+          : '<div class="note-box mt8">所有数据均为虚构演示数据，仅保存在当前浏览器。换设备或清缓存后会恢复初始状态。</div>') +
       '</div>';
 
-    root.querySelector('#demo-toggle').onclick = function () {
+    const demoBtn = root.querySelector('#demo-toggle');
+    if (demoBtn) demoBtn.onclick = function () {
       const next = !Store.isDemo();
       Store.setDemo(next);
       UI.toast(next ? '演示模式已开启' : '演示模式已关闭', 'good');
       App.reload();
     };
 
-    root.querySelector('#reset').onclick = function () {
+    const resetBtn = root.querySelector('#reset');
+    if (resetBtn) resetBtn.onclick = function () {
       UI.confirm({
         title: '重置演示数据？',
         sub: '本机所有订单进度、草稿和验收照片会被清空，恢复到初始 12 笔订单。',
