@@ -78,6 +78,17 @@
         };
       }
 
+      if (tab === 'rules' && isAdmin && window.Remote && Remote.enabled && Remote.adminRequest) {
+        Remote.adminRequest('/api/wecom/msg-config').then(function (cfg) {
+          if (!cfg) return;
+          const c = root.querySelector('#wc-corp'); if (c && cfg.corpId) c.value = cfg.corpId;
+          const a = root.querySelector('#wc-agent'); if (a && cfg.agentId) a.value = cfg.agentId;
+          const s = root.querySelector('#wc-secret'); if (s && cfg.secret) s.placeholder = '已配置（留空不修改）';
+          const b = root.querySelector('#wc-base'); if (b && cfg.baseUrl) b.value = cfg.baseUrl;
+          const en = root.querySelector('#wc-enabled'); if (en) en.checked = !!cfg.enabled;
+        }).catch(function () {});
+      }
+
       if (tab === 'notify') {
         function loadNotify() {
           if (notifyData && mailCfg) return; // 已加载，避免 render 后重复拉取造成循环
@@ -821,27 +832,7 @@
         return names.map(function (n) { return '<option value="' + UI.esc(n) + '">' + UI.esc(n) + '</option>'; }).join('');
       })();
 
-      const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
-      return (isAdmin && window.Remote && Remote.enabled
-        ? '<div class="card card-pad mb12">' +
-            '<div class="section-title mb8">企业微信消息提醒（待审 / 驳回 / 发货）</div>' +
-            '<div class="tiny muted mb8">配置自建应用凭证并在企微后台添加本机公网出口 IP 至可信 IP 后，系统将在待审批、驳回、录入快递单号时自动推送企微消息。</div>' +
-            '<div class="field-row">' +
-              '<div class="field"><div class="label">企业 ID（CorpId）</div><input class="input" id="wc-corp" placeholder="wwxxxxxxxx"></div>' +
-              '<div class="field"><div class="label">应用 AgentId</div><input class="input" id="wc-agent" type="number" placeholder="1000054"></div>' +
-            '</div>' +
-            '<div class="field-row">' +
-              '<div class="field"><div class="label">应用 Secret</div><input class="input" id="wc-secret" type="password" placeholder="留空表示不修改"></div>' +
-              '<div class="field"><div class="label">系统访问地址</div><input class="input" id="wc-base" placeholder="http://192.168.x.x:8787"></div>' +
-            '</div>' +
-            '<div class="switch-row">' +
-              '<div><div class="strong small">启用企微消息推送</div></div>' +
-              '<input type="checkbox" id="wc-enabled" style="width:18px;height:18px;accent-color:var(--brand-2)">' +
-            '</div>' +
-            '<button class="btn primary sm mt8" type="button" id="btn-wc-save">保存企微消息配置</button>' +
-          '</div>'
-        : '') +
-        '<div class="card card-pad mb12">' +
+      return '<div class="card card-pad mb12">' +
           '<div class="section-title mb8">批量导入供应商发货单号（CSV）</div>' +
           '<div class="tiny muted" style="line-height:1.7">供应商在每日汇总 CSV 后两列填写「快递公司」「快递单号」并回传后，可在此一键导入，订单将自动同步物流单号给门店。</div>' +
           '<div class="row wrap mt8" style="gap:8px;align-items:center">' +
@@ -993,6 +984,26 @@
           '</div>' +
           '<button class="btn primary block mt12" id="r-save">保存审批与邮件规则</button>' +
         '</div>' +
+
+        (isAdmin && window.Remote && Remote.enabled
+          ? '<div class="card card-pad mt12">' +
+              '<div class="section-title mb8">企业微信内部消息提醒（仅推送内部审批人 / 店长）</div>' +
+              '<div class="tiny muted mb8">仅面向公司内部企微账号（不涉及外部供应商）。配置自建应用凭证并在企微后台添加本机公网出口 IP 至可信 IP 后，在待审批、驳回、录入物流单号时自动推送内部提醒，员工连公司 VPN 即可点击直达。</div>' +
+              '<div class="field-row">' +
+                '<div class="field"><div class="label">企业 ID（CorpId）</div><input class="input" id="wc-corp" placeholder="wwxxxxxxxx"></div>' +
+                '<div class="field"><div class="label">应用 AgentId</div><input class="input" id="wc-agent" type="number" placeholder="1000054"></div>' +
+              '</div>' +
+              '<div class="field-row">' +
+                '<div class="field"><div class="label">应用 Secret</div><input class="input" id="wc-secret" type="password" placeholder="留空表示不修改"></div>' +
+                '<div class="field"><div class="label">内网访问地址</div><input class="input" id="wc-base" placeholder="http://192.168.x.x:8787"></div>' +
+              '</div>' +
+              '<div class="switch-row">' +
+                '<div><div class="strong small">启用内部企微消息推送</div></div>' +
+                '<input type="checkbox" id="wc-enabled" style="width:18px;height:18px;accent-color:var(--brand-2)">' +
+              '</div>' +
+              '<button class="btn primary sm mt8" type="button" id="btn-wc-save">保存企微消息配置</button>' +
+            '</div>'
+          : '') +
 
         '<div class="card card-pad mt12">' +
           '<div class="section-title mb8">中台常用运维</div>' +
