@@ -1116,7 +1116,7 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-13T02:11:15.672Z
+ * 生成时间：2026-12-13T14:56:12.922Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
  * 源文件指纹：ba5e12c0a66d0d88
  */
@@ -7069,6 +7069,7 @@ module.exports = {
 
     // 同一活动项目的不同人数档位，合并成一张商品卡片。
     // 实际下单仍使用独立 SKU，因此订单、价格、草稿、验收和对账无需改造。
+    let onlySelected = false;
     function displayProducts() {
       const products = filtered();
       const groups = {};
@@ -7094,6 +7095,12 @@ module.exports = {
         entry.product = entry.variants.filter(function (p) { return p.id === selected; })[0] ||
           entry.variants.filter(function (p) { return (cart.lines[p.id] || 0) > 0; })[0] || entry.variants[0];
       });
+      if (onlySelected) {
+        return display.filter(function (entry) {
+          if (entry.kind === 'group') return entry.variants.some(function (v) { return (cart.lines[v.id] || 0) > 0; });
+          return (cart.lines[entry.product.id] || 0) > 0;
+        });
+      }
       return display;
     }
 
@@ -7113,6 +7120,7 @@ module.exports = {
             '<button class="clear" id="q-clear"><svg class="ic sm"><use href="#i-close"/></svg></button>' +
           '</div>' +
           '<div class="cat-head"><span class="t" id="cat-title">全部物资 <span id="cat-count"></span></span>' +
+            '<button type="button" class="chip" id="cat-only-sel" style="margin-left:auto;margin-right:8px">只看已选 (0)</button>' +
             '<span class="c" id="cat-sub"></span></div>' +
         '</div>' +
         '<div class="cat-body">' +
@@ -7168,6 +7176,14 @@ module.exports = {
         }).join('') + '<div class="rail-fold" data-fold="' + UI.esc(c.key) + '">收起 ⌃</div>' : '');
       }).join('') + '<div class="rail-pad"></div>';
     }
+
+    const onlySelBtn = root.querySelector('#cat-only-sel');
+    if (onlySelBtn) onlySelBtn.onclick = function () {
+      onlySelected = !onlySelected;
+      onlySelBtn.classList.toggle('on', onlySelected);
+      view.shown = PAGE;
+      renderList();
+    };
 
     function renderList() {
       const list = displayProducts();
@@ -8721,7 +8737,8 @@ module.exports = {
         '<div class="order-foot">' +
           '<span class="pill line">' + UI.esc(BIZ.fmt.TIER_LABEL[o.tier] || '') + '</span>' +
           '<span class="tiny muted">' + (o.items || []).length + ' 种商品</span>' +
-          '<span class="order-amt" style="margin-left:auto">¥' + UI.money(o.total) + '<small>' + (o.store || '') + '</small></span>' +
+          (BIZ.perm.can(me, 'order.create') ? '<button type="button" class="btn ghost xs" data-quick-reorder="' + UI.esc(o.id) + '" style="margin-left:auto;margin-right:8px">再来一单</button>' : '') +
+          '<span class="order-amt"' + (BIZ.perm.can(me, 'order.create') ? '' : ' style="margin-left:auto"') + '>¥' + UI.money(o.total) + '<small>' + (o.store || '') + '</small></span>' +
         '</div>' +
       '</a>';
     }
@@ -8813,6 +8830,43 @@ module.exports = {
       const q = root.querySelector('#q'); if (q) q.value = '';
       renderList();
     };
+
+    root.querySelector('#order-list').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-quick-reorder]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const oid = btn.dataset.quickReorder;
+      const order = orders.filter(function (x) { return x.id === oid; })[0];
+      if (!order) return;
+      const catMap = domain.catalogMapOf(state);
+      const validItems = [];
+      let skipped = 0;
+      (order.items || []).forEach(function (x) {
+        const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
+        if (!p || p.deleted || p.enabled === false || !domain.canActorBuyItem(p, me)) { skipped++; return; }
+        validItems.push({ product: p, qty: Number(x.qty || 1) });
+      });
+      if (!validItems.length) {
+        UI.toast('原订单商品已全部下架或删除，无法再来一单', 'error');
+        return;
+      }
+      const cart = Store.loadCart(me.id);
+      cart.lines = {};
+      validItems.forEach(function (v) {
+        cart.lines[v.product.id] = Math.min(9999, v.qty);
+      });
+      if (order.purchaseType !== 'department') cart.store = order.store;
+      cart.reorderHint = {
+        store: order.store || '',
+        receiver: order.receiver || '',
+        phone: order.phone || '',
+        address: order.address || ''
+      };
+      Store.saveCart(me.id, cart);
+      UI.toast(skipped ? ('已载入 ' + validItems.length + ' 项（跳过 ' + skipped + ' 项下架商品）') : '已载入原订单商品，请核对后提交', 'good');
+      App.go('/checkout');
+    });
 
     root.querySelector('#chips').addEventListener('click', function (e) {
       const chip = e.target.closest('[data-f]');
@@ -8918,10 +8972,15 @@ module.exports = {
         '<div class="kv"><span class="k">收货人</span><span class="v">' + UI.esc(order.receiver || '') + (order.phone ? ' · ' + UI.esc(order.phone) : '') + '</span></div>' +
         '<div class="kv"><span class="k">地址</span><span class="v">' + UI.esc(order.address || '') + '</span></div>' +
         '<div class="kv"><span class="k">用途</span><span class="v">' + UI.esc(order.purpose || '') + '</span></div>' +
-        (order.tracking && order.tracking.trackingNo
+        ((order.tracking && order.tracking.trackingNo) || (me.role === 'central' && ['cancelled', 'rejected'].indexOf(order.status) < 0)
           ? '<div class="kv"><span class="k">物流单号</span><span class="v">' +
-              UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
-              ' <button class="btn ghost xs" type="button" id="copy-tracking" style="margin-left:6px">复制</button>' +
+              (order.tracking && order.tracking.trackingNo
+                ? (UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
+                   ' <button class="btn ghost xs" type="button" id="copy-tracking" style="margin-left:6px">复制</button>')
+                : '<span class="muted">暂未录入</span>') +
+              (me.role === 'central' && ['cancelled', 'rejected'].indexOf(order.status) < 0
+                ? ' <button class="btn ghost xs" type="button" id="btn-edit-tracking" style="margin-left:6px">' + (order.tracking && order.tracking.trackingNo ? '修改' : '录入单号') + '</button>'
+                : '') +
             '</span></div>'
           : '') +
         (order.note ? '<div class="kv"><span class="k">备注</span><span class="v">' + UI.esc(order.note) + '</span></div>' : '') +
@@ -9000,6 +9059,37 @@ module.exports = {
 
     const copyTrackBtn = root.querySelector('#copy-tracking');
     if (copyTrackBtn && order.tracking) copyTrackBtn.onclick = function () { UI.copy(order.tracking.trackingNo); };
+
+    const editTrackBtn = root.querySelector('#btn-edit-tracking');
+    if (editTrackBtn) editTrackBtn.onclick = function () {
+      UI.sheet({
+        title: '录入 / 修改物流单号 · ' + order.id,
+        sub: '保存后门店在订单详情页即可看到快递公司与单号。',
+        body: '<div class="field"><div class="label">快递公司</div>' +
+          '<input class="input" id="tr-carrier" maxlength="40" placeholder="例如：顺丰速运" value="' + UI.esc((order.tracking && order.tracking.carrier) || '顺丰速运') + '"></div>' +
+          '<div class="field"><div class="label">快递单号<span class="req">*</span></div>' +
+          '<input class="input" id="tr-no" maxlength="80" placeholder="请输入快递单号" value="' + UI.esc((order.tracking && order.tracking.trackingNo) || '') + '"></div>',
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '保存', cls: 'primary', onClick: function (s) {
+              const carrier = (s.body.querySelector('#tr-carrier').value || '').trim();
+              const trackingNo = (s.body.querySelector('#tr-no').value || '').trim();
+              if (!trackingNo) { UI.toast('请填写快递单号', 'error'); return false; }
+              try {
+                App.mutate(function (st, ses) {
+                  return BIZ.domain.importTrackingBatch(st, ses, { rows: [{ orderId: order.id, carrier: carrier, trackingNo: trackingNo }] });
+                }, {
+                  confirmFlow: true,
+                  onDone: function (err) {
+                    if (err) UI.toast(err, 'error', 3000);
+                    else UI.toast('物流单号已保存', 'good');
+                  }
+                });
+              } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
+            } }
+        ]
+      });
+    };
 
     const receiptBtn = root.querySelector('#btn-confirm-receipt');
     if (receiptBtn) receiptBtn.onclick = function () {
@@ -9348,11 +9438,16 @@ module.exports = {
     function openRejectSheet(orderId) {
       const order = state.orders.filter(function (o) { return o.id === orderId; })[0];
       if (!order) return;
-      UI.sheet({
+      const s = UI.sheet({
         title: '驳回订单 ' + order.id,
         sub: UI.esc(order.store) + ' · ¥' + UI.money(order.total) + '（驳回后释放预算占用并留痕）',
         body: '<div class="field"><div class="label">驳回原因<span class="req">*</span></div>' +
-          '<textarea class="textarea" id="rj-note" maxlength="160" placeholder="请填写至少 2 个字的驳回原因，便于门店修改后重提"></textarea></div>',
+          '<textarea class="textarea" id="rj-note" maxlength="160" placeholder="请填写至少 2 个字的驳回原因，便于门店修改后重提"></textarea>' +
+          '<div class="chips" style="margin-top:8px">' +
+            ['请核减数量', '请补充画面说明', '暂缓采购', '请分开按物料下单'].map(function (t) {
+              return '<button type="button" class="chip" data-rj-preset="' + t + '">' + t + '</button>';
+            }).join('') +
+          '</div></div>',
         actions: [
           { label: '取消', cls: 'ghost' },
           { label: '确认驳回', cls: 'danger-solid', onClick: function (_close, bodyEl) {
@@ -9364,6 +9459,12 @@ module.exports = {
               return decide(orderId, false, { note: reason, requireReason: true });
             } }
         ]
+      });
+      s.body.addEventListener('click', function (e) {
+        const p = e.target.closest('[data-rj-preset]');
+        if (!p) return;
+        const ta = s.body.querySelector('#rj-note');
+        if (ta) { ta.value = p.dataset.rjPreset; ta.focus(); }
       });
     }
 
@@ -9396,6 +9497,12 @@ module.exports = {
               return decide(orderId, true, { adjustQuantities: map, note: note });
             } }
         ]
+      });
+      s.body.addEventListener('click', function (e) {
+        const p = e.target.closest('[data-rj-preset]');
+        if (!p) return;
+        const ta = s.body.querySelector('#rj-note');
+        if (ta) { ta.value = p.dataset.rjPreset; ta.focus(); }
       });
     }
 
@@ -12681,7 +12788,27 @@ module.exports = {
         return names.map(function (n) { return '<option value="' + UI.esc(n) + '">' + UI.esc(n) + '</option>'; }).join('');
       })();
 
-      return '<div class="card card-pad mb12">' +
+      const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+      return (isAdmin && window.Remote && Remote.enabled
+        ? '<div class="card card-pad mb12">' +
+            '<div class="section-title mb8">企业微信消息提醒（待审 / 驳回 / 发货）</div>' +
+            '<div class="tiny muted mb8">配置自建应用凭证并在企微后台添加本机公网出口 IP 至可信 IP 后，系统将在待审批、驳回、录入快递单号时自动推送企微消息。</div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">企业 ID（CorpId）</div><input class="input" id="wc-corp" placeholder="wwxxxxxxxx"></div>' +
+              '<div class="field"><div class="label">应用 AgentId</div><input class="input" id="wc-agent" type="number" placeholder="1000054"></div>' +
+            '</div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">应用 Secret</div><input class="input" id="wc-secret" type="password" placeholder="留空表示不修改"></div>' +
+              '<div class="field"><div class="label">系统访问地址</div><input class="input" id="wc-base" placeholder="http://192.168.x.x:8787"></div>' +
+            '</div>' +
+            '<div class="switch-row">' +
+              '<div><div class="strong small">启用企微消息推送</div></div>' +
+              '<input type="checkbox" id="wc-enabled" style="width:18px;height:18px;accent-color:var(--brand-2)">' +
+            '</div>' +
+            '<button class="btn primary sm mt8" type="button" id="btn-wc-save">保存企微消息配置</button>' +
+          '</div>'
+        : '') +
+        '<div class="card card-pad mb12">' +
           '<div class="section-title mb8">批量导入供应商发货单号（CSV）</div>' +
           '<div class="tiny muted" style="line-height:1.7">供应商在每日汇总 CSV 后两列填写「快递公司」「快递单号」并回传后，可在此一键导入，订单将自动同步物流单号给门店。</div>' +
           '<div class="row wrap mt8" style="gap:8px;align-items:center">' +
@@ -12992,6 +13119,23 @@ module.exports = {
           UI.toast('审批规则已保存并即时生效', 'good');
           render();
         } catch (err) { UI.toast(err.message, 'error', 2800); }
+      }
+
+      const wcSaveBtn = e.target.closest('#btn-wc-save');
+      if (wcSaveBtn) {
+        wcSaveBtn.disabled = true;
+        Remote.adminRequest('/api/wecom/msg-config', {
+          corpId: (root.querySelector('#wc-corp').value || '').trim(),
+          agentId: Number(root.querySelector('#wc-agent').value || 0),
+          secret: (root.querySelector('#wc-secret').value || '').trim(),
+          baseUrl: (root.querySelector('#wc-base').value || '').trim(),
+          enabled: !!root.querySelector('#wc-enabled').checked
+        }).then(function () {
+          UI.toast('企微消息配置已保存', 'good');
+        }).catch(function (err) {
+          UI.toast(err.message, 'error', 2800);
+        }).finally(function () { wcSaveBtn.disabled = false; });
+        return;
       }
 
       const tplBtn = e.target.closest('#btn-tracking-tpl');

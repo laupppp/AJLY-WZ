@@ -82,10 +82,15 @@
         '<div class="kv"><span class="k">收货人</span><span class="v">' + UI.esc(order.receiver || '') + (order.phone ? ' · ' + UI.esc(order.phone) : '') + '</span></div>' +
         '<div class="kv"><span class="k">地址</span><span class="v">' + UI.esc(order.address || '') + '</span></div>' +
         '<div class="kv"><span class="k">用途</span><span class="v">' + UI.esc(order.purpose || '') + '</span></div>' +
-        (order.tracking && order.tracking.trackingNo
+        ((order.tracking && order.tracking.trackingNo) || (me.role === 'central' && ['cancelled', 'rejected'].indexOf(order.status) < 0)
           ? '<div class="kv"><span class="k">物流单号</span><span class="v">' +
-              UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
-              ' <button class="btn ghost xs" type="button" id="copy-tracking" style="margin-left:6px">复制</button>' +
+              (order.tracking && order.tracking.trackingNo
+                ? (UI.esc((order.tracking.carrier || '快递') + ' · ' + order.tracking.trackingNo) +
+                   ' <button class="btn ghost xs" type="button" id="copy-tracking" style="margin-left:6px">复制</button>')
+                : '<span class="muted">暂未录入</span>') +
+              (me.role === 'central' && ['cancelled', 'rejected'].indexOf(order.status) < 0
+                ? ' <button class="btn ghost xs" type="button" id="btn-edit-tracking" style="margin-left:6px">' + (order.tracking && order.tracking.trackingNo ? '修改' : '录入单号') + '</button>'
+                : '') +
             '</span></div>'
           : '') +
         (order.note ? '<div class="kv"><span class="k">备注</span><span class="v">' + UI.esc(order.note) + '</span></div>' : '') +
@@ -164,6 +169,37 @@
 
     const copyTrackBtn = root.querySelector('#copy-tracking');
     if (copyTrackBtn && order.tracking) copyTrackBtn.onclick = function () { UI.copy(order.tracking.trackingNo); };
+
+    const editTrackBtn = root.querySelector('#btn-edit-tracking');
+    if (editTrackBtn) editTrackBtn.onclick = function () {
+      UI.sheet({
+        title: '录入 / 修改物流单号 · ' + order.id,
+        sub: '保存后门店在订单详情页即可看到快递公司与单号。',
+        body: '<div class="field"><div class="label">快递公司</div>' +
+          '<input class="input" id="tr-carrier" maxlength="40" placeholder="例如：顺丰速运" value="' + UI.esc((order.tracking && order.tracking.carrier) || '顺丰速运') + '"></div>' +
+          '<div class="field"><div class="label">快递单号<span class="req">*</span></div>' +
+          '<input class="input" id="tr-no" maxlength="80" placeholder="请输入快递单号" value="' + UI.esc((order.tracking && order.tracking.trackingNo) || '') + '"></div>',
+        actions: [
+          { label: '取消', cls: 'ghost' },
+          { label: '保存', cls: 'primary', onClick: function (s) {
+              const carrier = (s.body.querySelector('#tr-carrier').value || '').trim();
+              const trackingNo = (s.body.querySelector('#tr-no').value || '').trim();
+              if (!trackingNo) { UI.toast('请填写快递单号', 'error'); return false; }
+              try {
+                App.mutate(function (st, ses) {
+                  return BIZ.domain.importTrackingBatch(st, ses, { rows: [{ orderId: order.id, carrier: carrier, trackingNo: trackingNo }] });
+                }, {
+                  confirmFlow: true,
+                  onDone: function (err) {
+                    if (err) UI.toast(err, 'error', 3000);
+                    else UI.toast('物流单号已保存', 'good');
+                  }
+                });
+              } catch (e) { UI.toast(e.message, 'error', 2800); return false; }
+            } }
+        ]
+      });
+    };
 
     const receiptBtn = root.querySelector('#btn-confirm-receipt');
     if (receiptBtn) receiptBtn.onclick = function () {

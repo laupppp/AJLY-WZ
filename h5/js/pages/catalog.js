@@ -153,6 +153,7 @@
 
     // 同一活动项目的不同人数档位，合并成一张商品卡片。
     // 实际下单仍使用独立 SKU，因此订单、价格、草稿、验收和对账无需改造。
+    let onlySelected = false;
     function displayProducts() {
       const products = filtered();
       const groups = {};
@@ -178,6 +179,12 @@
         entry.product = entry.variants.filter(function (p) { return p.id === selected; })[0] ||
           entry.variants.filter(function (p) { return (cart.lines[p.id] || 0) > 0; })[0] || entry.variants[0];
       });
+      if (onlySelected) {
+        return display.filter(function (entry) {
+          if (entry.kind === 'group') return entry.variants.some(function (v) { return (cart.lines[v.id] || 0) > 0; });
+          return (cart.lines[entry.product.id] || 0) > 0;
+        });
+      }
       return display;
     }
 
@@ -197,6 +204,7 @@
             '<button class="clear" id="q-clear"><svg class="ic sm"><use href="#i-close"/></svg></button>' +
           '</div>' +
           '<div class="cat-head"><span class="t" id="cat-title">全部物资 <span id="cat-count"></span></span>' +
+            '<button type="button" class="chip" id="cat-only-sel" style="margin-left:auto;margin-right:8px">只看已选 (0)</button>' +
             '<span class="c" id="cat-sub"></span></div>' +
         '</div>' +
         '<div class="cat-body">' +
@@ -252,6 +260,14 @@
         }).join('') + '<div class="rail-fold" data-fold="' + UI.esc(c.key) + '">收起 ⌃</div>' : '');
       }).join('') + '<div class="rail-pad"></div>';
     }
+
+    const onlySelBtn = root.querySelector('#cat-only-sel');
+    if (onlySelBtn) onlySelBtn.onclick = function () {
+      onlySelected = !onlySelected;
+      onlySelBtn.classList.toggle('on', onlySelected);
+      view.shown = PAGE;
+      renderList();
+    };
 
     function renderList() {
       const list = displayProducts();

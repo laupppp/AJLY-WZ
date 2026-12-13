@@ -348,6 +348,9 @@ function replay(body, actor) {
   const snapshot = state;
   const beforeOrders = new Map(state.orders.map(function (o) { return [o.id, JSON.stringify(o)]; }));
   const beforeStatus = new Map(state.orders.map(function (o) { return [o.id, o.status]; }));
+  const beforeTrackingNo = new Map(state.orders.map(function (o) {
+    return [o.id, (o.tracking && o.tracking.trackingNo) || ''];
+  }));
   const beforeIssueCount = new Map(state.orders.map(function (o) {
     return [o.id, Array.isArray(o.deliveryIssues) ? o.deliveryIssues.length : 0];
   }));
@@ -449,6 +452,47 @@ function replay(body, actor) {
         notify.notifySupplierIssue(DB, DATA, x.id, x.note, x.byName).catch(function () { /* 通知失败不影响订单 */ });
       });
     });
+  }
+
+  // 企业微信应用消息提醒（待审 / 驳回 / 物流单号已录入）
+  const wecomApp = wecom.loadAppConfig(DATA);
+  if (wecomApp.enabled) {
+    const wecomUserOf = function (accId) {
+      const a = ACTORS.get(String(accId || ''));
+      return a && a.wecom_userid ? a.wecom_userid : '';
+    };
+    const msgs = [];
+    state.orders.forEach(function (o) {
+      const prevSt = beforeStatus.get(o.id);
+      const prevTr = beforeTrackingNo.get(o.id) || '';
+      const curTr = (o.tracking && o.tracking.trackingNo) || '';
+      if (prevSt !== o.status) {
+        if (o.status === 'order-review') {
+          const users = [];
+          ACTORS.forEach(function (a) {
+            if (a.role === 'region' && a.zone === o.zone && a.wecom_userid) users.push(a.wecom_userid);
+          });
+          if (users.length) msgs.push({ users: users, title: '新订单待战区审核 · ' + o.id, desc: (o.store || '') + ' 提交采购 ¥' + Number(o.total || 0).toFixed(2), hash: '/approvals' });
+        } else if (o.status === 'central-approval' || o.status === 'revenue-approval') {
+          const u = wecomUserOf(o.approvalAssignee || o.revenueApprover);
+          if (u) msgs.push({ users: [u], title: '新订单待中台审批 · ' + o.id, desc: (o.store || '') + ' · ¥' + Number(o.total || 0).toFixed(2), hash: '/approvals' });
+        } else if (o.status === 'rejected') {
+          const u = wecomUserOf(o.submittedBy);
+          if (u) msgs.push({ users: [u], title: '采购订单已驳回 · ' + o.id, desc: '原因：' + (o.rejectReason || '请查看详情'), hash: '/order/' + o.id });
+        }
+      }
+      if (curTr && curTr !== prevTr) {
+        const u = wecomUserOf(o.submittedBy);
+        if (u) msgs.push({ users: [u], title: '采购订单已发货 · ' + o.id, desc: (o.tracking.carrier || '快递') + '：' + curTr, hash: '/order/' + o.id });
+      }
+    });
+    if (msgs.length) {
+      setImmediate(function () {
+        msgs.forEach(function (m) {
+          wecom.sendAppMessage(DATA, m.users, m.title, m.desc, m.hash).catch(function () {});
+        });
+      });
+    }
   }
 
   return { state: scope.visibleState(state, actor) };
@@ -809,6 +853,26 @@ async function handler(req, res) {
       addressAudit('mail.recon', { by: actor.id, reconId: reconId, supplier: recon.supplier });
       return send(res, 200, r);
     } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (pathname === '/api/wecom/msg-config' && req.method === 'GET') {
+    if (!perm.isAdmin(actor)) return send(res, 403, { error: '仅系统管理员可查看企微消息配置' });
+    const cfg = wecom.loadAppConfig(DATA);
+    return send(res, 200, {
+      corpId: cfg.corpId,
+      agentId: cfg.agentId,
+      secret: cfg.secret ? '******' : '',
+      baseUrl: cfg.baseUrl,
+      enabled: cfg.enabled
+    });
+  }
+  if (pathname === '/api/wecom/msg-config' && req.method === 'POST') {
+    if (!perm.isAdmin(actor)) return send(res, 403, { error: '仅系统管理员可修改企微消息配置' });
+    let body;
+    try { body = await readBody(req, 64 * 1024); }
+    catch (e) { return send(res, 400, { error: '请求不是合法 JSON' }); }
+    const saved = wecom.saveAppConfig(DATA, body || {});
+    addressAudit('wecom.msg-config', { by: actor.id, enabled: saved.enabled });
+    return send(res, 200, { ok: true, enabled: saved.enabled });
   }
   if (pathname === '/api/mail/digest' && req.method === 'POST') {
     if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可触发汇总发信' });

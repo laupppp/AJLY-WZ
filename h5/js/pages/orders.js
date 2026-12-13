@@ -119,7 +119,8 @@
         '<div class="order-foot">' +
           '<span class="pill line">' + UI.esc(BIZ.fmt.TIER_LABEL[o.tier] || '') + '</span>' +
           '<span class="tiny muted">' + (o.items || []).length + ' 种商品</span>' +
-          '<span class="order-amt" style="margin-left:auto">¥' + UI.money(o.total) + '<small>' + (o.store || '') + '</small></span>' +
+          (BIZ.perm.can(me, 'order.create') ? '<button type="button" class="btn ghost xs" data-quick-reorder="' + UI.esc(o.id) + '" style="margin-left:auto;margin-right:8px">再来一单</button>' : '') +
+          '<span class="order-amt"' + (BIZ.perm.can(me, 'order.create') ? '' : ' style="margin-left:auto"') + '>¥' + UI.money(o.total) + '<small>' + (o.store || '') + '</small></span>' +
         '</div>' +
       '</a>';
     }
@@ -211,6 +212,43 @@
       const q = root.querySelector('#q'); if (q) q.value = '';
       renderList();
     };
+
+    root.querySelector('#order-list').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-quick-reorder]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const oid = btn.dataset.quickReorder;
+      const order = orders.filter(function (x) { return x.id === oid; })[0];
+      if (!order) return;
+      const catMap = domain.catalogMapOf(state);
+      const validItems = [];
+      let skipped = 0;
+      (order.items || []).forEach(function (x) {
+        const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
+        if (!p || p.deleted || p.enabled === false || !domain.canActorBuyItem(p, me)) { skipped++; return; }
+        validItems.push({ product: p, qty: Number(x.qty || 1) });
+      });
+      if (!validItems.length) {
+        UI.toast('原订单商品已全部下架或删除，无法再来一单', 'error');
+        return;
+      }
+      const cart = Store.loadCart(me.id);
+      cart.lines = {};
+      validItems.forEach(function (v) {
+        cart.lines[v.product.id] = Math.min(9999, v.qty);
+      });
+      if (order.purchaseType !== 'department') cart.store = order.store;
+      cart.reorderHint = {
+        store: order.store || '',
+        receiver: order.receiver || '',
+        phone: order.phone || '',
+        address: order.address || ''
+      };
+      Store.saveCart(me.id, cart);
+      UI.toast(skipped ? ('已载入 ' + validItems.length + ' 项（跳过 ' + skipped + ' 项下架商品）') : '已载入原订单商品，请核对后提交', 'good');
+      App.go('/checkout');
+    });
 
     root.querySelector('#chips').addEventListener('click', function (e) {
       const chip = e.target.closest('[data-f]');

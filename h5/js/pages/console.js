@@ -821,7 +821,27 @@
         return names.map(function (n) { return '<option value="' + UI.esc(n) + '">' + UI.esc(n) + '</option>'; }).join('');
       })();
 
-      return '<div class="card card-pad mb12">' +
+      const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
+      return (isAdmin && window.Remote && Remote.enabled
+        ? '<div class="card card-pad mb12">' +
+            '<div class="section-title mb8">企业微信消息提醒（待审 / 驳回 / 发货）</div>' +
+            '<div class="tiny muted mb8">配置自建应用凭证并在企微后台添加本机公网出口 IP 至可信 IP 后，系统将在待审批、驳回、录入快递单号时自动推送企微消息。</div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">企业 ID（CorpId）</div><input class="input" id="wc-corp" placeholder="wwxxxxxxxx"></div>' +
+              '<div class="field"><div class="label">应用 AgentId</div><input class="input" id="wc-agent" type="number" placeholder="1000054"></div>' +
+            '</div>' +
+            '<div class="field-row">' +
+              '<div class="field"><div class="label">应用 Secret</div><input class="input" id="wc-secret" type="password" placeholder="留空表示不修改"></div>' +
+              '<div class="field"><div class="label">系统访问地址</div><input class="input" id="wc-base" placeholder="http://192.168.x.x:8787"></div>' +
+            '</div>' +
+            '<div class="switch-row">' +
+              '<div><div class="strong small">启用企微消息推送</div></div>' +
+              '<input type="checkbox" id="wc-enabled" style="width:18px;height:18px;accent-color:var(--brand-2)">' +
+            '</div>' +
+            '<button class="btn primary sm mt8" type="button" id="btn-wc-save">保存企微消息配置</button>' +
+          '</div>'
+        : '') +
+        '<div class="card card-pad mb12">' +
           '<div class="section-title mb8">批量导入供应商发货单号（CSV）</div>' +
           '<div class="tiny muted" style="line-height:1.7">供应商在每日汇总 CSV 后两列填写「快递公司」「快递单号」并回传后，可在此一键导入，订单将自动同步物流单号给门店。</div>' +
           '<div class="row wrap mt8" style="gap:8px;align-items:center">' +
@@ -1132,6 +1152,23 @@
           UI.toast('审批规则已保存并即时生效', 'good');
           render();
         } catch (err) { UI.toast(err.message, 'error', 2800); }
+      }
+
+      const wcSaveBtn = e.target.closest('#btn-wc-save');
+      if (wcSaveBtn) {
+        wcSaveBtn.disabled = true;
+        Remote.adminRequest('/api/wecom/msg-config', {
+          corpId: (root.querySelector('#wc-corp').value || '').trim(),
+          agentId: Number(root.querySelector('#wc-agent').value || 0),
+          secret: (root.querySelector('#wc-secret').value || '').trim(),
+          baseUrl: (root.querySelector('#wc-base').value || '').trim(),
+          enabled: !!root.querySelector('#wc-enabled').checked
+        }).then(function () {
+          UI.toast('企微消息配置已保存', 'good');
+        }).catch(function (err) {
+          UI.toast(err.message, 'error', 2800);
+        }).finally(function () { wcSaveBtn.disabled = false; });
+        return;
       }
 
       const tplBtn = e.target.closest('#btn-tracking-tpl');

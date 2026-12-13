@@ -155,6 +155,86 @@ function matchByName(index, identityInfo) {
   return null;
 }
 
+/* ---------------- 企业微信自建应用消息推送（待审 / 驳回 / 发货） ---------------- */
+function appConfigPath(DATA) { return path.join(DATA, 'wecom-app.json'); }
+
+function loadAppConfig(DATA) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(appConfigPath(DATA), 'utf8'));
+    return {
+      corpId: String(raw.corpId || '').trim(),
+      agentId: Number(raw.agentId) || 0,
+      secret: String(raw.secret || '').trim(),
+      baseUrl: String(raw.baseUrl || '').trim().replace(/\/+$/, ''),
+      enabled: !!raw.enabled
+    };
+  } catch (e) {
+    return { corpId: '', agentId: 0, secret: '', baseUrl: '', enabled: false };
+  }
+}
+
+function saveAppConfig(DATA, input) {
+  const cur = loadAppConfig(DATA);
+  const next = {
+    corpId: input.corpId !== undefined ? String(input.corpId).trim() : cur.corpId,
+    agentId: input.agentId !== undefined ? (Number(input.agentId) || 0) : cur.agentId,
+    secret: (input.secret && input.secret !== '******') ? String(input.secret).trim() : cur.secret,
+    baseUrl: input.baseUrl !== undefined ? String(input.baseUrl).trim().replace(/\/+$/, '') : cur.baseUrl,
+    enabled: input.enabled !== undefined ? !!input.enabled : cur.enabled
+  };
+  fs.writeFileSync(appConfigPath(DATA), JSON.stringify(next, null, 2));
+  return next;
+}
+
+const tokenCache = { token: '', exp: 0, key: '' };
+
+async function getAccessToken(cfg) {
+  const key = cfg.corpId + ':' + cfg.secret;
+  if (tokenCache.token && tokenCache.key === key && Date.now() < tokenCache.exp) {
+    return tokenCache.token;
+  }
+  const url = 'https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=' +
+    encodeURIComponent(cfg.corpId) + '&corpsecret=' + encodeURIComponent(cfg.secret);
+  const r = await fetch(url);
+  const d = await r.json();
+  if (!d || d.errcode !== 0 || !d.access_token) {
+    throw new Error('获取企微 access_token 失败：' + ((d && d.errmsg) || r.status));
+  }
+  tokenCache.token = d.access_token;
+  tokenCache.key = key;
+  tokenCache.exp = Date.now() + Math.max(60, (Number(d.expires_in) || 7200) - 300) * 1000;
+  return d.access_token;
+}
+
+async function sendAppMessage(DATA, userIds, title, description, hashPath) {
+  try {
+    const cfg = loadAppConfig(DATA);
+    if (!cfg.enabled || !cfg.corpId || !cfg.agentId || !cfg.secret) return { skipped: true };
+    const list = (Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean);
+    if (!list.length) return { skipped: true };
+    const token = await getAccessToken(cfg);
+    const link = (cfg.baseUrl || 'http://127.0.0.1:8787') + '/#' + (hashPath || '/home');
+    const r = await fetch('https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=' + encodeURIComponent(token), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        touser: list.join('|'),
+        msgtype: 'textcard',
+        agentid: cfg.agentId,
+        textcard: {
+          title: String(title || '采购通知'),
+          description: String(description || ''),
+          url: link,
+          btntxt: '立即查看'
+        }
+      })
+    });
+    return await r.json().catch(function () { return { ok: r.ok }; });
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 module.exports = {
   RELAY: RELAY,
   CLIENT_ID: CLIENT_ID,
@@ -164,6 +244,9 @@ module.exports = {
   CODE_RE: CODE_RE,
   configured: configured,
   loadSecret: loadSecret,
+  loadAppConfig: loadAppConfig,
+  saveAppConfig: saveAppConfig,
+  sendAppMessage: sendAppMessage,
   newState: newState,
   stateCookie: stateCookie,
   clearStateCookie: clearStateCookie,

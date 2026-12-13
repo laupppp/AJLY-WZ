@@ -196,11 +196,16 @@
     function openRejectSheet(orderId) {
       const order = state.orders.filter(function (o) { return o.id === orderId; })[0];
       if (!order) return;
-      UI.sheet({
+      const s = UI.sheet({
         title: '驳回订单 ' + order.id,
         sub: UI.esc(order.store) + ' · ¥' + UI.money(order.total) + '（驳回后释放预算占用并留痕）',
         body: '<div class="field"><div class="label">驳回原因<span class="req">*</span></div>' +
-          '<textarea class="textarea" id="rj-note" maxlength="160" placeholder="请填写至少 2 个字的驳回原因，便于门店修改后重提"></textarea></div>',
+          '<textarea class="textarea" id="rj-note" maxlength="160" placeholder="请填写至少 2 个字的驳回原因，便于门店修改后重提"></textarea>' +
+          '<div class="chips" style="margin-top:8px">' +
+            ['请核减数量', '请补充画面说明', '暂缓采购', '请分开按物料下单'].map(function (t) {
+              return '<button type="button" class="chip" data-rj-preset="' + t + '">' + t + '</button>';
+            }).join('') +
+          '</div></div>',
         actions: [
           { label: '取消', cls: 'ghost' },
           { label: '确认驳回', cls: 'danger-solid', onClick: function (_close, bodyEl) {
@@ -212,6 +217,12 @@
               return decide(orderId, false, { note: reason, requireReason: true });
             } }
         ]
+      });
+      s.body.addEventListener('click', function (e) {
+        const p = e.target.closest('[data-rj-preset]');
+        if (!p) return;
+        const ta = s.body.querySelector('#rj-note');
+        if (ta) { ta.value = p.dataset.rjPreset; ta.focus(); }
       });
     }
 
@@ -244,6 +255,12 @@
               return decide(orderId, true, { adjustQuantities: map, note: note });
             } }
         ]
+      });
+      s.body.addEventListener('click', function (e) {
+        const p = e.target.closest('[data-rj-preset]');
+        if (!p) return;
+        const ta = s.body.querySelector('#rj-note');
+        if (ta) { ta.value = p.dataset.rjPreset; ta.focus(); }
       });
     }
 
