@@ -101,17 +101,27 @@
         (sub ? '<div class="ch-sub">' + UI.esc(sub) + '</div>' : '') +
       '</div>';
     }
-    // 迷你柱状趋势图（近 N 期金额）
+    // 迷你柱状趋势图（近 N 期金额，柱顶直出精简金额）
     function trendBars(points, color) {
       if (!points.length) return '<div class="ch-empty">暂无趋势数据</div>';
       const max = Math.max.apply(null, points.map(function (p) { return p.value; })) || 1;
       return '<div class="trend-bars">' + points.map(function (p) {
         const h = Math.max(4, Math.round(p.value / max * 100));
         return '<div class="tb-col" title="' + UI.esc(p.label) + '：¥' + UI.money(p.value) + '">' +
+          '<div class="tb-val">' + (p.value > 0 ? UI.esc(fmtK(p.value)) : '') + '</div>' +
           '<div class="tb-bar" style="height:' + h + '%;background:' + (color || PALETTE.brand) + '"></div>' +
           '<div class="tb-label">' + UI.esc(p.label) + '</div>' +
         '</div>';
       }).join('') + '</div>';
+    }
+    function trendHint(points) {
+      if (points.length < 2) return '<span class="ov-hint">近 ' + points.length + ' 期</span>';
+      const prev = Number(points[points.length - 2].value || 0);
+      const cur = Number(points[points.length - 1].value || 0);
+      if (prev <= 0) return '<span class="ov-hint">近 ' + points.length + ' 期</span>';
+      const pct = Math.round((cur - prev) / prev * 100);
+      if (pct === 0) return '<span class="ov-hint">与上月持平</span>';
+      return '<span class="ov-mom ' + (pct > 0 ? 'up' : 'down') + '">' + (pct > 0 ? '↑ ' : '↓ ') + Math.abs(pct) + '%</span>';
     }
 
     function overviewPanel() {
@@ -224,18 +234,37 @@
         '</div>';
       }
 
+      function orderTabOf(status) {
+        if (['order-review', 'budget-region', 'budget-central', 'amount-approval', 'dept-approval', 'central-approval', 'revenue-approval'].indexOf(status) >= 0) return 'approving';
+        if (status === 'done' || status === 'settled') return 'done';
+        if (status === 'rejected' || status === 'cancelled') return 'closed';
+        return 'sent';
+      }
+
       function statusCard(title) {
         return '<div class="ov-card ov-wide">' +
-          '<div class="ov-card-h">' + title + ' <span class="ov-hint">' + totalOrders + ' 笔订单</span></div>' +
+          '<div class="ov-card-h">' + title + ' <span class="ov-hint">' + totalOrders + ' 笔订单 · 点击下钻</span></div>' +
           (statusList.length ? '<div class="ov-status">' + statusList.map(function (s) {
-            return '<div class="os-item">' +
+            return '<a class="os-item os-link" href="#/orders?tab=' + orderTabOf(s.key) + '">' +
               '<div class="os-dot" style="background:' + s.color + '"></div>' +
               '<div class="os-name">' + UI.esc(s.label) + '</div>' +
               '<div class="os-bar"><i style="width:' + Math.round(s.n / statusMax * 100) + '%;background:' + s.color + '"></i></div>' +
               '<div class="os-num">' + s.n + ' <span>单</span></div>' +
               '<div class="os-amt">¥' + UI.money(s.amount) + '</div>' +
-            '</div>';
+            '</a>';
           }).join('') + '</div>' : '<div class="ch-empty">暂无订单</div>') +
+        '</div>';
+      }
+
+      function revenuePkgCard() {
+        const revOrders = valid.filter(function (o) { return domain.isRevenueOrder(o); });
+        const list = topItems(revOrders, 5);
+        const max = Math.max.apply(null, list.map(function (x) { return x.amount; })) || 1;
+        return '<div class="ov-card">' +
+          '<div class="ov-card-h">增值服务套装采购 Top 5 <span class="ov-hint">' + revOrders.length + ' 笔创收单</span></div>' +
+          (list.length ? list.map(function (it) {
+            return hbar(it.name, it.amount, max, PALETTE.good, it.qty + ' ' + it.unit);
+          }).join('') : '<div class="ch-empty">暂无增值服务采购</div>') +
         '</div>';
       }
 
@@ -259,7 +288,17 @@
           { label: '待确认收货', value: shippedUnconfirmed.length + ' 单', sub: '已发货未完结', color: PALETTE.brand, icon: 'truck' },
           { label: '已完成', value: doneOrders + ' 单', sub: '共 ' + totalOrders + ' 笔有效单', color: PALETTE.violet, icon: 'check' }
         ];
-        return '<div class="ov">' +
+        // 仅超管（刘鹏）可见：单房采购成本排行 Top 5（累计采购额 ÷ 房间数）
+      const perRoomList = budgets.map(function (b) {
+        const rooms = Number(b.rooms || 0);
+        const perRoom = rooms > 0 ? Math.round((Number(b.used || 0) / rooms) * 100) / 100 : 0;
+        return { store: b.store, rooms: rooms, used: Number(b.used || 0), perRoom: perRoom };
+      }).filter(function (x) { return x.rooms > 0 && x.used > 0; })
+        .sort(function (a, b) { return b.perRoom - a.perRoom; })
+        .slice(0, 5);
+      const perRoomMax = Math.max.apply(null, perRoomList.map(function (x) { return x.perRoom; })) || 1;
+
+      return '<div class="ov">' +
           renderKpis(kpis) +
           '<div class="ov-grid">' +
             subjectCard('本店三科目预算') +
@@ -287,7 +326,17 @@
           { label: '战区预算占用', value: '¥' + UI.money(bUsed), sub: bTotal > 0 ? '占总额度 ' + Math.round(bUsed / bTotal * 100) + '%' : '暂无预算', color: PALETTE.warn, icon: 'chart' },
           { label: '超时 / 异常', value: (overdueCount + issueOrders.length) + ' 单', sub: '超时 ' + overdueCount + ' · 异常 ' + issueOrders.length, color: (overdueCount + issueOrders.length) > 0 ? 'var(--bad)' : PALETTE.good, icon: 'alert' }
         ];
-        return '<div class="ov">' +
+        // 仅超管（刘鹏）可见：单房采购成本排行 Top 5（累计采购额 ÷ 房间数）
+      const perRoomList = budgets.map(function (b) {
+        const rooms = Number(b.rooms || 0);
+        const perRoom = rooms > 0 ? Math.round((Number(b.used || 0) / rooms) * 100) / 100 : 0;
+        return { store: b.store, rooms: rooms, used: Number(b.used || 0), perRoom: perRoom };
+      }).filter(function (x) { return x.rooms > 0 && x.used > 0; })
+        .sort(function (a, b) { return b.perRoom - a.perRoom; })
+        .slice(0, 5);
+      const perRoomMax = Math.max.apply(null, perRoomList.map(function (x) { return x.perRoom; })) || 1;
+
+      return '<div class="ov">' +
           renderKpis(kpis) +
           '<div class="ov-grid">' +
             '<div class="ov-card">' +
@@ -319,14 +368,25 @@
           { label: '经手采购额', value: '¥' + UI.money(totalReq), sub: '有效订单累计', color: PALETTE.info, icon: 'chart' },
           { label: '已完成', value: doneOrders + ' 单', sub: '已确认收货', color: PALETTE.good, icon: 'truck' }
         ];
-        return '<div class="ov">' +
+        // 仅超管（刘鹏）可见：单房采购成本排行 Top 5（累计采购额 ÷ 房间数）
+      const perRoomList = budgets.map(function (b) {
+        const rooms = Number(b.rooms || 0);
+        const perRoom = rooms > 0 ? Math.round((Number(b.used || 0) / rooms) * 100) / 100 : 0;
+        return { store: b.store, rooms: rooms, used: Number(b.used || 0), perRoom: perRoom };
+      }).filter(function (x) { return x.rooms > 0 && x.used > 0; })
+        .sort(function (a, b) { return b.perRoom - a.perRoom; })
+        .slice(0, 5);
+      const perRoomMax = Math.max.apply(null, perRoomList.map(function (x) { return x.perRoom; })) || 1;
+
+      return '<div class="ov">' +
           renderKpis(kpis) +
           '<div class="ov-grid">' +
-            '<div class="ov-card"><div class="ov-card-h">经手订单月度趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' + trendBars(months, PALETTE.brand) + '</div>' +
+            '<div class="ov-card"><div class="ov-card-h">经手订单月度趋势 ' + trendHint(months) + '</div>' + trendBars(months, PALETTE.brand) + '</div>' +
             '<div class="ov-card"><div class="ov-card-h">经手订单战区分布 <span class="ov-hint">' + zones.length + ' 个战区</span></div>' +
               (zones.length ? zones.map(function (z) { return hbar(z.key, z.amount, zoneMax, PALETTE.brand, z.orders + ' 笔订单'); }).join('') : '<div class="ch-empty">暂无战区数据</div>') +
             '</div>' +
             topItemsCard('经手高频物资 Top 5') +
+            (me.id === 'XieWenTao' ? revenuePkgCard() : '') +
             statusCard('经手订单状态分布') +
           '</div>' +
         '</div>';
@@ -348,6 +408,16 @@
         { label: '进行中', value: inFlight + ' 单', sub: '待发货 / 配送中', color: PALETTE.violet, icon: 'truck' }
       ];
 
+      // 仅超管（刘鹏）可见：单房采购成本排行 Top 5（累计采购额 ÷ 房间数）
+      const perRoomList = budgets.map(function (b) {
+        const rooms = Number(b.rooms || 0);
+        const perRoom = rooms > 0 ? Math.round((Number(b.used || 0) / rooms) * 100) / 100 : 0;
+        return { store: b.store, rooms: rooms, used: Number(b.used || 0), perRoom: perRoom };
+      }).filter(function (x) { return x.rooms > 0 && x.used > 0; })
+        .sort(function (a, b) { return b.perRoom - a.perRoom; })
+        .slice(0, 5);
+      const perRoomMax = Math.max.apply(null, perRoomList.map(function (x) { return x.perRoom; })) || 1;
+
       return '<div class="ov">' +
         (alertLinks.length
           ? '<div class="alert warn mb12">' + UI.icon('alert', 'sm') +
@@ -368,7 +438,7 @@
           '</div>' +
 
           '<div class="ov-card">' +
-            '<div class="ov-card-h">月度下单趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' +
+            '<div class="ov-card-h">月度下单趋势 ' + trendHint(months) + '</div>' +
             trendBars(months, PALETTE.brand) +
           '</div>' +
 
@@ -391,6 +461,15 @@
               return hbar(z.key, z.amount, zoneMax, PALETTE.brand, z.orders + ' 笔订单');
             }).join('') : '<div class="ch-empty">暂无战区数据</div>') +
           '</div>' +
+
+          '<div class="ov-card">' +
+            '<div class="ov-card-h">单房采购成本 Top 5 <span class="ov-hint">仅超管可见</span></div>' +
+            (perRoomList.length ? perRoomList.map(function (x) {
+              return hbar(x.store, x.perRoom, perRoomMax, PALETTE.warn, x.rooms + ' 间房 · 累计 ¥' + UI.money(x.used));
+            }).join('') : '<div class="ch-empty">暂无门店采购数据</div>') +
+          '</div>' +
+
+          revenuePkgCard() +
 
           statusCard('订单状态分布') +
         '</div>' +

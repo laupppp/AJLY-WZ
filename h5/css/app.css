@@ -1165,6 +1165,14 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
 .con-act-link.danger:hover { background: #fef2f2; }
 .con-act-sep { color: var(--line); font-size: 11px; user-select: none; }
 
+.tb-col { position: relative; }
+.tb-val { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 3px; white-space: nowrap; }
+.os-link { border-radius: 6px; padding: 3px 4px; margin: -3px -4px; transition: background .15s; }
+.os-link:hover { background: #f4f7fb; }
+.ov-mom { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; }
+.ov-mom.up { background: #fff1f0; color: var(--bad); }
+.ov-mom.down { background: #e8f8f0; color: var(--good); }
+
 /* ---------------- 桌面端布局（必须位于文件末尾以取得优先级） ---------------- */
 @media (min-width: 900px) {
   body { padding-bottom: 0; }
