@@ -1141,9 +1141,13 @@
 
     root.innerHTML =
       scopeNotice +
-      '<div class="tab-seg" id="tabs">' + tabs.map(function (t) {
-        return '<button data-t="' + t.key + '" class="' + (tab === t.key ? 'on' : '') + '">' + t.label + '</button>';
-      }).join('') + '</div>' +
+      '<div class="con-bar" style="margin-bottom:12px">' +
+        '<div class="con-bar-top">' +
+          '<div class="ord-tabs" id="tabs">' + tabs.map(function (t) {
+            return '<button type="button" data-t="' + t.key + '" class="ord-tab' + (tab === t.key ? ' on' : '') + '">' + t.label + '</button>';
+          }).join('') + '</div>' +
+        '</div>' +
+      '</div>' +
       '<div id="report-body"></div>';
 
     root.querySelector('#tabs').addEventListener('click', function (e) {
