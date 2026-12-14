@@ -111,10 +111,23 @@ function isAdmin(me) {
   return !!me && me.role === 'central' && ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
 }
 
+// 配置管理员：可维护物资目录 / 合同上限 / 预算设置 / 审批规则。
+// 真实系统里只有超管刘鹏；TEST-CENTRAL 是 demo 演示身份，保留它以便在演示态展示操作台。
+// 真实中台账号（李华 / 王洁舒 / 谢文涛等审批人）不在列，故无法改动审批依据。
+const CONFIG_ADMIN_IDS = ['LiuPeng', 'TEST-CENTRAL'];
+function isConfigAdmin(me) {
+  return !!me && me.role === 'central' && CONFIG_ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
+}
+
 function can(me, cap) {
   if (!me || !me.role) return false;
   // 全量订单查看：仅超管具备，不随角色开放。
   if (cap === 'order.viewAll') return isAdmin(me);
+  // 物资目录维护、合同上限、预算设置、审批规则配置属于"配置类"权限，
+  // 只给配置管理员（真实系统=超管）。普通中台（各合同审批人）即使 role=central 也不能改，
+  // 避免审批人改动自己审批所依据的物资、价格与预算。
+  // 审批流程里的机动池追加 / 门店额度调剂不在这些能力内，审批人仍可正常核定。
+  if (cap === 'catalog.manage' || cap === 'budget.config') return isConfigAdmin(me);
   return caps(me.role).indexOf(cap) >= 0;
 }
 
@@ -126,9 +139,15 @@ function tabs(me) {
   return (TABS[(me && me.role) || 'store'] || TABS.store).slice();
 }
 
+// 入口与能力对应：配置类入口只有配置管理员才显示。
+const ENTRY_CAP = { console: 'catalog.manage', budget: 'budget.config' };
+
 function homeEntries(me) {
   const keys = HOME_ENTRIES[(me && me.role) || 'store'] || HOME_ENTRIES.store;
-  return keys.map(function (key) {
+  return keys.filter(function (key) {
+    const cap = ENTRY_CAP[key];
+    return !cap || can(me, cap);
+  }).map(function (key) {
     const meta = ENTRY_META[key];
     return { key: key, label: meta.label, icon: meta.icon, url: meta.url, tone: meta.tone || 'blue', badge: '' };
   });
@@ -164,5 +183,5 @@ function guard(me, cap, redirectHome) {
 
 module.exports = {
   CAPS, ROLE_META, TABS, ENTRY_META, ADMIN_IDS,
-  caps, can, isAdmin, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
+  caps, can, isAdmin, isConfigAdmin, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
 };

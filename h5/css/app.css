@@ -698,6 +698,38 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
 .ap-budget b { font-variant-numeric: tabular-nums; }
 .ap-budget.bad { background: #fdeeeb; color: #a4453c; }
 
+/* 审批页：待我审批 / 审批记录 切换 */
+.ap-tabs { display: flex; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.ap-tabs button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  padding: 9px 14px 10px; font-size: 13.5px; color: var(--muted);
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.ap-tabs button span {
+  display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 3px;
+  font-size: 11px; line-height: 17px; text-align: center; border-radius: 9px;
+  background: var(--line-2); color: var(--muted);
+}
+.ap-tabs button.on { color: var(--brand); font-weight: 600; border-bottom-color: var(--brand); }
+.ap-tabs button.on span { background: #e8f3ff; color: var(--brand); }
+.ap-dec-row { display: flex; gap: 6px; margin-bottom: 10px; }
+.ap-dec-row button {
+  appearance: none; cursor: pointer; border: 1px solid var(--line);
+  background: #fff; color: var(--muted); border-radius: 16px;
+  padding: 5px 13px; font-size: 12px;
+}
+.ap-dec-row button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.ap-rec {
+  padding: 12px 13px; margin-bottom: 9px; background: #fff;
+  border: 1px solid var(--line); border-left: 3px solid var(--brand-3); border-radius: 11px;
+}
+.ap-rec-line { display: flex; align-items: baseline; gap: 8px; margin-top: 7px; flex-wrap: wrap; }
+.ap-rec-line .tag {
+  flex: none; font-size: 11px; padding: 2px 7px; border-radius: 6px;
+  background: #eef5ff; color: var(--brand);
+}
+.ap-rec-note { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+
 .pill.amber { background: var(--warn-bg); color: var(--warn); }
 
 

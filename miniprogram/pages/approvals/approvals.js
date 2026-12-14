@@ -16,6 +16,10 @@ Page({
     allowed: false,
     items: [],
     logs: [],
+    view: 'pending',
+    history: [],
+    historyCount: 0,
+    decFilter: '',
     budgetText: '',
     // 预算核定卡住时的缺口弹层
     gap: null,
@@ -33,9 +37,27 @@ Page({
     const me = session.current();
     const allowed = perm.can(me, 'approve');
     if (!allowed) {
-      this.setData({ me: me, allowed: false, items: [], logs: [] });
+      this.setData({ me: me, allowed: false, items: [], logs: [], history: [], historyCount: 0 });
       return;
     }
+
+    // 审批记录：共享模式读服务端审计，demo 读本地审计；与 H5 同一口径
+    const auditSource = (state.serverAudit && state.serverAudit.length) ? state.serverAudit : store.listAudit();
+    const allHistory = domain.approvalHistory(state, me, auditSource);
+    const history = allHistory.filter(function (a) {
+      return !this.data.decFilter || a.decision === this.data.decFilter;
+    }, this).map(function (a) {
+      return {
+        key: a.key, orderId: a.orderId,
+        sub: (a.purchaseType === 'department' ? ('部门 · ' + (a.department || '部门采购')) : (a.store || '门店')) +
+          ' · ¥' + fmt.money(a.total),
+        stageText: a.stageLabel,
+        pass: a.decision === '通过',
+        decision: a.decision,
+        note: a.note,
+        timeText: fmt.fullTime(a.at)
+      };
+    });
 
     const pending = domain.pendingApprovals(state, me);
     const slaRows = domain.slaEntries(state);
@@ -123,8 +145,23 @@ Page({
       allowed: true,
       items: items,
       logs: logs,
+      history: history,
+      historyCount: allHistory.length,
       budgetText: me.role === 'central' ? ('机动预算余额 ¥' + fmt.money(state.flex)) : ''
     });
+  },
+
+  switchView(e) {
+    this.setData({ view: e.currentTarget.dataset.v });
+  },
+
+  setDecFilter(e) {
+    this.setData({ decFilter: e.currentTarget.dataset.dec || '' }, () => this.refresh());
+  },
+
+  gotoRecordDetail(e) {
+    const id = e.currentTarget.dataset.id;
+    if (id) wx.navigateTo({ url: '/pages/order-detail/order-detail?id=' + id });
   },
 
   decide(e) {

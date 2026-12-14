@@ -158,6 +158,10 @@ const load = () => structuredClone(loadReadOnly());
 notify.setOrdersLoader(function () {
   return DB.prepare('SELECT body FROM orders').all().map(function (r) { return JSON.parse(r.body); });
 });
+// 通知模块按供应商匹配合同对接人并抄送：复用只读缓存里的合同数据
+notify.setContractsLoader(function () {
+  return (loadReadOnly().contracts || []);
+});
 
 const save = (s) => {
   const copy = Object.assign({}, s);

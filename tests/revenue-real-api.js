@@ -113,12 +113,12 @@ async function main() {
     const storeName = g && g.value && g.value[0];
     report('门店账号有可用门店', !!storeName, storeName);
 
-    // 1. 真实接口下单：增值服务商品 RV-001（床笠，必填颜色），拆成两行不同颜色
+    // 1. 真实接口下单：增值服务套装 RV-001（纯色床笠），可选颜色，拆成两行不同颜色
     const input = {
       store: storeName,
       items: [
-        { id: 'RV-001', qty: 2, options: { color: '灰色' } },
-        { id: 'RV-001', qty: 3, options: { color: '米白' } }
+        { id: 'RV-001', qty: 2, options: { color: '棕色' } },
+        { id: 'RV-001', qty: 3, options: { color: '米白色' } }
       ],
       details: { address: '接口验证-增值服务收货点', receiver: '验证员', phone: '13800138000', purpose: '增值服务接口验证' }
     };
@@ -149,7 +149,7 @@ async function main() {
     report('同商品按颜色拆成两行', lines.length === 2, '行数=' + lines.length);
     report('每行都记录了所选颜色',
       lines.length === 2 && lines.every(x => x.options && x.options.color) &&
-      lines.map(x => x.options.color).join(',') === '灰色,米白',
+      lines.map(x => x.options.color).join(',') === '棕色,米白色',
       lines.map(x => x.optionsText || '(空)').join(' / '));
     report('订单行键唯一', lines.length === 2 && lines[0].lineKey !== lines[1].lineKey,
       lines.map(x => x.lineKey).join(' | '));

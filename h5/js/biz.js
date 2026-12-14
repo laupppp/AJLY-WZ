@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-13T16:50:55.176Z
+ * 生成时间：2026-12-14T08:57:08.808Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：842b47770ee4e352
+ * 源文件指纹：ee849092231c6cd8
  */
 (function (global) {
   var defs = {};
@@ -222,76 +222,108 @@ module.exports={CATALOG,STORES,CATEGORY_ORDER,CATEGORY_META,STORE_ZONES,zoneOf};
 __def("data/revenue-goods", function (module, exports, require) {
 // 增值服务物资目录 —— 安居乐寓 2026-2027 年公寓服务运营物资采购项目合同
 //
-// 数据来源：D:\wuzi\合同\安居乐寓2026-2027年公寓服务运营物资采购项目合同.pdf
+// 数据来源：
+//   D:\wuzi\合同\安居乐寓2026-2027年公寓服务运营物资采购项目合同.pdf
+//   D:\...\日用品套装明细.xlsx（2026-12-14 提供的套装分类表）
 //   乙方（供应商）：深圳市宝株林云商实业发展有限公司
 //   合同编号：AJLY-KG-Z-Q-2026-64（控股）/ AJLY-KF-Z-Q-2026-49（开发）/ AJLY-EK-Z-Q-2026-38（二开）
 //   合同暂定总价：¥1,582,695.00（含 13% 增值税），固定单价、据实结算
 //
-// 录入口径：
-//   1. 合同附件有三份报价清单（控股 / 开发 / 二开），各 30 项，商品与单价完全一致，
-//      仅数量按各甲方门店数不同；此处按开发清单录入一套目录，数量由下单时填写。
-//   2. 清单数量为预估，最终按实际下单数量结算；合同价含运费、配送到深圳市内 6 个战区 47 家门店。
+// 录入口径（2026-12-14 按《日用品套装明细》调整）：
+//   1. 增值服务物资一律按【套装】售卖，共 8 个套装；不再拆成单品上架，
+//      门店不能单独下单某个物资。套装所含物资只在规格/备注里展示说明。
+//   2. 单价为套装采购含税单价（元/套，含 13% 增值税），已包含清单内各物资
+//      及打包服务费；数量为门店实际下单套数。
 //   3. 属于创收项目（businessType: 'revenue'）：不占门店预算科目、不参与防拆单累计，
-//      但受供应商合同总额封顶，审批只过运营管理部指定审批人。
-//   4. 单价为合同含税单价（13%），非门店售价；售卖价格系统不管理。
-//   5. 「套装整体打包」是清单里的打包服务费（把对应序号物料打成一个套装），不是独立实物。
+//      但受供应商合同总额封顶，审批先过战区负责人、再由运营管理部指定审批人终审。
+//   4. 单价为合同采购价，非门店售价；售卖价格系统不管理。
+//   5. 表格「可选颜色/规格说明」列映射为下单选项：颜色/花色选填、不选默认随机；
+//      拖鞋规格（尺码 + 男女款 + 颜色）按明细表绑定为一个必选项，随套装一起提交。
 
 const REVENUE_CATEGORY = '增值服务';
 const REVENUE_SUPPLIER = '深圳市宝株林云商实业发展有限公司';
-const PRICE_TYPE = '合同含税单价（含13%增值税）';
+const PRICE_TYPE = '合同含税套装单价（含13%增值税）';
 
-// 下单时需要门店选择的选项。合同只写了「2-3种颜色/花色选择」，没有列具体色号，
-// 因此 values 初始留空，由运营管理部在中台「物资管理」里维护色卡；维护后门店从下拉选，
-// 未维护时门店手填。同一商品可选多种颜色，结算时拆成多行。
-// 颜色 / 花色为选填：门店不选就按默认值「随机」下单，由供应商按合同随机发货；
-// 尺码是必选项：下拉直接列出合同提供的多款尺码，门店必须选定一款才能下单。
-const OPT_COLOR = { key: 'color', label: '颜色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机颜色（合同约定 2-3 种颜色可选）' };
-const OPT_PATTERN = { key: 'pattern', label: '花色', required: false, defaultValue: '随机', values: [], hint: '不选默认随机花色（合同约定 2-3 个花色）' };
-const OPT_SIZE = { key: 'size', label: '尺码', required: true, values: ['37码', '38码', '39码', '40码', '41码', '42码'], hint: '请选择合同尺码（37-42码）' };
+// 颜色 / 花色：选填，留空按「随机」处理；维护色卡后只能从色卡里选（「随机」除外）。
+const OPT_BED_COLOR = { key: 'color', label: '颜色', required: false, defaultValue: '随机', values: ['棕色', '米白色', '浅灰色'], hint: '棕色 / 米白色 / 浅灰色，不选默认随机' };
+const OPT_QUILT_COLOR = { key: 'color', label: '四件套颜色', required: false, defaultValue: '随机', values: ['米白色', '浅灰色', '浅蓝色'], hint: '米白色 / 浅灰色 / 浅蓝色，不选默认随机' };
+const OPT_SUMMER_QUILT_COLOR = { key: 'quiltColor', label: '夏被颜色', required: false, defaultValue: '随机', values: ['米白色', '浅灰色', '浅蓝色'], hint: '米白色 / 浅灰色 / 浅蓝色，不选默认随机' };
+
+// 拖鞋：按明细表「37-40码浅绿色女 / 41-44码浅灰色男」，尺码与性别/颜色一一对应。
+// 合并为单个必选规格项，避免门店选出「女款44码」这类表格里不存在的组合；不选仍被拦。
+const OPT_SLIPPER = {
+  key: 'size', label: '拖鞋尺码', required: true,
+  values: ['女款37码（浅绿）', '女款38码（浅绿）', '女款39码（浅绿）', '女款40码（浅绿）',
+    '男款41码（浅灰）', '男款42码（浅灰）', '男款43码（浅灰）', '男款44码（浅灰）'],
+  hint: '女款浅绿 37-40 码 / 男款浅灰 41-44 码，必选'
+};
 
 const REVENUE_GOODS = [
-  // ---------- 床笠 ----------
-  { id:'RV-001', name:'纯色床笠', spec:'床垫尺寸：1500*2000+150mm（2-3种颜色选择）', unit:'套', price:21, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：聚酯纤维100%（纯色）；无甲醛、可分解致癌芳香胺染料；弹性佳，耐水洗不掉色。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'床笠', optionGroups:[OPT_COLOR] },
-
-  // ---------- 生活用品组合（清单序号 2-14，打包为序号 15） ----------
-  { id:'RV-002', name:'扫把簸箕套装', spec:'簸箕：长26、高23、高74(cm)；扫把：长27、高84.5(cm)', unit:'套', price:9.9, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：簸箕全新原料、加厚耐摔；扫把刷头为加密加厚PET丝、柔软不伤地板、适配多种地板。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-003', name:'衣架', spec:'10个/套', unit:'套', price:5.3, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：实芯整根素材、成型工艺、整体外径6.0mm、前后加粗处理设计、链条光滑不藏污、整体外观光滑、端头无毛刺无刮痕。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-004', name:'免手洗拖把神器', spec:'拖把高度：100-120cm可伸缩、擦头尺寸：28cm', unit:'把', price:13.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：手柄为不锈钢伸缩管、伸缩前端、锁止牢固；塑料部件为全新料、抗老化耐腐蚀；胶棉头为PVA高分子材料，吸水性强、去污能力强。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-005', name:'男/女拖鞋', spec:'37-42码可选', unit:'双', price:7.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：EVA材质；无异味、无有害塑化剂；鞋底带防滑纹路、耐磨不易断；鞋身柔软回弹、不易脚汗。标准：GB 25038-2024《鞋类通用安全要求》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_SIZE] },
-  { id:'RV-006', name:'毛巾', spec:'35×75cm', unit:'条', price:3.2, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：100%棉、棉纤维细腻、柔软亲肤、吸水性强、水洗不易掉毛；不易掉色、边缘缝制牢固。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-007', name:'垃圾桶', spec:'12L以上', unit:'个', price:8.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新原料；桶身光滑无毛刺、抗冲击耐摔；边缘加厚设计、底部稳定性强。标准：GB/T 28797-2012《室内塑料垃圾桶》。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-008', name:'垃圾袋', spec:'100个/组（2-3种颜色选择）', unit:'组', price:8.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：全新HDPE高密度聚乙烯原生材质，无异味；全新料设计、撕扯方便；不易破、不漏、承重强。标准：GB/T 24454-2009《塑料垃圾袋》。包装：简装', installation:'', serviceGroup:'生活用品组合', optionGroups:[OPT_COLOR] },
-  { id:'RV-009', name:'晾衣杆', spec:'长118cm', unit:'根', price:7.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：杆身不锈钢材质、可伸缩；交叉杆新型杆成型一体成型；防水防潮不生锈、承重强、不易变形；整体顺滑度高强度、耐用。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-010', name:'马桶刷', spec:'长39cm，宽1cm，高10cm', unit:'把', price:2.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：刷柄全新塑料、采用S型弧度设计；刷头为加密加厚PET丝、软硬适中、贴合马桶曲面、易清洁、不易变形；整体刷柄高强度、清洁更彻底。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-011', name:'漱口杯', spec:'400-500ml', unit:'个', price:2.2, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：食品级PP耐高温塑料；无异味、无双酚A、无有害析出；杯身光滑、杯口圆滑、加厚抗摔易清洁。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-012', name:'软毛牙刷', spec:'长度约19cm', unit:'支', price:3.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：选用舒适、黑色刷毛含碳、含0.01mm纤细刷毛、刷柄为食品级PP材质、防滑设计；刷头为软毛无异味、刷毛细密圆滑处理、不损伤牙龈。标准：GB 39669-2020《牙刷及口腔器具安全通用技术要求》。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-013', name:'抹布', spec:'尺寸30*35cm', unit:'条', price:2.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：高密度细纤维面料、吸油可洗、吸水吸油、易清洗不掉絮、吸续工艺、不易起球、整体细密、不易变型、保持吸水。标准：GB 18401-2010《国家纺织产品基本安全技术规范》C类。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-014', name:'洗衣液', spec:'1kg', unit:'瓶', price:14.8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：不含磷、荧光增白剂、低泡易漂洗、温和不伤手、不刺激异味。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-  { id:'RV-015', name:'套装整体打包（生活用品组合）', spec:'普适打包版，可装下7套装（清单序号2-14规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号2-14的生活用品打成一个套装。包装：简装', installation:'', serviceGroup:'生活用品组合' },
-
-  // ---------- 舒适睡眠双人套装（夏季，清单序号 16-18，打包为序号 19） ----------
-  { id:'RV-016', name:'3斤装煲', spec:'2*2.3m', unit:'床', price:48, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为高密聚酯纤维；内填充为抗菌聚酯纤维，填充克1500g（3斤）；美观均匀、不跑绵不成团；可机洗。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）' },
-  { id:'RV-017', name:'四件套（舒适睡眠·夏季）', spec:'1.5m床垫盖、被套2*2.3m（提供2-3个花色选择）', unit:'套', price:64, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：水洗棉面料、吸水及光泽、触感柔软亲肤、不易起球、不易变形；被套有链顺滑、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）', optionGroups:[OPT_PATTERN] },
-  { id:'RV-018', name:'枕头（舒适睡眠·夏季）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）' },
-  { id:'RV-019', name:'套装整体打包（舒适睡眠·夏季）', spec:'普适打包版，可装下7套装（清单序号16-18规格组成）所有物料', unit:'套', price:9, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号16-18的夏季床品打成一个套装。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（夏季）' },
-
-  // ---------- 舒适睡眠双人套装（秋季，清单序号 20-22，打包为序号 23） ----------
-  { id:'RV-020', name:'6斤装煲', spec:'2*2.3m', unit:'床', price:60, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为高密聚酯纤维面料；填充为仿丝棉+大豆纤维混合，填充克3000g（6斤）、蓬松柔软、保养弹性中等；不移形稳定性、不跑棉。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）' },
-  { id:'RV-021', name:'四件套（舒适睡眠·秋季）', spec:'1.5m床垫盖、被套2*2.3m（提供2-3个花色选择）', unit:'套', price:64, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：水洗棉面料、吸水及光泽、触感柔软亲肤、不易起球、不易变形；被套有链顺滑、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）', optionGroups:[OPT_PATTERN] },
-  { id:'RV-022', name:'枕头（舒适睡眠·秋季）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）' },
-  { id:'RV-023', name:'套装整体打包（舒适睡眠·秋季）', spec:'普适打包版，可装下7套装（清单序号20-22规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号20-22的秋季床品打成一个套装。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（秋季）' },
-
-  // ---------- 舒适睡眠双人套装（冬季，清单序号 24-26，打包为序号 27） ----------
-  { id:'RV-024', name:'8斤装煲', spec:'2*2.3m', unit:'床', price:65, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为高密聚酯纤维面料；填充为仿丝棉+大豆纤维混合，填充克4000g（8斤）、蓬松柔软、保养弹性中等；不移形稳定性、不跑棉。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）' },
-  { id:'RV-025', name:'四件套（舒适睡眠·冬季）', spec:'1.5m床垫盖、被套2*2.3m（提供2-3个花色选择）', unit:'套', price:64, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：水洗棉面料、吸水及光泽、触感柔软亲肤、不易起球、不易变形；被套有链顺滑、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）', optionGroups:[OPT_PATTERN] },
-  { id:'RV-026', name:'枕头（舒适睡眠·冬季）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）' },
-  { id:'RV-027', name:'套装整体打包（舒适睡眠·冬季）', spec:'普适打包版，可装下7套装（清单序号24-26规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号24-26的冬季床品打成一个套装。包装：简装', installation:'', serviceGroup:'舒适睡眠双人套装（冬季）' },
-
-  // ---------- 深梦扬帆套装（清单序号 28-29，打包为序号 30） ----------
-  { id:'RV-028', name:'夏凉被（深梦扬帆）', spec:'1.5*2m', unit:'床', price:45, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为冰感聚酯纤维；内填充为抗菌聚酯纤维，填充克1000g（2斤）；美观均匀、不跑绵不成团；可机洗。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'深梦扬帆套装' },
-  { id:'RV-029', name:'枕头（深梦扬帆）', spec:'1个，规格：48*74cm', unit:'个', price:17.5, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'材质：面料为100%聚酯纤维；填充为大豆纤维、蓬松回弹性好、久用不塌陷；绗缝定位、绗正不跑位。标准：GB 18401-2010《国家纺织产品基本安全技术规范》B类。包装：简装', installation:'', serviceGroup:'深梦扬帆套装' },
-  { id:'RV-030', name:'套装整体打包（深梦扬帆）', spec:'普适打包版，可装下7套装（清单序号28-29规格组成）所有物料', unit:'套', price:8, supplier:REVENUE_SUPPLIER, category:REVENUE_CATEGORY, businessType:'revenue', demoOnly:false, priceType:PRICE_TYPE, note:'打包服务费，非独立实物：把清单序号28-29的深梦扬帆床品打成一个套装。包装：简装', installation:'', serviceGroup:'深梦扬帆套装' }
-];
+  {
+    id: 'RV-001', name: '纯色床笠', serviceGroup: '床笠',
+    spec: '1500*2000+150mm 床垫适用；颜色：棕色 / 米白色 / 浅灰色',
+    unit: '套', price: 21,
+    note: '套装内容：纯色床笠*1。材质聚酯纤维100%，无甲醛、可分解致癌芳香胺；弹性好、耐水洗不掉色。GB 18401-2010 B类。整体打包。',
+    optionGroups: [OPT_BED_COLOR]
+  },
+  {
+    id: 'RV-002', name: '生活用品组合（升级版）', serviceGroup: '生活用品组合（升级版）',
+    spec: '整套打包：扫把簸箕套装、衣架、免手洗拖把、拖鞋、毛巾、垃圾桶、垃圾袋、晾衣杆、马桶刷、漱口杯、软毛牙刷、抹布*2、洗衣液1kg',
+    unit: '套', price: 101.4,
+    note: '套装内容不拆零售卖；拖鞋按表格选女款浅绿 37-40 码或男款浅灰 41-44 码，其余物资随套装整体打包、颜色随机发。',
+    optionGroups: [OPT_SLIPPER]
+  },
+  {
+    id: 'RV-003', name: '入住省心组合', serviceGroup: '入住省心组合',
+    spec: '整套打包：扫把簸箕套装、衣架、免手洗拖把、拖鞋、垃圾桶、晾衣杆、马桶刷',
+    unit: '套', price: 63.6,
+    note: '套装内容不拆零售卖；拖鞋按表格选女款浅绿 37-40 码或男款浅灰 41-44 码，其余物资随套装整体打包。',
+    optionGroups: [OPT_SLIPPER]
+  },
+  {
+    id: 'RV-004', name: '居家清洁组合', serviceGroup: '居家清洁组合',
+    spec: '整套打包：毛巾、漱口杯、软毛牙刷、抹布*2、垃圾袋、洗衣液1kg',
+    unit: '套', price: 45.8,
+    note: '套装内容不拆零售卖；全套统一打包，无需选色。'
+  },
+  {
+    id: 'RV-005', name: '舒适睡眠双人套装（夏季）', serviceGroup: '舒适睡眠双人套装（夏季）',
+    spec: '整套打包：四件套、3斤夏被、枕头*2；四件套与夏被可选米白色 / 浅灰色 / 浅蓝色',
+    unit: '套', price: 138.5,
+    note: '套装内容不拆零售卖；四件套与夏被颜色分开选择，不选默认随机；枕头套按套装附赠。',
+    optionGroups: [OPT_QUILT_COLOR, OPT_SUMMER_QUILT_COLOR]
+  },
+  {
+    id: 'RV-006', name: '舒适睡眠双人套装（秋季）', serviceGroup: '舒适睡眠双人套装（秋季）',
+    spec: '整套打包：四件套、6斤秋被、枕头*2；四件套可选米白色 / 浅灰色 / 浅蓝色',
+    unit: '套', price: 149.5,
+    note: '套装内容不拆零售卖；四件套颜色不选默认随机。',
+    optionGroups: [OPT_QUILT_COLOR]
+  },
+  {
+    id: 'RV-007', name: '舒适睡眠双人套装（冬季）', serviceGroup: '舒适睡眠双人套装（冬季）',
+    spec: '整套打包：四件套、8斤冬被、枕头*2；四件套可选米白色 / 浅灰色 / 浅蓝色',
+    unit: '套', price: 154.5,
+    note: '套装内容不拆零售卖；四件套颜色不选默认随机。',
+    optionGroups: [OPT_QUILT_COLOR]
+  },
+  {
+    id: 'RV-008', name: '深梦扬帆套装', serviceGroup: '深梦扬帆套装',
+    spec: '整套打包：新疆棉夏凉被、枕头*1、枕头套（赠送）；四件套可选米白色 / 浅灰色 / 浅蓝色',
+    unit: '套', price: 70.5,
+    note: '套装内容不拆零售卖；四件套颜色不选默认随机，套装整体打包。',
+    optionGroups: [OPT_QUILT_COLOR]
+  }
+].map(function (p) {
+  return Object.assign({
+    supplier: REVENUE_SUPPLIER,
+    category: REVENUE_CATEGORY,
+    businessType: 'revenue',
+    demoOnly: false,
+    priceType: PRICE_TYPE,
+    installation: ''
+  }, p);
+});
 
 module.exports = { REVENUE_GOODS, REVENUE_CATEGORY, REVENUE_SUPPLIER };
 
@@ -352,7 +384,9 @@ const CONTRACTS_DEFAULT = [
     total: 1582695,
     start: '2026-11-01',
     end: '2027-10-31',
-    note: '编号AJLY-KG/KF/EK-Z-Q-2026-64/49/38；含13%税；固定单价据实结算，清单数量为预估；供货深圳市内6战区47家门店；起止月份原件留空待确认'
+    note: '编号AJLY-KG/KF/EK-Z-Q-2026-64/49/38；含13%税；固定单价据实结算，清单数量为预估；供货深圳市内6战区47家门店；起止月份原件留空待确认',
+    contact: '谢文涛',
+    contactEmail: ''
   }
 ];
 
@@ -441,7 +475,9 @@ const GROUPS = [
   // 增值服务（安居乐寓2026-2027年公寓服务运营物资采购项目合同 · 门店采购后自行售卖创收）
   // 分组直接取商品 serviceGroup，label 与合同清单里的套装名保持一致
   { cat: '增值服务', key: 'bedsheet', label: '床笠', short: '床笠', keywords: [] },
-  { cat: '增值服务', key: 'daily', label: '生活用品组合', short: '生活用品', keywords: [] },
+  { cat: '增值服务', key: 'daily-upgrade', label: '生活用品组合（升级版）', short: '生活升级', keywords: [] },
+  { cat: '增值服务', key: 'move-in', label: '入住省心组合', short: '入住省心', keywords: [] },
+  { cat: '增值服务', key: 'clean', label: '居家清洁组合', short: '居家清洁', keywords: [] },
   { cat: '增值服务', key: 'sleep-summer', label: '舒适睡眠双人套装（夏季）', short: '睡眠·夏季', keywords: [] },
   { cat: '增值服务', key: 'sleep-autumn', label: '舒适睡眠双人套装（秋季）', short: '睡眠·秋季', keywords: [] },
   { cat: '增值服务', key: 'sleep-winter', label: '舒适睡眠双人套装（冬季）', short: '睡眠·冬季', keywords: [] },
@@ -548,6 +584,15 @@ const SHIPPING_METHODS = {
   self: '供应商自行配送',
   onsite: '活动现场执行'
 };
+
+// 配置类写入统一权限门槛：物资目录 / 合同上限 / 预算设置 / 审批规则只给配置管理员
+// （真实系统=超管刘鹏，demo=TEST-CENTRAL）。审批流程里的机动预算追加与门店额度调剂
+// 不在这里，仍由所有中台审批人按需使用。
+function assertConfigAdmin(session, action) {
+  if (!perm.isConfigAdmin(session)) {
+    throw new Error('仅系统管理员可' + action + '（普通中台只有审批与下单权限）');
+  }
+}
 
 function cents(n) { return Math.round(Number(n) * 100); }
 function uid() {
@@ -868,7 +913,7 @@ function suppliersOf(state) {
 
 // 新增或编辑物资（中台）
 function saveCatalogItem(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可维护物资目录');
+  assertConfigAdmin(session, '维护物资目录');
   const p = payload || {};
   const c = catalogStateOf(state);
   const all = catalogOf(state, { includeDeleted: true });
@@ -982,7 +1027,7 @@ function saveCatalogItem(state, session, payload) {
 
 // 采购权限范围切换（仅运营管理部可设置：'central' 仅中台采购 / 'all' 门店及各部门均可自行下单）
 function setCatalogItemScope(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可设置物资采购权限');
+  assertConfigAdmin(session, '设置物资采购权限');
   const p = payload || {};
   const map = catalogMapOf(state);
   const c = catalogStateOf(state);
@@ -1030,7 +1075,7 @@ function setCatalogItemScope(state, session, payload) {
 
 // 上下架切换
 function toggleCatalogItem(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可上下架物资');
+  assertConfigAdmin(session, '上下架物资');
   const id = String((payload && payload.id) || '').trim();
   const map = catalogMapOf(state);
   const cur = map[id];
@@ -1059,7 +1104,7 @@ function toggleCatalogItem(state, session, payload) {
 
 // 删除物资：若有未完结订单引用该物资，禁止直接删除（建议先下架）；历史已完成单不受影响
 function deleteCatalogItem(state, session, id) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可删除物资');
+  assertConfigAdmin(session, '删除物资');
   const targetId = String(id || '').trim();
   const all = catalogOf(state, { includeDeleted: true });
   const item = all.filter(function (x) { return x.id === targetId && !x.deleted; })[0];
@@ -1091,7 +1136,7 @@ function deleteCatalogItem(state, session, id) {
 
 // 恢复已删除物资
 function restoreCatalogItem(state, session, id) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可恢复物资');
+  assertConfigAdmin(session, '恢复物资');
   const targetId = String(id || '').trim();
   const c = catalogStateOf(state);
   if (!c.deleted[targetId]) throw new Error('该物资未被删除');
@@ -1139,7 +1184,7 @@ function approvalConfigOf(state) {
 }
 
 function saveApprovalConfig(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可调整审批规则');
+  assertConfigAdmin(session, '调整审批规则');
   const p = payload || {};
   const cur = approvalConfigOf(state);
   const autoMax = p.autoMax === undefined ? cur.autoMax : round2(Number(p.autoMax));
@@ -1268,13 +1313,25 @@ function contractSummary(state, excludeOrderId) {
       usedPct: capCents > 0 ? Math.min(100, Math.round(usedCents / capCents * 100)) : 0,
       start: c.start || '',
       end: c.end || '',
-      note: c.note || ''
+      note: c.note || '',
+      contact: c.contact || '',
+      contactEmail: c.contactEmail || ''
     };
   });
 }
 
+// 合同对接人邮箱：允许逗号/分号分隔多个，去空去重。仅用于发信抄送，不作为 SMTP 登录账号。
+function normalizeContactEmail(value) {
+  return String(value || '')
+    .split(/[,;，；\s]+/)
+    .map(function (x) { return x.trim(); })
+    .filter(function (x, i, arr) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x) && arr.indexOf(x) === i; })
+    .join(';')
+    .slice(0, 200);
+}
+
 function saveContract(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可维护合同上限');
+  assertConfigAdmin(session, '维护合同上限');
   const p = payload || {};
   const list = contractsOf(state);
   const supplier = String(p.supplier || '').trim();
@@ -1292,6 +1349,8 @@ function saveContract(state, session, payload) {
     existing.start = String(p.start || existing.start || '').slice(0, 20);
     existing.end = String(p.end || existing.end || '').slice(0, 20);
     existing.note = String(p.note !== undefined ? p.note : (existing.note || '')).slice(0, 120);
+    existing.contact = String(p.contact !== undefined ? p.contact : (existing.contact || '')).trim().slice(0, 30);
+    existing.contactEmail = normalizeContactEmail(p.contactEmail !== undefined ? p.contactEmail : (existing.contactEmail || ''));
     return {
       contract: existing,
       created: false,
@@ -1308,7 +1367,9 @@ function saveContract(state, session, payload) {
     id: id, supplier: supplier, name: name, total: total,
     start: String(p.start || '').slice(0, 20),
     end: String(p.end || '').slice(0, 20),
-    note: String(p.note || '').slice(0, 120)
+    note: String(p.note || '').slice(0, 120),
+    contact: String(p.contact || '').trim().slice(0, 30),
+    contactEmail: normalizeContactEmail(p.contactEmail)
   };
   list.push(row);
   return {
@@ -1575,7 +1636,7 @@ function transferStoreBudget(state, session, fromStore, toStore, amount, key) {
 /* ------------------- 预算参数维护（中台） ------------------- */
 // 改房间数 / 科目系数 / 直接定额。传 null 表示清除该项（回到公式或上级默认）
 function saveBudgetConfig(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可调整门店预算');
+  assertConfigAdmin(session, '调整门店预算');
   const p = payload || {};
   const store = String(p.store || '');
   if (!store) throw new Error('请选择门店');
@@ -3909,6 +3970,50 @@ function pendingApprovals(state, session) {
   return [];
 }
 
+/* 我审批过的记录：从审计流水中筛出当前账号做出的审批决定（通过/驳回）。
+ * 共享模式传服务端下发的 state.serverAudit；demo 模式传本地 Store.listAudit()。
+ * 审批人审完后订单会流转出待办列表，这里给出独立的回看口径。
+ * 识别本人用 actor 或 role 里的「（账号id）」，与服务端 scope.js 的口径一致。 */
+const APPROVAL_STAGE_LABEL = {
+  'order-review': '战区审核',
+  'budget-region': '战区预算审批',
+  'budget-central': '中台预算核定',
+  'amount-approval': '中台审批（历史）',
+  'central-approval': '中台终审',
+  'revenue-approval': '增值服务审批',
+  'dept-approval': '部门采购确认'
+};
+
+function approvalHistory(state, session, audits) {
+  if (!session || !session.id) return [];
+  const me = String(session.id);
+  const rows = Array.isArray(audits) ? audits : ((state && state.serverAudit) || []);
+  const byId = {};
+  ((state && state.orders) || []).forEach(function (o) { if (o && o.id) byId[o.id] = o; });
+  return rows.filter(function (a) {
+    if (!a || a.kind !== 'approval') return false;
+    if (String(a.actor || '') === me) return true;
+    return typeof a.role === 'string' && a.role.indexOf('（' + me + '）') >= 0;
+  }).map(function (a) {
+    const o = byId[a.orderId] || {};
+    return {
+      key: String(a.orderId || '') + '|' + String(a.at || '') + '|' + String(a.stage || ''),
+      orderId: String(a.orderId || ''),
+      store: o.store || '',
+      department: o.department || '',
+      purchaseType: o.purchaseType || '',
+      total: Number(o.total || 0),
+      decision: a.decision || '',
+      stage: a.stage || '',
+      stageLabel: APPROVAL_STAGE_LABEL[a.stage] || (a.stage || '审批'),
+      note: a.note || '',
+      at: a.at || '',
+      role: a.role || ''
+    };
+  }).filter(function (r) { return !!r.orderId; })
+    .sort(function (a, b) { return String(b.at || '').localeCompare(String(a.at || '')); });
+}
+
 // 待确认结算：门店/部门待提交金额，供应商待确认金额（多供应商订单仅展示尚未确认的供应商）
 function pendingSettleOrders(state, session) {
   if (!session) return [];
@@ -4036,7 +4141,7 @@ function reportDeliveryIssue(state, session, payload) {
 }
 
 function batchSaveBudgetCoef(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量调整预算系数');
+  assertConfigAdmin(session, '批量调整预算系数');
   const p = payload || {};
   const stores = Array.isArray(p.stores) ? p.stores.filter(function (s) { return STORES.indexOf(s) >= 0; }) : [];
   if (!stores.length) throw new Error('没有可调整的目标门店');
@@ -4230,7 +4335,7 @@ function buildOrderExportRows(orders, mode) {
 }
 
 function batchUpdateCatalogItems(state, session, rows) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量维护物资目录');
+  assertConfigAdmin(session, '批量维护物资目录');
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) throw new Error('导入列表为空');
   const map = catalogMapOf(state);
@@ -4326,7 +4431,7 @@ module.exports = {
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
   importTrackingBatch, confirmReceipt, reportDeliveryIssue,
   orderCategoryKey, filterOrdersForExport, buildOrderExportRows,
-  pendingApprovals, actionCount, uid
+  pendingApprovals, approvalHistory, actionCount, uid
 };
 
 });
@@ -4585,10 +4690,23 @@ function isAdmin(me) {
   return !!me && me.role === 'central' && ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
 }
 
+// 配置管理员：可维护物资目录 / 合同上限 / 预算设置 / 审批规则。
+// 真实系统里只有超管刘鹏；TEST-CENTRAL 是 demo 演示身份，保留它以便在演示态展示操作台。
+// 真实中台账号（李华 / 王洁舒 / 谢文涛等审批人）不在列，故无法改动审批依据。
+const CONFIG_ADMIN_IDS = ['LiuPeng', 'TEST-CENTRAL'];
+function isConfigAdmin(me) {
+  return !!me && me.role === 'central' && CONFIG_ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
+}
+
 function can(me, cap) {
   if (!me || !me.role) return false;
   // 全量订单查看：仅超管具备，不随角色开放。
   if (cap === 'order.viewAll') return isAdmin(me);
+  // 物资目录维护、合同上限、预算设置、审批规则配置属于"配置类"权限，
+  // 只给配置管理员（真实系统=超管）。普通中台（各合同审批人）即使 role=central 也不能改，
+  // 避免审批人改动自己审批所依据的物资、价格与预算。
+  // 审批流程里的机动池追加 / 门店额度调剂不在这些能力内，审批人仍可正常核定。
+  if (cap === 'catalog.manage' || cap === 'budget.config') return isConfigAdmin(me);
   return caps(me.role).indexOf(cap) >= 0;
 }
 
@@ -4600,9 +4718,15 @@ function tabs(me) {
   return (TABS[(me && me.role) || 'store'] || TABS.store).slice();
 }
 
+// 入口与能力对应：配置类入口只有配置管理员才显示。
+const ENTRY_CAP = { console: 'catalog.manage', budget: 'budget.config' };
+
 function homeEntries(me) {
   const keys = HOME_ENTRIES[(me && me.role) || 'store'] || HOME_ENTRIES.store;
-  return keys.map(function (key) {
+  return keys.filter(function (key) {
+    const cap = ENTRY_CAP[key];
+    return !cap || can(me, cap);
+  }).map(function (key) {
     const meta = ENTRY_META[key];
     return { key: key, label: meta.label, icon: meta.icon, url: meta.url, tone: meta.tone || 'blue', badge: '' };
   });
@@ -4638,7 +4762,7 @@ function guard(me, cap, redirectHome) {
 
 module.exports = {
   CAPS, ROLE_META, TABS, ENTRY_META, ADMIN_IDS,
-  caps, can, isAdmin, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
+  caps, can, isAdmin, isConfigAdmin, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
 };
 
 });

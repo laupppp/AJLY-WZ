@@ -618,6 +618,10 @@
               '<span class="pill line mono">' + UI.esc(c.id) + '</span></div>' +
             '<div class="tiny muted mt4">供应商：' + UI.esc(c.supplier) +
               (c.start || c.end ? ' · 有效期 ' + UI.esc(c.start || '不限') + ' ~ ' + UI.esc(c.end || '不限') : '') + '</div>' +
+            (c.contact || c.contactEmail
+              ? '<div class="tiny mt4" style="color:var(--brand)">合同对接人：' + UI.esc(c.contact || '未填写') +
+                (c.contactEmail ? ' · ' + UI.esc(c.contactEmail) + '（发信抄送）' : '') + '</div>'
+              : '') +
             '<div class="bar mt8"><i class="' + tone + '" style="width:' + c.usedPct + '%"></i></div>' +
             '<div class="between mt8 tiny muted">' +
               '<span>已占用 ¥' + UI.money(c.used) + '（门店 ¥' + UI.money(c.storeUsed) + ' + 部门 ¥' + UI.money(c.deptUsed) + '）</span>' +
@@ -660,6 +664,13 @@
           '<div class="field"><div class="label">到期日期</div>' +
             '<input class="input" id="ct-end" type="date" value="' + UI.esc(existing ? existing.end : '') + '"></div>' +
         '</div>' +
+        '<div class="field-row">' +
+          '<div class="field"><div class="label">合同对接人</div>' +
+            '<input class="input" id="ct-contact" maxlength="30" value="' + UI.esc(existing ? (existing.contact || '') : '') + '" placeholder="例如：谢文涛"></div>' +
+          '<div class="field"><div class="label">对接人邮箱（发信抄送）</div>' +
+            '<input class="input" id="ct-contact-email" value="' + UI.esc(existing ? (existing.contactEmail || '') : '') + '" placeholder="多个用 ; 分隔，留空则不抄送"></div>' +
+        '</div>' +
+        '<div class="tiny muted mb8">发往该合同供应商的邮件会抄送对接人邮箱，便于在邮箱中核实订单是否已发出；发件账号仍为系统公共邮箱，不需额外授权码。</div>' +
         '<div class="field"><div class="label">备注</div>' +
           '<input class="input" id="ct-note" maxlength="120" value="' + UI.esc(existing ? existing.note : '') + '" placeholder="选填"></div>';
 
@@ -681,7 +692,9 @@
                     total: Number(bodyEl.querySelector('#ct-total').value),
                     start: bodyEl.querySelector('#ct-start').value,
                     end: bodyEl.querySelector('#ct-end').value,
-                    note: bodyEl.querySelector('#ct-note').value.trim()
+                    note: bodyEl.querySelector('#ct-note').value.trim(),
+                    contact: bodyEl.querySelector('#ct-contact').value.trim(),
+                    contactEmail: bodyEl.querySelector('#ct-contact-email').value.trim()
                   });
                 });
                 UI.toast('合同上限已保存', 'good');

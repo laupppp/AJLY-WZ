@@ -3,7 +3,9 @@
   Views.profile = function (root, r, ctx) {
     const me = ctx.me;
     const meta = BIZ.perm.roleMeta(me.role);
-    const caps = BIZ.perm.caps(me.role);
+    const caps = BIZ.perm.caps(me.role).filter(function (c) {
+      return BIZ.perm.can(me, c);
+    });
     const wecom = Session.wecomState();
     const usage = Store.usage();
     const demoOn = Store.isDemo();
@@ -48,7 +50,7 @@
         }).join('') + '</div>' +
       '</div>' +
 
-      (me.role === 'central'
+      (BIZ.perm.can(me, 'catalog.manage')
         ? '<div class="card card-pad mt12">' +
             '<a class="tbl-link" href="#/console" style="display:flex;align-items:center;justify-content:space-between">' +
               '<span><span class="section-title">中台操作台</span>' +

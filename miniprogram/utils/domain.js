@@ -20,6 +20,15 @@ const SHIPPING_METHODS = {
   onsite: '活动现场执行'
 };
 
+// 配置类写入统一权限门槛：物资目录 / 合同上限 / 预算设置 / 审批规则只给配置管理员
+// （真实系统=超管刘鹏，demo=TEST-CENTRAL）。审批流程里的机动预算追加与门店额度调剂
+// 不在这里，仍由所有中台审批人按需使用。
+function assertConfigAdmin(session, action) {
+  if (!perm.isConfigAdmin(session)) {
+    throw new Error('仅系统管理员可' + action + '（普通中台只有审批与下单权限）');
+  }
+}
+
 function cents(n) { return Math.round(Number(n) * 100); }
 function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
@@ -339,7 +348,7 @@ function suppliersOf(state) {
 
 // 新增或编辑物资（中台）
 function saveCatalogItem(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可维护物资目录');
+  assertConfigAdmin(session, '维护物资目录');
   const p = payload || {};
   const c = catalogStateOf(state);
   const all = catalogOf(state, { includeDeleted: true });
@@ -453,7 +462,7 @@ function saveCatalogItem(state, session, payload) {
 
 // 采购权限范围切换（仅运营管理部可设置：'central' 仅中台采购 / 'all' 门店及各部门均可自行下单）
 function setCatalogItemScope(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可设置物资采购权限');
+  assertConfigAdmin(session, '设置物资采购权限');
   const p = payload || {};
   const map = catalogMapOf(state);
   const c = catalogStateOf(state);
@@ -501,7 +510,7 @@ function setCatalogItemScope(state, session, payload) {
 
 // 上下架切换
 function toggleCatalogItem(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可上下架物资');
+  assertConfigAdmin(session, '上下架物资');
   const id = String((payload && payload.id) || '').trim();
   const map = catalogMapOf(state);
   const cur = map[id];
@@ -530,7 +539,7 @@ function toggleCatalogItem(state, session, payload) {
 
 // 删除物资：若有未完结订单引用该物资，禁止直接删除（建议先下架）；历史已完成单不受影响
 function deleteCatalogItem(state, session, id) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可删除物资');
+  assertConfigAdmin(session, '删除物资');
   const targetId = String(id || '').trim();
   const all = catalogOf(state, { includeDeleted: true });
   const item = all.filter(function (x) { return x.id === targetId && !x.deleted; })[0];
@@ -562,7 +571,7 @@ function deleteCatalogItem(state, session, id) {
 
 // 恢复已删除物资
 function restoreCatalogItem(state, session, id) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可恢复物资');
+  assertConfigAdmin(session, '恢复物资');
   const targetId = String(id || '').trim();
   const c = catalogStateOf(state);
   if (!c.deleted[targetId]) throw new Error('该物资未被删除');
@@ -610,7 +619,7 @@ function approvalConfigOf(state) {
 }
 
 function saveApprovalConfig(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可调整审批规则');
+  assertConfigAdmin(session, '调整审批规则');
   const p = payload || {};
   const cur = approvalConfigOf(state);
   const autoMax = p.autoMax === undefined ? cur.autoMax : round2(Number(p.autoMax));
@@ -739,13 +748,25 @@ function contractSummary(state, excludeOrderId) {
       usedPct: capCents > 0 ? Math.min(100, Math.round(usedCents / capCents * 100)) : 0,
       start: c.start || '',
       end: c.end || '',
-      note: c.note || ''
+      note: c.note || '',
+      contact: c.contact || '',
+      contactEmail: c.contactEmail || ''
     };
   });
 }
 
+// 合同对接人邮箱：允许逗号/分号分隔多个，去空去重。仅用于发信抄送，不作为 SMTP 登录账号。
+function normalizeContactEmail(value) {
+  return String(value || '')
+    .split(/[,;，；\s]+/)
+    .map(function (x) { return x.trim(); })
+    .filter(function (x, i, arr) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x) && arr.indexOf(x) === i; })
+    .join(';')
+    .slice(0, 200);
+}
+
 function saveContract(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可维护合同上限');
+  assertConfigAdmin(session, '维护合同上限');
   const p = payload || {};
   const list = contractsOf(state);
   const supplier = String(p.supplier || '').trim();
@@ -763,6 +784,8 @@ function saveContract(state, session, payload) {
     existing.start = String(p.start || existing.start || '').slice(0, 20);
     existing.end = String(p.end || existing.end || '').slice(0, 20);
     existing.note = String(p.note !== undefined ? p.note : (existing.note || '')).slice(0, 120);
+    existing.contact = String(p.contact !== undefined ? p.contact : (existing.contact || '')).trim().slice(0, 30);
+    existing.contactEmail = normalizeContactEmail(p.contactEmail !== undefined ? p.contactEmail : (existing.contactEmail || ''));
     return {
       contract: existing,
       created: false,
@@ -779,7 +802,9 @@ function saveContract(state, session, payload) {
     id: id, supplier: supplier, name: name, total: total,
     start: String(p.start || '').slice(0, 20),
     end: String(p.end || '').slice(0, 20),
-    note: String(p.note || '').slice(0, 120)
+    note: String(p.note || '').slice(0, 120),
+    contact: String(p.contact || '').trim().slice(0, 30),
+    contactEmail: normalizeContactEmail(p.contactEmail)
   };
   list.push(row);
   return {
@@ -1046,7 +1071,7 @@ function transferStoreBudget(state, session, fromStore, toStore, amount, key) {
 /* ------------------- 预算参数维护（中台） ------------------- */
 // 改房间数 / 科目系数 / 直接定额。传 null 表示清除该项（回到公式或上级默认）
 function saveBudgetConfig(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可调整门店预算');
+  assertConfigAdmin(session, '调整门店预算');
   const p = payload || {};
   const store = String(p.store || '');
   if (!store) throw new Error('请选择门店');
@@ -3380,6 +3405,50 @@ function pendingApprovals(state, session) {
   return [];
 }
 
+/* 我审批过的记录：从审计流水中筛出当前账号做出的审批决定（通过/驳回）。
+ * 共享模式传服务端下发的 state.serverAudit；demo 模式传本地 Store.listAudit()。
+ * 审批人审完后订单会流转出待办列表，这里给出独立的回看口径。
+ * 识别本人用 actor 或 role 里的「（账号id）」，与服务端 scope.js 的口径一致。 */
+const APPROVAL_STAGE_LABEL = {
+  'order-review': '战区审核',
+  'budget-region': '战区预算审批',
+  'budget-central': '中台预算核定',
+  'amount-approval': '中台审批（历史）',
+  'central-approval': '中台终审',
+  'revenue-approval': '增值服务审批',
+  'dept-approval': '部门采购确认'
+};
+
+function approvalHistory(state, session, audits) {
+  if (!session || !session.id) return [];
+  const me = String(session.id);
+  const rows = Array.isArray(audits) ? audits : ((state && state.serverAudit) || []);
+  const byId = {};
+  ((state && state.orders) || []).forEach(function (o) { if (o && o.id) byId[o.id] = o; });
+  return rows.filter(function (a) {
+    if (!a || a.kind !== 'approval') return false;
+    if (String(a.actor || '') === me) return true;
+    return typeof a.role === 'string' && a.role.indexOf('（' + me + '）') >= 0;
+  }).map(function (a) {
+    const o = byId[a.orderId] || {};
+    return {
+      key: String(a.orderId || '') + '|' + String(a.at || '') + '|' + String(a.stage || ''),
+      orderId: String(a.orderId || ''),
+      store: o.store || '',
+      department: o.department || '',
+      purchaseType: o.purchaseType || '',
+      total: Number(o.total || 0),
+      decision: a.decision || '',
+      stage: a.stage || '',
+      stageLabel: APPROVAL_STAGE_LABEL[a.stage] || (a.stage || '审批'),
+      note: a.note || '',
+      at: a.at || '',
+      role: a.role || ''
+    };
+  }).filter(function (r) { return !!r.orderId; })
+    .sort(function (a, b) { return String(b.at || '').localeCompare(String(a.at || '')); });
+}
+
 // 待确认结算：门店/部门待提交金额，供应商待确认金额（多供应商订单仅展示尚未确认的供应商）
 function pendingSettleOrders(state, session) {
   if (!session) return [];
@@ -3507,7 +3576,7 @@ function reportDeliveryIssue(state, session, payload) {
 }
 
 function batchSaveBudgetCoef(state, session, payload) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量调整预算系数');
+  assertConfigAdmin(session, '批量调整预算系数');
   const p = payload || {};
   const stores = Array.isArray(p.stores) ? p.stores.filter(function (s) { return STORES.indexOf(s) >= 0; }) : [];
   if (!stores.length) throw new Error('没有可调整的目标门店');
@@ -3701,7 +3770,7 @@ function buildOrderExportRows(orders, mode) {
 }
 
 function batchUpdateCatalogItems(state, session, rows) {
-  if (!session || session.role !== 'central') throw new Error('仅运营管理部可批量维护物资目录');
+  assertConfigAdmin(session, '批量维护物资目录');
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) throw new Error('导入列表为空');
   const map = catalogMapOf(state);
@@ -3797,5 +3866,5 @@ module.exports = {
   visibleOrders, pendingAcceptOrders, canAcceptOrder,
   importTrackingBatch, confirmReceipt, reportDeliveryIssue,
   orderCategoryKey, filterOrdersForExport, buildOrderExportRows,
-  pendingApprovals, actionCount, uid
+  pendingApprovals, approvalHistory, actionCount, uid
 };

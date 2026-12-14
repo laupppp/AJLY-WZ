@@ -54,7 +54,9 @@ const GROUPS = [
   // 增值服务（安居乐寓2026-2027年公寓服务运营物资采购项目合同 · 门店采购后自行售卖创收）
   // 分组直接取商品 serviceGroup，label 与合同清单里的套装名保持一致
   { cat: '增值服务', key: 'bedsheet', label: '床笠', short: '床笠', keywords: [] },
-  { cat: '增值服务', key: 'daily', label: '生活用品组合', short: '生活用品', keywords: [] },
+  { cat: '增值服务', key: 'daily-upgrade', label: '生活用品组合（升级版）', short: '生活升级', keywords: [] },
+  { cat: '增值服务', key: 'move-in', label: '入住省心组合', short: '入住省心', keywords: [] },
+  { cat: '增值服务', key: 'clean', label: '居家清洁组合', short: '居家清洁', keywords: [] },
   { cat: '增值服务', key: 'sleep-summer', label: '舒适睡眠双人套装（夏季）', short: '睡眠·夏季', keywords: [] },
   { cat: '增值服务', key: 'sleep-autumn', label: '舒适睡眠双人套装（秋季）', short: '睡眠·秋季', keywords: [] },
   { cat: '增值服务', key: 'sleep-winter', label: '舒适睡眠双人套装（冬季）', short: '睡眠·冬季', keywords: [] },

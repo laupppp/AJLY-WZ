@@ -467,11 +467,11 @@ test('11. 中台操作台物资增删改、上下架、在途保护与权限控�
   [S, R, D, SUP1].forEach((actor) => {
     assert.throws(() => domain.saveCatalogItem(st, actor, {
       name: '非法新增', category: '日常运营耗材', price: 10, supplier: '运营物资供应商（演示）'
-    }), /仅运营管理部/);
-    assert.throws(() => domain.toggleCatalogItem(st, actor, { id: 'OP-001' }), /仅运营管理部/);
-    assert.throws(() => domain.deleteCatalogItem(st, actor, 'OP-001'), /仅运营管理部/);
-    assert.throws(() => domain.saveContract(st, actor, { supplier: 'x', total: 100 }), /仅运营管理部/);
-    assert.throws(() => domain.saveApprovalConfig(st, actor, { autoMax: 600 }), /仅运营管理部/);
+    }), /仅(运营管理部|系统管理员)/);
+    assert.throws(() => domain.toggleCatalogItem(st, actor, { id: 'OP-001' }), /仅(运营管理部|系统管理员)/);
+    assert.throws(() => domain.deleteCatalogItem(st, actor, 'OP-001'), /仅(运营管理部|系统管理员)/);
+    assert.throws(() => domain.saveContract(st, actor, { supplier: 'x', total: 100 }), /仅(运营管理部|系统管理员)/);
+    assert.throws(() => domain.saveApprovalConfig(st, actor, { autoMax: 600 }), /仅(运营管理部|系统管理员)/);
   });
 
   // 1) 新增物资（自动生成编号 + 返回审计）
@@ -572,7 +572,8 @@ test('13. 物资三类加社区活动服务独立目录，并正确对应预算�
   const { CATALOG, CATEGORY_ORDER } = require('../miniprogram/data/catalog');
   const BUDGET = require('../miniprogram/data/budget');
   assert.deepEqual(CATEGORY_ORDER, ['社群活动物资', '客诉维护物资', '印刷品物料', '社区活动服务', '增值服务']);
-  assert.equal(CATALOG.length, 278 + 223 + 112 + 30);
+  // 增值服务 2026-12-14 起按套装售卖：30 个单品合并为 8 个套装
+  assert.equal(CATALOG.length, 278 + 223 + 112 + 8);
 
   const expectedBudget = {
     '社群活动物资': 'community',
@@ -759,7 +760,7 @@ test('18. 中台可设置物资仅中台采购（purchaseScope=central），并�
 
   // 非中台角色禁止修改采购权限
   [S, R, D, SUP1].forEach((actor) => {
-    assert.throws(() => domain.setCatalogItemScope(st, actor, { id: 'OP-001', purchaseScope: 'central' }), /仅运营管理部/);
+    assert.throws(() => domain.setCatalogItemScope(st, actor, { id: 'OP-001', purchaseScope: 'central' }), /仅(运营管理部|系统管理员)/);
   });
 
   // 中台将 OP-001 设为仅中台集中采购
@@ -943,7 +944,7 @@ test('23. 中台批量调整门店预算系数（batchSaveBudgetCoef）', () => 
   const cfgA = domain.budgetConfigOf(st, '安居瑞龙苑店');
   const mkt = cfgA.items.find((x) => x.key === 'marketing');
   assert.equal(mkt.coef, 12.5);
-  assert.throws(() => domain.batchSaveBudgetCoef(st, S, { stores: ['萃云阁店'], key: 'marketing', coef: 15 }), /仅运营管理部/);
+  assert.throws(() => domain.batchSaveBudgetCoef(st, S, { stores: ['萃云阁店'], key: 'marketing', coef: 15 }), /仅(运营管理部|系统管理员)/);
 });
 
 test('24. 全量订单多条件筛选与双模式导出（filterOrdersForExport / buildOrderExportRows）', () => {
@@ -1009,5 +1010,107 @@ test('25. 中台批量导入/调价物资目录（batchUpdateCatalogItems）', (
   assert.equal(map['OP-001'].enabled, false);
   assert.equal(map['OP-001'].purchaseScope, 'central');
   assert.ok(domain.catalogOf(st).some((x) => x.name === 'CSV新增测试物料' && x.price === 42));
-  assert.throws(() => domain.batchUpdateCatalogItems(st, S, [{ id: 'OP-001', price: 10 }]), /仅运营管理部/);
+  assert.throws(() => domain.batchUpdateCatalogItems(st, S, [{ id: 'OP-001', price: 10 }]), /仅(运营管理部|系统管理员)/);
+});
+
+test('26. 审批记录可回看：只列出本人审批决定，按时间倒序，兼容 actor 与 role 口径', () => {
+  const st = clone(SEED_STATE);
+  const audits = [
+    // 战区负责人 R 审批过；role 带（id）口径
+    { orderId: st.orders[0].id, kind: 'approval', stage: 'order-review', decision: '通过',
+      role: '战区负责人（' + R.id + '）', note: '同意', at: '2026-12-10T09:00:00.000Z' },
+    // 中台 C 审批过；actor 口径，时间更晚
+    { orderId: st.orders[1].id, kind: 'approval', stage: 'central-approval', decision: '驳回',
+      actor: C.id, role: '中台审批人（' + C.id + '）', note: '数量过大', at: '2026-12-12T10:00:00.000Z' },
+    // 他人审批，不应出现
+    { orderId: st.orders[2].id, kind: 'approval', stage: 'order-review', decision: '通过',
+      role: '战区负责人（OTHER）', at: '2026-12-13T10:00:00.000Z' },
+    // 非审批动作，不应出现
+    { orderId: st.orders[3].id, kind: 'shipping', decision: '导入物流单号',
+      role: '运营管理部（' + C.id + '）', at: '2026-12-14T10:00:00.000Z' }
+  ];
+  const mineC = domain.approvalHistory(st, C, audits);
+  assert.equal(mineC.length, 1, '中台只看自己那条审批决定');
+  assert.equal(mineC[0].orderId, st.orders[1].id);
+  assert.equal(mineC[0].decision, '驳回');
+  assert.equal(mineC[0].stageLabel, '中台终审');
+  assert.equal(mineC[0].note, '数量过大');
+
+  const mineR = domain.approvalHistory(st, R, audits);
+  assert.equal(mineR.length, 1, '战区负责人只看自己那条');
+  assert.equal(mineR[0].stageLabel, '战区审核');
+  assert.equal(mineR[0].decision, '通过');
+
+  // 同一人多笔：按时间倒序
+  const two = audits.concat([
+    { orderId: st.orders[3].id, kind: 'approval', stage: 'dept-approval', decision: '通过',
+      actor: C.id, at: '2026-12-15T08:00:00.000Z' }
+  ]);
+  const sorted = domain.approvalHistory(st, C, two);
+  assert.equal(sorted.length, 2);
+  assert.ok(sorted[0].at > sorted[1].at, '最新在前');
+  assert.equal(sorted[0].stageLabel, '部门采购确认');
+
+  assert.deepEqual(domain.approvalHistory(st, null, audits), [], '无身份时空列表');
+  assert.equal(domain.approvalHistory(st, C, audits.concat([
+    { kind: 'approval', actor: C.id, decision: '通过' }
+  ])).length, 1, '无订单号的无序记录被过滤');
+});
+
+test('27. 配置权限收紧：普通中台只能审批下单，物资/合同/预算/规则维护仅配置管理员', () => {
+  const perm = require('../miniprogram/utils/perm');
+  const st = clone(SEED_STATE);
+  const liHua = { id: 'LiHua', name: '李华', role: 'central', department: '运营管理部', stores: [] };
+  const admin = { id: 'LiuPeng', name: '刘鹏', role: 'central', department: '运营管理部', stores: [] };
+
+  // 配置能力：普通中台 all false，超管 all true
+  ['catalog.manage', 'budget.config'].forEach(function (cap) {
+    assert.equal(perm.can(liHua, cap), false, cap + ' 不应开放给普通中台');
+    assert.equal(perm.can(admin, cap), true, cap + ' 应开放给超管');
+  });
+  // 审批 / 下单 / 看数据能力不受影响
+  assert.equal(perm.can(liHua, 'approve'), true);
+  assert.equal(perm.can(liHua, 'order.create'), true);
+  assert.equal(perm.can(liHua, 'stats'), true);
+
+  // 首页入口：普通中台看不到操作台与预算设置
+  const keysLi = perm.homeEntries(liHua).map(function (e) { return e.key; });
+  assert.ok(keysLi.indexOf('console') < 0, '普通中台不应有中台操作台入口');
+  assert.ok(keysLi.indexOf('budget') < 0, '普通中台不应有预算设置入口');
+  const keysAdmin = perm.homeEntries(admin).map(function (e) { return e.key; });
+  assert.ok(keysAdmin.indexOf('console') >= 0 && keysAdmin.indexOf('budget') >= 0);
+
+  // 后端动作：普通中台被拦截；注意 adjustFlex / transferStoreBudget 属审批动作，仍放开
+  assert.throws(() => domain.saveCatalogItem(st, liHua, { name: 'X', price: 1 }), /仅系统管理员/);
+  assert.throws(() => domain.batchUpdateCatalogItems(st, liHua, [{ name: 'X', price: 1 }]), /仅系统管理员/);
+  assert.throws(() => domain.saveContract(st, liHua, { supplier: 'S', total: 1 }), /仅系统管理员/);
+  assert.throws(() => domain.saveBudgetConfig(st, liHua, {}), /仅系统管理员/);
+  assert.throws(() => domain.saveApprovalConfig(st, liHua, {}), /仅系统管理员/);
+  assert.doesNotThrow(() => domain.adjustFlex(st, liHua, 10, '审批核定'), '审批中追加机动预算不受配置权限限制');
+});
+
+test('28. 合同对接人与邮箱：仅配置管理员可维护，多邮箱去重，summary 正确带出', () => {
+  const st = clone(SEED_STATE);
+  // 编辑既有合同：补齐对接人 + 多个邮箱（含非法、重复），归一为分号分隔的去重合法地址
+  const res = domain.saveContract(st, C, {
+    id: 'HT-2026-001', supplier: '运营物资供应商（演示）', total: 400000,
+    contact: '谢文涛', contactEmail: 'xie@szajly.com; xie@szajly.com, bad-email ; li@szajly.com'
+  });
+  assert.equal(res.contract.contact, '谢文涛');
+  assert.equal(res.contract.contactEmail, 'xie@szajly.com;li@szajly.com', '非法地址剔除、重复地址去重');
+  const sum = domain.contractSummary(st).filter(function (c) { return c.id === 'HT-2026-001'; })[0];
+  assert.equal(sum.contact, '谢文涛');
+  assert.equal(sum.contactEmail, 'xie@szajly.com;li@szajly.com');
+
+  // 新增合同也带对接人
+  const added = domain.saveContract(st, C, {
+    supplier: '新供应商A', total: 1000, contact: '李华', contactEmail: 'lihua@szajly.com'
+  });
+  assert.equal(added.contract.contact, '李华');
+  assert.equal(added.contract.contactEmail, 'lihua@szajly.com');
+
+  // 普通中台不能改对接人（沿用配置管理员守卫）
+  assert.throws(() => domain.saveContract(st, { id: 'LiHua', role: 'central' }, {
+    id: 'HT-2026-001', supplier: '运营物资供应商（演示）', total: 400000, contact: '越权'
+  }), /仅系统管理员/);
 });

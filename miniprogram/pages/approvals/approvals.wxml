@@ -6,6 +6,12 @@
   </view>
 
   <block wx:if="{{allowed}}">
+    <view class="ap-tabs">
+      <view class="ap-tab {{view === 'pending' ? 'on' : ''}}" data-v="pending" bindtap="switchView">待我审批 · {{items.length}}</view>
+      <view class="ap-tab {{view === 'history' ? 'on' : ''}}" data-v="history" bindtap="switchView">审批记录 · {{historyCount}}</view>
+    </view>
+
+    <view wx:if="{{view === 'pending'}}">
     <view class="ap-card accent accent-{{item.isBatch ? 'dark' : (item.slaLevel === 'overdue' ? 'bad' : 'warn')}}" wx:for="{{items}}" wx:key="key">
       <view class="between">
         <view class="ap-title">{{item.title}}</view>
@@ -39,6 +45,29 @@
       <view class="log" wx:for="{{logs}}" wx:key="key">
         <view class="log-title">{{item.title}}</view>
         <view class="log-sub">{{item.sub}}</view>
+      </view>
+    </view>
+    </view>
+
+    <view wx:if="{{view === 'history'}}">
+      <view class="ap-dec-row">
+        <view class="ap-dec {{decFilter === '' ? 'on' : ''}}" data-dec="" bindtap="setDecFilter">全部</view>
+        <view class="ap-dec {{decFilter === '通过' ? 'on' : ''}}" data-dec="通过" bindtap="setDecFilter">已通过</view>
+        <view class="ap-dec {{decFilter === '驳回' ? 'on' : ''}}" data-dec="驳回" bindtap="setDecFilter">已驳回</view>
+      </view>
+      <view class="ap-rec" wx:for="{{history}}" wx:key="key" data-id="{{item.orderId}}" bindtap="gotoRecordDetail">
+        <view class="between">
+          <view class="ap-rec-id">{{item.orderId}} ›</view>
+          <view class="pill {{item.pass ? 'good' : 'bad'}}">{{item.decision}}</view>
+        </view>
+        <view class="ap-rec-sub">{{item.sub}}</view>
+        <view class="ap-rec-line"><text class="tag">{{item.stageText}}</text><text class="ap-rec-note" wx:if="{{item.note}}">{{item.note}}</text></view>
+        <view class="tiny muted mt8">{{item.timeText}}</view>
+      </view>
+      <view class="empty" wx:if="{{!history.length}}">
+        <view class="empty-icon">🗂️</view>
+        <view class="empty-text">{{historyCount ? '该筛选下暂无记录' : '还没有审批记录'}}</view>
+        <view class="tiny muted" style="margin-top:10rpx">你审批过的订单会显示在这里，点记录可查看详情</view>
       </view>
     </view>
   </block>

@@ -147,11 +147,12 @@ async function notifySupplierOrder(DB, DATA, orderId, event, force) {
     const lines = linesOf(order, supplier);
     const attachments = attachmentsFor(DB, DATA, order, supplier);
     const subject = '【采购下单通知】' + order.id + ' · ' + supplier;
-    const body = buildBody(order, supplier, lines, attachments.length, recipient.contact, attachments.skipped || 0);
+    const ct = contractContactFor(supplier);
+    const body = withContactSignature(buildBody(order, supplier, lines, attachments.length, recipient.contact, attachments.skipped || 0), ct.contact);
     try {
       await mailer.send(DATA, {
         to: recipient.to,
-        cc: recipient.cc,
+        cc: mergedCc(recipient.cc, ct.emails),
         subject: subject,
         text: body,
         attachments: attachments
@@ -173,6 +174,44 @@ function setOrdersLoader(fn) { ordersLoader = fn; }
 function loadOrders(DB) {
   if (ordersLoader) return ordersLoader();
   return DB.prepare('SELECT body FROM orders').all().map(function (r) { return JSON.parse(r.body); });
+}
+
+/* 合同 loader：由 app.js 注入，用于按供应商找到合同对接人并抄送。
+ * 合同数据仍存于 shared_state.body.contracts，改动只在发信侧读取，不新增表。 */
+let contractsLoader = null;
+function setContractsLoader(fn) { contractsLoader = fn; }
+function loadContracts() {
+  if (contractsLoader) { try { return contractsLoader() || []; } catch (e) { return []; } }
+  return [];
+}
+
+/* 按供应商名匹配合同，返回 { contact, emails }；emails 去重。 */
+function contractContactFor(supplier) {
+  const name = String(supplier || '').trim();
+  const list = loadContracts();
+  const c = list.filter(function (x) {
+    return x && String(x.supplier || '').trim() === name;
+  })[0];
+  if (!c) return { contact: '', emails: [] };
+  const emails = String(c.contactEmail || '')
+    .split(/[,;，；\s]+/).map(function (x) { return x.trim(); })
+    .filter(function (x, i, arr) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x) && arr.indexOf(x) === i; });
+  return { contact: String(c.contact || ''), emails: emails };
+}
+
+/* 合并供应商自带抄送与合同对接人邮箱，去重 */
+function mergedCc(supplierCc, contactEmails) {
+  const out = [];
+  (supplierCc || []).concat(contactEmails || []).forEach(function (x) {
+    const v = String(x || '').trim();
+    if (v && out.indexOf(v) < 0) out.push(v);
+  });
+  return out;
+}
+
+/* 邮件正文末尾追加合同对接人署名，便于供应商与我方对接人对照核实 */
+function withContactSignature(body, contact) {
+  return contact ? (String(body || '') + '\n\n合同对接人：' + contact + '（如未收到订单请与运营管理部联系）') : body;
 }
 
 /* 订单取消通知：已发给供应商的订单被取消时发邮件告知 */
@@ -215,11 +254,12 @@ async function notifySupplierCancel(DB, DATA, orderId, reason) {
     }
     const lines = linesOf(order, supplier);
     const subject = '【采购订单取消通知】' + order.id + ' · ' + supplier;
-    const body = buildCancelBody(order, supplier, lines, recipient.contact, reason);
+    const ct = contractContactFor(supplier);
+    const body = withContactSignature(buildCancelBody(order, supplier, lines, recipient.contact, reason), ct.contact);
     try {
       await mailer.send(DATA, {
         to: recipient.to,
-        cc: recipient.cc,
+        cc: mergedCc(recipient.cc, ct.emails),
         subject: subject,
         text: body
       });
@@ -274,11 +314,12 @@ async function notifySupplierRecon(DB, DATA, recon) {
     '详细明细见附件 CSV 表格。核对无误请直接回复邮件确认，如有差异请回复说明。'
   ].join('\n');
   const csvBuf = buildReconCsv(recon);
+  const ct = contractContactFor(recon.supplier);
   await mailer.send(DATA, {
     to: recipient.to,
-    cc: recipient.cc,
+    cc: mergedCc(recipient.cc, ct.emails),
     subject: subject,
-    text: text,
+    text: withContactSignature(text, ct.contact),
     attachments: [{
       filename: recon.id + '-' + String(recon.supplier || '对账单').replace(/[\\/:*?"<>|\r\n]/g, '_') + '.csv',
       content: csvBuf,
@@ -411,11 +452,12 @@ async function notifySupplierDailyDigest(DB, DATA, opts) {
       });
     });
     const subject = '【每日采购下单汇总】' + dateLabel + ' · ' + supplier + '（共 ' + supOrders.length + ' 单）';
-    const body = buildDigestBody(supplier, supOrders, attachCount, recipient.contact, skippedCount, dateLabel);
+    const ct = contractContactFor(supplier);
+    const body = withContactSignature(buildDigestBody(supplier, supOrders, attachCount, recipient.contact, skippedCount, dateLabel), ct.contact);
     try {
       await mailer.send(DATA, {
         to: recipient.to,
-        cc: recipient.cc,
+        cc: mergedCc(recipient.cc, ct.emails),
         subject: subject,
         text: body,
         attachments: attachments
@@ -471,11 +513,12 @@ async function notifySupplierIssue(DB, DATA, orderId, issueNote, reporterName) {
     }
     const lines = linesOf(order, supplier);
     const subject = '【到货异常反馈】' + order.id + ' · ' + supplier;
-    const body = buildIssueBody(order, supplier, lines, recipient.contact, issueNote, reporterName);
+    const ct = contractContactFor(supplier);
+    const body = withContactSignature(buildIssueBody(order, supplier, lines, recipient.contact, issueNote, reporterName), ct.contact);
     try {
       await mailer.send(DATA, {
         to: recipient.to,
-        cc: recipient.cc,
+        cc: mergedCc(recipient.cc, ct.emails),
         subject: subject,
         text: body
       });
@@ -505,5 +548,9 @@ module.exports = {
   notifySupplierRecon: notifySupplierRecon,
   notifySupplierDailyDigest: notifySupplierDailyDigest,
   notifySupplierIssue: notifySupplierIssue,
-  setOrdersLoader: setOrdersLoader
+  setOrdersLoader: setOrdersLoader,
+  setContractsLoader: setContractsLoader,
+  contractContactFor: contractContactFor,
+  mergedCc: mergedCc,
+  withContactSignature: withContactSignature
 };

@@ -161,3 +161,33 @@ test('10. 印刷品画面来源与网盘链接随供应商邮件明细带出', (
   assert.ok(lines[0].custom.includes('尺寸 80×180cm 易拉宝'));
   assert.ok(lines[0].custom.includes('源文件网盘：https://pan.baidu.com/s/test 提取码 1234'));
 });
+
+test('11. 合同对接人按供应商匹配、抄送合并去重、正文署名', () => {
+  // 注入合同 loader（模拟 app.js 接线）
+  const contracts = [
+    { id: 'HT-1', supplier: '深圳市宝株林云商实业发展有限公司', contact: '谢文涛', contactEmail: 'xie@szajly.com;xie@szajly.com' },
+    { id: 'HT-2', supplier: '广告印刷供应商（待确认）', contact: '', contactEmail: '' }
+  ];
+  notify.setContractsLoader(function () { return contracts; });
+
+  const ct = notify.contractContactFor('深圳市宝株林云商实业发展有限公司');
+  assert.equal(ct.contact, '谢文涛');
+  assert.deepEqual(ct.emails, ['xie@szajly.com'], '对接人邮箱去重');
+  const none = notify.contractContactFor('未配置供应商');
+  assert.equal(none.contact, '');
+  assert.deepEqual(none.emails, []);
+
+  // 合并供应商自带抄送与对接人邮箱，去重
+  assert.deepEqual(
+    notify.mergedCc(['xie@szajly.com', 'supplier-cc@x.com'], ct.emails),
+    ['xie@szajly.com', 'supplier-cc@x.com']
+  );
+  assert.deepEqual(notify.mergedCc([], []), []);
+
+  // 正文署名：有对接人才追加
+  assert.ok(notify.withContactSignature('正文', '谢文涛').includes('合同对接人：谢文涛'));
+  assert.equal(notify.withContactSignature('正文', ''), '正文');
+
+  // 还原 loader，避免影响其它用例
+  notify.setContractsLoader(function () { return []; });
+});

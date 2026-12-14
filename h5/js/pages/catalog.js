@@ -84,7 +84,7 @@
       return;
     }
 
-    if (me.role === 'central') {
+    if (BIZ.perm.can(me, 'catalog.manage')) {
       App.topAction('<a class="btn ghost sm" href="#/console">物资管理</a>');
     }
 

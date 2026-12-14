@@ -30,8 +30,8 @@ function orderInput(items, store) {
   };
 }
 
-// 床笠（RV-001）下单必填颜色；未维护色卡时允许门店手填
-const COLOR = { color: '灰色' };
+// 床笠（RV-001）颜色选填、默认「随机」；这里用表格列明的色值下单
+const COLOR = { color: '米白色' };
 
 // 增值服务同样先过战区负责人，再由指定审批人谢文涛终审
 function approveToSupplier(st, o) {
@@ -97,10 +97,10 @@ test('4. 增值服务下单不占用门店额度', () => {
 
 test('5. 增值服务受合同总额封顶', () => {
   const st = freshState();
-  // 合同 1000 元，RV-024 8斤装煲单价 65，20 件 = 1300 元
-  assert.throws(() => domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-024', qty: 20 }])), /超出.*合同总额上限/);
-  const ok = domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-024', qty: 10 }]));
-  assert.equal(ok.order.total, 650);
+  // 合同 1000 元，RV-007 舒适睡眠冬季套装单价 154.5，7 套 = 1081.5 元
+  assert.throws(() => domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-007', qty: 7 }])), /超出.*合同总额上限/);
+  const ok = domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-007', qty: 6 }]));
+  assert.equal(ok.order.total, 927);
 });
 
 test('6. 增值服务先过战区，之后只有指定审批人谢文涛能批', () => {
@@ -191,11 +191,14 @@ test('12. 增值服务商品必须出现在下单页目录索引里', () => {
 const SUPPLIER_SESSION = { id: 'SUP-1', name: '供应商', role: 'supplier', supplier: '深圳市宝株林云商实业发展有限公司' };
 const CENTRAL_ADMIN = { id: 'LiuPeng', name: '刘鹏', role: 'central', stores: [] };
 
-test('13. 增值服务颜色/花色选填默认随机，尺码必选且提供多款选择', () => {
+test('13. 增值服务按套装售卖：颜色/花色选填默认随机，尺码与款式必选', () => {
   const st = freshState();
   const cat = domain.catalogMapOf(st);
-  // 合同清单里 6 项带选择：床笠、垃圾袋（颜色）、三季四件套（花色）、拖鞋（尺码）
-  const withOpt = ['RV-001', 'RV-005', 'RV-008', 'RV-017', 'RV-021', 'RV-025'];
+  // 8 个套装里只有「居家清洁组合」无需选色；其余按明细表带颜色/花色/尺码/款式
+  const rev = Object.keys(cat).filter(k => cat[k].category === '增值服务');
+  assert.equal(rev.length, 8, '增值服务应恰好 8 个套装');
+  assert.equal(domain.hasOptions(cat['RV-004']), false, '居家清洁组合无需选色');
+  const withOpt = ['RV-001', 'RV-002', 'RV-003', 'RV-005', 'RV-006', 'RV-007', 'RV-008'];
   withOpt.forEach(function (id) {
     assert.ok(domain.hasOptions(cat[id]), id + ' 应带下单选项');
   });
@@ -204,14 +207,15 @@ test('13. 增值服务颜色/花色选填默认随机，尺码必选且提供多
   assert.equal(colorQ.total, 42);
   assert.equal(colorQ.items[0].options.color, '随机');
   assert.equal(domain.optionsText(cat['RV-001'], colorQ.items[0].options), '随机');
-  const patternQ = domain.computeQuote(st, orderInput([{ id: 'RV-017', qty: 1 }]));
-  assert.equal(patternQ.items[0].options.pattern, '随机');
-  // 尺码是客观规格，不选仍被拦
-  assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-005', qty: 2 }])), /请选择尺码/);
-  // 拖鞋尺码在合同规格内
-  const q = domain.computeQuote(st, orderInput([{ id: 'RV-005', qty: 2, options: { size: '37码' } }]));
-  assert.equal(q.total, 15);
-  assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-005', qty: 2, options: { size: '45码' } }])), /不在可选范围内/);
+  const quiltQ = domain.computeQuote(st, orderInput([{ id: 'RV-005', qty: 1 }]));
+  assert.equal(quiltQ.items[0].options.quiltColor, '随机', '夏被颜色与四件套颜色分开选择');
+  // 拖鞋按表格与性别/颜色绑定成一个必选规格，不选仍被拦
+  assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-002', qty: 2 }])), /请选择拖鞋尺码/);
+  const q = domain.computeQuote(st, orderInput([{ id: 'RV-002', qty: 2, options: { size: '女款39码（浅绿）' } }]));
+  assert.equal(q.total, 101.4 * 2, '生活用品组合（升级版）¥101.40 × 2');
+  assert.equal(q.items[0].options.size, '女款39码（浅绿）');
+  assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-002', qty: 2, options: { size: '37码' } }])), /不在可选范围内/, '旧 37-42 码口径不再可选');
+  assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-002', qty: 2, options: { size: '女款44码（浅绿）' } }])), /不在可选范围内/, '表格里没有女款 44 码');
 });
 
 test('14. 中台维护色卡后门店只能从色卡里选，编辑其它字段不会丢色卡', () => {
@@ -220,12 +224,12 @@ test('14. 中台维护色卡后门店只能从色卡里选，编辑其它字段�
     isEdit: true, id: 'RV-001', name: '纯色床笠', category: '增值服务',
     spec: '床垫尺寸：1500*2000+150mm', unit: '套', price: 21,
     supplier: '深圳市宝株林云商实业发展有限公司', note: 'x',
-    optionGroups: [{ key: 'color', label: '颜色', required: false, defaultValue: '随机', values: ['灰色', '米白', '雾蓝'] }]
+    optionGroups: [{ key: 'color', label: '颜色', required: false, defaultValue: '随机', values: ['棕色', '米白色', '浅灰色'] }]
   });
-  assert.deepEqual(domain.optionGroupsOf(saved.item)[0].values, ['灰色', '米白', '雾蓝']);
+  assert.deepEqual(domain.optionGroupsOf(saved.item)[0].values, ['棕色', '米白色', '浅灰色']);
   // 色卡外的颜色被拒
   assert.throws(() => domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2, options: { color: '红色' } }])), /不在可选范围内/);
-  const q = domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2, options: { color: '雾蓝' } }]));
+  const q = domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2, options: { color: '米白色' } }]));
   assert.equal(q.total, 42);
   // 维护色卡后，不选仍按随机处理，且「随机」不算越界
   const def = domain.computeQuote(st, orderInput([{ id: 'RV-001', qty: 2 }]));
@@ -236,40 +240,40 @@ test('14. 中台维护色卡后门店只能从色卡里选，编辑其它字段�
     spec: '改过的规格', unit: '套', price: 21,
     supplier: '深圳市宝株林云商实业发展有限公司', note: 'x'
   });
-  assert.deepEqual(domain.optionGroupsOf(again.item)[0].values, ['灰色', '米白', '雾蓝'], '编辑其它字段不应清空色卡');
+  assert.deepEqual(domain.optionGroupsOf(again.item)[0].values, ['棕色', '米白色', '浅灰色'], '编辑其它字段不应清空色卡');
 });
 
 test('15. 同一商品可按不同颜色拆成多行，金额与行键正确', () => {
   const st = freshState();
   const res = domain.createStoreOrder(st, STORE, orderInput([
-    { id: 'RV-001', qty: 2, options: { color: '灰色' } },
-    { id: 'RV-001', qty: 3, options: { color: '米白' } }
+    { id: 'RV-001', qty: 2, options: { color: '棕色' } },
+    { id: 'RV-001', qty: 3, options: { color: '米白色' } }
   ]));
   const items = res.order.items;
   assert.equal(items.length, 2, '应生成两行');
   assert.equal(res.order.total, 105, '¥21 × (2+3)');
-  assert.deepEqual(items.map(x => x.optionsText), ['灰色', '米白']);
+  assert.deepEqual(items.map(x => x.optionsText), ['棕色', '米白色']);
   assert.notEqual(items[0].lineKey, items[1].lineKey, '行键必须唯一');
   // 相同选项仍要合并
   assert.throws(() => domain.computeQuote(st, orderInput([
-    { id: 'RV-001', qty: 2, options: { color: '灰色' } },
-    { id: 'RV-001', qty: 3, options: { color: '灰色' } }
+    { id: 'RV-001', qty: 2, options: { color: '棕色' } },
+    { id: 'RV-001', qty: 3, options: { color: '棕色' } }
   ])), /相同选项请合并成一行/);
-  // 没有选项的商品行为不变
+  // 没有选项的商品行为不变（居家清洁组合为无选色套装）
   assert.throws(() => domain.computeQuote(st, orderInput([
-    { id: 'RV-002', qty: 1 }, { id: 'RV-002', qty: 1 }
+    { id: 'RV-004', qty: 1 }, { id: 'RV-004', qty: 1 }
   ])), /商品重复/);
 });
 
 test('16. 同商品多行时交付与验收互不干扰', () => {
   const st = freshState();
   const res = domain.createStoreOrder(st, STORE, orderInput([
-    { id: 'RV-001', qty: 2, options: { color: '灰色' } },
-    { id: 'RV-001', qty: 3, options: { color: '米白' } }
+    { id: 'RV-001', qty: 2, options: { color: '棕色' } },
+    { id: 'RV-001', qty: 3, options: { color: '米白色' } }
   ]));
   const o = res.order;
-  const grey = o.items.filter(x => x.optionsText === '灰色')[0];
-  const white = o.items.filter(x => x.optionsText === '米白')[0];
+  const grey = o.items.filter(x => x.optionsText === '棕色')[0];
+  const white = o.items.filter(x => x.optionsText === '米白色')[0];
 
   approveToSupplier(st, o);
   domain.supplierAck(st, SUPPLIER_SESSION, { orderId: o.id, action: 'confirm' });
@@ -312,12 +316,12 @@ test('16. 同商品多行时交付与验收互不干扰', () => {
 
 test('17. 老订单没有 lineKey 时仍按商品 id 处理', () => {
   const st = freshState();
-  const res = domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-002', qty: 2 }]));
+  const res = domain.createStoreOrder(st, STORE, orderInput([{ id: 'RV-004', qty: 2 }]));
   const item = res.order.items[0];
-  assert.equal(item.lineKey, 'RV-002', '无选项商品行键退化为商品 id');
+  assert.equal(item.lineKey, 'RV-004', '无选项商品行键退化为商品 id');
   // 模拟历史订单：抹掉 lineKey / optionsText
   delete item.lineKey;
   delete item.optionsText;
-  assert.equal(domain.itemLineKey(item), 'RV-002');
-  assert.equal(domain.lineDisplayName(item), '扫把簸箕套装');
+  assert.equal(domain.itemLineKey(item), 'RV-004');
+  assert.equal(domain.lineDisplayName(item), '居家清洁组合');
 });

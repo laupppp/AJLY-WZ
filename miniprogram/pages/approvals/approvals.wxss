@@ -91,3 +91,29 @@
 }
 .gap-pick.on { background: #eaf3fd; color: #1f5d96; border-color: #b9d6f2; font-weight: 600; }
 .ap-budget.info { background: #f3f7fb; color: #5d7891; }
+
+/* 审批页：待我审批 / 审批记录 切换 */
+.ap-tabs { display: flex; border-bottom: 2rpx solid #e6edf5; margin-bottom: 20rpx; }
+.ap-tab {
+  flex: 1; text-align: center; padding: 18rpx 0 20rpx;
+  font-size: 27rpx; color: #718299; border-bottom: 4rpx solid transparent; margin-bottom: -2rpx;
+}
+.ap-tab.on { color: #1f5d96; font-weight: 700; border-bottom-color: #2966a5; }
+.ap-dec-row { display: flex; gap: 12rpx; margin-bottom: 16rpx; }
+.ap-dec {
+  padding: 8rpx 26rpx; border-radius: 999rpx; font-size: 23rpx;
+  background: #f1f5fa; color: #5d7186; border: 2rpx solid #e2ebf5;
+}
+.ap-dec.on { background: #2966a5; color: #fff; border-color: #2966a5; }
+.ap-rec {
+  padding: 20rpx 22rpx; margin-bottom: 14rpx; background: #fff;
+  border: 2rpx solid #e6edf5; border-left: 6rpx solid #7fa9d4; border-radius: 16rpx;
+}
+.ap-rec-id { font-size: 27rpx; font-weight: 700; color: #1f5d96; }
+.ap-rec-sub { font-size: 23rpx; color: #718299; margin-top: 8rpx; }
+.ap-rec-line { display: flex; align-items: baseline; gap: 12rpx; margin-top: 12rpx; flex-wrap: wrap; }
+.ap-rec-line .tag {
+  font-size: 21rpx; padding: 3rpx 12rpx; border-radius: 8rpx;
+  background: #eaf3fd; color: #1f5d96;
+}
+.ap-rec-note { font-size: 23rpx; color: #3c4b5e; line-height: 1.5; flex: 1; min-width: 200rpx; }

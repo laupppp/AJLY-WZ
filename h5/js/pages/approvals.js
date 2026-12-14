@@ -168,6 +168,63 @@
 
     const totalCount = list.length;
 
+    // 审批记录（我审批过的决定）：共享模式读服务端审计，demo 模式读本地缓存。
+    // 订单审完会离开待办，这条独立视图用于回看曾经处理过的单。
+    const auditSource = (window.Remote && Remote.enabled && state.serverAudit)
+      ? state.serverAudit
+      : Store.listAudit();
+    const history = domain.approvalHistory(state, me, auditSource);
+    let view = 'pending';
+    let decFilter = '';
+
+    function renderHistory() {
+      const host = root.querySelector('#ap-history-list');
+      if (!host) return;
+      const rows = history.filter(function (x) { return !decFilter || x.decision === decFilter; });
+      root.querySelectorAll('[data-dec]').forEach(function (b) {
+        b.classList.toggle('on', b.dataset.dec === decFilter);
+      });
+      const stat = root.querySelector('#ap-history-stat');
+      if (stat) stat.textContent = history.length + ' 条审批记录';
+      const expBtn = root.querySelector('#ap-history-export');
+      if (expBtn) expBtn.disabled = !rows.length;
+      host.innerHTML = rows.length
+        ? rows.map(function (x) {
+            const pass = x.decision === '通过';
+            return '<div class="ap-rec">' +
+              '<div class="between"><a class="order-id tbl-link" href="#/order/' + UI.esc(x.orderId) + '">' + UI.esc(x.orderId) + ' ›</a>' +
+                '<span class="pill ' + (pass ? 'good' : 'bad') + '">' + UI.esc(x.decision || '已处理') + '</span></div>' +
+              '<div class="order-meta">' + UI.esc(x.purchaseType === 'department' ? ('部门 · ' + (x.department || '部门采购')) : (x.store || '门店')) +
+                ' · ¥' + UI.money(x.total) + '</div>' +
+              '<div class="ap-rec-line"><span class="tag">' + UI.esc(x.stageLabel) + '</span>' +
+                (x.note ? '<span class="ap-rec-note">' + UI.esc(x.note) + '</span>' : '') + '</div>' +
+              '<div class="tiny muted mt4">' + UI.esc(x.role) + ' · ' + UI.esc(BIZ.fmt.fullTime(x.at)) + '</div>' +
+            '</div>';
+          }).join('')
+        : UI.empty('🗂️', history.length ? '该筛选下暂无记录' : '还没有审批记录', history.length ? '换个决定条件试试' : '你审批过的订单会显示在这里，点单号可查看详情');
+    }
+
+    function exportHistory() {
+      const rows = history.filter(function (x) { return !decFilter || x.decision === decFilter; });
+      if (!rows.length) { UI.toast('当前筛选下暂无可导出的审批记录', 'warn'); return; }
+      const headers = ['审批时间', '订单号', '采购类型', '门店/部门', '金额(元)', '审批节点', '审批决定', '审批意见', '审批身份'];
+      const body = rows.map(function (x) {
+        return [
+          BIZ.fmt.fullTime(x.at),
+          x.orderId,
+          x.purchaseType === 'department' ? '部门采购' : '门店采购',
+          x.purchaseType === 'department' ? (x.department || '部门采购') : (x.store || ''),
+          UI.money(x.total),
+          x.stageLabel,
+          x.decision,
+          x.note,
+          x.role
+        ];
+      });
+      const who = (me.name || me.id || '我').replace(/[\\/:*?"<>|\s]+/g, '');
+      UI.exportCSV('审批记录_' + who + '_' + UI.todayStr() + '.csv', headers, body);
+    }
+
     function renderApprovalList() {
       const curSingle = filteredSingle();
       const eligible = currentBatchEligible();
@@ -193,6 +250,11 @@
     }
 
     root.innerHTML =
+      '<div class="ap-tabs" id="ap-tabs">' +
+        '<button type="button" class="on" data-v="pending">待我审批 <span>' + totalCount + '</span></button>' +
+        '<button type="button" data-v="history">审批记录 <span>' + history.length + '</span></button>' +
+      '</div>' +
+      '<div id="ap-panel-pending">' +
       '<div class="between wrap" style="margin-bottom:10px;gap:8px">' +
         '<div><div class="section-title">待我审批</div>' +
         '<div class="tiny muted mt4">' + UI.esc(BIZ.perm.roleMeta(me.role).duty) + '</div></div>' +
@@ -224,12 +286,29 @@
           '</div>'
         : '') +
       '<div id="ap-list-host"></div>' +
+      '</div>' +
+      '<div id="ap-panel-history" style="display:none">' +
+        '<div class="between wrap" style="margin-bottom:10px;gap:8px">' +
+          '<div><div class="section-title">我的审批记录</div>' +
+          '<div class="tiny muted mt4">这里保留你审批过的订单，点单号可查看完整流转与结果；共 <b>' + history.length + '</b> 条。</div></div>' +
+          '<div class="row wrap" style="gap:6px">' +
+            '<span id="ap-history-stat" class="tiny muted"></span>' +
+            '<button class="btn ghost sm" type="button" id="ap-history-export">' + UI.icon('download', 'xs') + ' 导出审批记录</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ap-dec-row">' +
+          '<button type="button" class="on" data-dec="">全部</button>' +
+          '<button type="button" data-dec="通过">已通过</button>' +
+          '<button type="button" data-dec="驳回">已驳回</button>' +
+        '</div>' +
+        '<div id="ap-history-list"></div>' +
+      '</div>' +
       '<div class="note-box mt16">审批规则：所有门店下单一律先由<b>战区负责人</b>审核，再按物料合同类型交中台审批 —— ' +
         '印刷品物料由<b>' + UI.esc(domain.approverName(ac.printApprover)) + '</b>审批，社群活动物资由<b>' +
         UI.esc(domain.approverName(ac.communityApprover)) + '</b>审批，客诉维护物资由运营管理部审批；' +
         '增值服务由<b>' + UI.esc(domain.approverName(ac.revenueApprover)) + '</b>审批（也先过战区）。' +
         '金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料，请分开下单。' +
-        (me.role === 'central' ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台维护审批人 →</a>' : '') +
+        (BIZ.perm.can(me, 'catalog.manage') ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台维护审批人 →</a>' : '') +
       '</div>';
 
     const apZoneEl = root.querySelector('#ap-zone');
@@ -238,7 +317,33 @@
     if (apZoneEl) apZoneEl.onchange = function () { apZone = apZoneEl.value; renderApprovalList(); };
     if (apStoreEl) apStoreEl.onchange = function () { apStore = apStoreEl.value; renderApprovalList(); };
     if (apCatEl) apCatEl.onchange = function () { apCat = apCatEl.value; renderApprovalList(); };
+
+    function switchView(next) {
+      view = next;
+      root.querySelectorAll('#ap-tabs [data-v]').forEach(function (b) {
+        b.classList.toggle('on', b.dataset.v === next);
+      });
+      root.querySelector('#ap-panel-pending').style.display = next === 'pending' ? '' : 'none';
+      root.querySelector('#ap-panel-history').style.display = next === 'history' ? '' : 'none';
+      if (next === 'history') renderHistory();
+    }
+    const apTabs = root.querySelector('#ap-tabs');
+    if (apTabs) apTabs.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-v]');
+      if (btn) switchView(btn.dataset.v);
+    });
+    const apDecRow = root.querySelector('.ap-dec-row');
+    if (apDecRow) apDecRow.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-dec]');
+      if (!btn) return;
+      decFilter = btn.dataset.dec;
+      renderHistory();
+    });
+    const apHistExport = root.querySelector('#ap-history-export');
+    if (apHistExport) apHistExport.onclick = exportHistory;
+
     renderApprovalList();
+    renderHistory();
 
     function decide(orderId, pass, extra) {
       const order = state.orders.filter(function (o) { return o.id === orderId; })[0];

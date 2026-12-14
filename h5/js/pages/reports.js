@@ -446,7 +446,7 @@
 
       return '<div class="card card-pad">' +
         '<div class="between mb8"><span class="section-title">门店费用预算</span>' +
-          (me.role === 'central'
+          (BIZ.perm.can(me, 'budget.config')
             ? '<a class="pill" href="#/budget">调整预算参数</a>'
             : '<span class="tiny muted">' + budgets.length + ' 家门店</span>') + '</div>' +
         '<div class="bcat-row">' + cards + '</div>' +
@@ -517,7 +517,7 @@
               (me.role === 'central'
                 ? '<select class="input" id="cb-export-month" style="width:auto;height:30px;padding:0 8px;font-size:12px">' + monthOptions + '</select>'
                 : '') +
-              (me.role === 'central' ? '<a class="pill" href="#/console?tab=contracts">中台维护合同 →</a>' : '') +
+              (BIZ.perm.can(me, 'catalog.manage') ? '<a class="pill" href="#/console?tab=contracts">中台维护合同 →</a>' : '') +
             '</div></div>' +
           '<div class="zone-card" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' + contractCards + '</div>' +
         '</div>' +
