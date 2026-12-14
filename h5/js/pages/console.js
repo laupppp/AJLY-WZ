@@ -1209,7 +1209,10 @@
           '<div class="field"><div class="label">每日自动汇总发送时间（0–23 点，默认 16 点）</div>' +
             '<input class="input" id="r-mail-digest-hour" type="number" min="0" max="23" step="1" value="' + (ac.supplierMailDigestHour !== undefined ? ac.supplierMailDigestHour : 16) + '">' +
             (window.Remote && Remote.enabled
-              ? '<button class="btn ghost xs mt8" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>'
+              ? '<div class="row wrap mt8" style="gap:8px">' +
+                  '<button class="btn ghost xs" type="button" id="btn-send-digest-now">立即汇总发送未发订单邮件</button>' +
+                  '<button class="btn ghost xs" type="button" id="btn-pending-tracking-csv">' + UI.icon('download', 'xs') + ' 导出待发货清单 CSV</button>' +
+                '</div>'
               : '') +
           '</div>' +
           '<button class="btn primary block mt12" id="r-save">保存审批与邮件规则</button>' +
