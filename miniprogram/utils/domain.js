@@ -23,6 +23,24 @@ const SHIPPING_METHODS = {
 // 配置类写入统一权限门槛：物资目录 / 合同上限 / 预算设置 / 审批规则只给配置管理员
 // （真实系统=超管刘鹏，demo=TEST-CENTRAL）。审批流程里的机动预算追加与门店额度调剂
 // 不在这里，仍由所有中台审批人按需使用。
+function canManageCatalogItem(session, item) {
+  if (!session || session.role !== 'central') return false;
+  const scopeType = (perm && typeof perm.catalogManageType === 'function') ? perm.catalogManageType(session) : 'all';
+  if (!scopeType) return false;
+  if (scopeType === 'all') return true;
+  return approvalTypeOfItem(item) === scopeType;
+}
+
+function assertCatalogManage(session, item) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可维护物资目录');
+  const scopeType = (perm && typeof perm.catalogManageType === 'function') ? perm.catalogManageType(session) : 'all';
+  if (!scopeType) throw new Error('当前账号无权维护物资目录（普通中台只有审批与下单权限）');
+  if (scopeType === 'all') return;
+  if (item && approvalTypeOfItem(item) !== scopeType) {
+    throw new Error('你仅可维护「' + (APPROVAL_TYPE_LABEL[scopeType] || scopeType) + '」类别的物资');
+  }
+}
+
 function assertConfigAdmin(session, action) {
   if (!perm.isConfigAdmin(session)) {
     throw new Error('仅系统管理员可' + action + '（普通中台只有审批与下单权限）');
@@ -348,7 +366,7 @@ function suppliersOf(state) {
 
 // 新增或编辑物资（中台）
 function saveCatalogItem(state, session, payload) {
-  assertConfigAdmin(session, '维护物资目录');
+  assertCatalogManage(session, null);
   const p = payload || {};
   const c = catalogStateOf(state);
   const all = catalogOf(state, { includeDeleted: true });
@@ -386,6 +404,8 @@ function saveCatalogItem(state, session, payload) {
 
   if (isEdit) {
     if (!id || !byId[id]) throw new Error('找不到要修改的物资：' + id);
+    assertCatalogManage(session, byId[id]);
+    assertCatalogManage(session, { category: category, budgetItem: budgetItem });
     delete c.deleted[id];
     // 色卡：传了就按新配置保存，没传就沿用当前生效的，避免编辑其它字段时把色卡清空
     const cur = byId[id];
@@ -419,6 +439,8 @@ function saveCatalogItem(state, session, payload) {
       }
     };
   }
+
+  assertCatalogManage(session, { category: category, budgetItem: budgetItem });
 
   if (!id) {
     const prefix = category === '印刷品物料' ? 'AD' : 'WZ';
@@ -462,7 +484,7 @@ function saveCatalogItem(state, session, payload) {
 
 // 采购权限范围切换（仅运营管理部可设置：'central' 仅中台采购 / 'all' 门店及各部门均可自行下单）
 function setCatalogItemScope(state, session, payload) {
-  assertConfigAdmin(session, '设置物资采购权限');
+  assertCatalogManage(session, null);
   const p = payload || {};
   const map = catalogMapOf(state);
   const c = catalogStateOf(state);
@@ -510,7 +532,7 @@ function setCatalogItemScope(state, session, payload) {
 
 // 上下架切换
 function toggleCatalogItem(state, session, payload) {
-  assertConfigAdmin(session, '上下架物资');
+  assertCatalogManage(session, null);
   const id = String((payload && payload.id) || '').trim();
   const map = catalogMapOf(state);
   const cur = map[id];
@@ -539,7 +561,7 @@ function toggleCatalogItem(state, session, payload) {
 
 // 删除物资：若有未完结订单引用该物资，禁止直接删除（建议先下架）；历史已完成单不受影响
 function deleteCatalogItem(state, session, id) {
-  assertConfigAdmin(session, '删除物资');
+  assertCatalogManage(session, null);
   const targetId = String(id || '').trim();
   const all = catalogOf(state, { includeDeleted: true });
   const item = all.filter(function (x) { return x.id === targetId && !x.deleted; })[0];
@@ -571,7 +593,7 @@ function deleteCatalogItem(state, session, id) {
 
 // 恢复已删除物资
 function restoreCatalogItem(state, session, id) {
-  assertConfigAdmin(session, '恢复物资');
+  assertCatalogManage(session, null);
   const targetId = String(id || '').trim();
   const c = catalogStateOf(state);
   if (!c.deleted[targetId]) throw new Error('该物资未被删除');
@@ -3770,7 +3792,7 @@ function buildOrderExportRows(orders, mode) {
 }
 
 function batchUpdateCatalogItems(state, session, rows) {
-  assertConfigAdmin(session, '批量维护物资目录');
+  assertCatalogManage(session, null);
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) throw new Error('导入列表为空');
   const map = catalogMapOf(state);
@@ -3851,7 +3873,7 @@ module.exports = {
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
   optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
-  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
+  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, canManageCatalogItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
   computeQuote, createStoreOrder, createDepartmentOrders, approveDepartmentGroup,

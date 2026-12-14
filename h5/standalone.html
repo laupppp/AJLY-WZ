@@ -1364,9 +1364,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-14T09:56:01.878Z
+ * 生成时间：2026-12-14T15:27:16.669Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：ee849092231c6cd8
+ * 源文件指纹：6b83c50d8ddd985d
  */
 (function (global) {
   var defs = {};
@@ -1951,6 +1951,24 @@ const SHIPPING_METHODS = {
 // 配置类写入统一权限门槛：物资目录 / 合同上限 / 预算设置 / 审批规则只给配置管理员
 // （真实系统=超管刘鹏，demo=TEST-CENTRAL）。审批流程里的机动预算追加与门店额度调剂
 // 不在这里，仍由所有中台审批人按需使用。
+function canManageCatalogItem(session, item) {
+  if (!session || session.role !== 'central') return false;
+  const scopeType = (perm && typeof perm.catalogManageType === 'function') ? perm.catalogManageType(session) : 'all';
+  if (!scopeType) return false;
+  if (scopeType === 'all') return true;
+  return approvalTypeOfItem(item) === scopeType;
+}
+
+function assertCatalogManage(session, item) {
+  if (!session || session.role !== 'central') throw new Error('仅运营管理部可维护物资目录');
+  const scopeType = (perm && typeof perm.catalogManageType === 'function') ? perm.catalogManageType(session) : 'all';
+  if (!scopeType) throw new Error('当前账号无权维护物资目录（普通中台只有审批与下单权限）');
+  if (scopeType === 'all') return;
+  if (item && approvalTypeOfItem(item) !== scopeType) {
+    throw new Error('你仅可维护「' + (APPROVAL_TYPE_LABEL[scopeType] || scopeType) + '」类别的物资');
+  }
+}
+
 function assertConfigAdmin(session, action) {
   if (!perm.isConfigAdmin(session)) {
     throw new Error('仅系统管理员可' + action + '（普通中台只有审批与下单权限）');
@@ -2276,7 +2294,7 @@ function suppliersOf(state) {
 
 // 新增或编辑物资（中台）
 function saveCatalogItem(state, session, payload) {
-  assertConfigAdmin(session, '维护物资目录');
+  assertCatalogManage(session, null);
   const p = payload || {};
   const c = catalogStateOf(state);
   const all = catalogOf(state, { includeDeleted: true });
@@ -2314,6 +2332,8 @@ function saveCatalogItem(state, session, payload) {
 
   if (isEdit) {
     if (!id || !byId[id]) throw new Error('找不到要修改的物资：' + id);
+    assertCatalogManage(session, byId[id]);
+    assertCatalogManage(session, { category: category, budgetItem: budgetItem });
     delete c.deleted[id];
     // 色卡：传了就按新配置保存，没传就沿用当前生效的，避免编辑其它字段时把色卡清空
     const cur = byId[id];
@@ -2347,6 +2367,8 @@ function saveCatalogItem(state, session, payload) {
       }
     };
   }
+
+  assertCatalogManage(session, { category: category, budgetItem: budgetItem });
 
   if (!id) {
     const prefix = category === '印刷品物料' ? 'AD' : 'WZ';
@@ -2390,7 +2412,7 @@ function saveCatalogItem(state, session, payload) {
 
 // 采购权限范围切换（仅运营管理部可设置：'central' 仅中台采购 / 'all' 门店及各部门均可自行下单）
 function setCatalogItemScope(state, session, payload) {
-  assertConfigAdmin(session, '设置物资采购权限');
+  assertCatalogManage(session, null);
   const p = payload || {};
   const map = catalogMapOf(state);
   const c = catalogStateOf(state);
@@ -2438,7 +2460,7 @@ function setCatalogItemScope(state, session, payload) {
 
 // 上下架切换
 function toggleCatalogItem(state, session, payload) {
-  assertConfigAdmin(session, '上下架物资');
+  assertCatalogManage(session, null);
   const id = String((payload && payload.id) || '').trim();
   const map = catalogMapOf(state);
   const cur = map[id];
@@ -2467,7 +2489,7 @@ function toggleCatalogItem(state, session, payload) {
 
 // 删除物资：若有未完结订单引用该物资，禁止直接删除（建议先下架）；历史已完成单不受影响
 function deleteCatalogItem(state, session, id) {
-  assertConfigAdmin(session, '删除物资');
+  assertCatalogManage(session, null);
   const targetId = String(id || '').trim();
   const all = catalogOf(state, { includeDeleted: true });
   const item = all.filter(function (x) { return x.id === targetId && !x.deleted; })[0];
@@ -2499,7 +2521,7 @@ function deleteCatalogItem(state, session, id) {
 
 // 恢复已删除物资
 function restoreCatalogItem(state, session, id) {
-  assertConfigAdmin(session, '恢复物资');
+  assertCatalogManage(session, null);
   const targetId = String(id || '').trim();
   const c = catalogStateOf(state);
   if (!c.deleted[targetId]) throw new Error('该物资未被删除');
@@ -5698,7 +5720,7 @@ function buildOrderExportRows(orders, mode) {
 }
 
 function batchUpdateCatalogItems(state, session, rows) {
-  assertConfigAdmin(session, '批量维护物资目录');
+  assertCatalogManage(session, null);
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) throw new Error('导入列表为空');
   const map = catalogMapOf(state);
@@ -5779,7 +5801,7 @@ module.exports = {
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
   optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
-  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
+  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, canManageCatalogItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
   computeQuote, createStoreOrder, createDepartmentOrders, approveDepartmentGroup,
@@ -6061,15 +6083,20 @@ function isConfigAdmin(me) {
   return !!me && me.role === 'central' && CONFIG_ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
 }
 
+// 物资目录分管负责人：仅可维护自己负责大类的物资（不可改合同上限、预算与审批规则）
+const CATALOG_OWNER_TYPES = { LiHua: 'community', XieWenTao: 'revenue' };
+function catalogManageType(me) {
+  if (!me || me.role !== 'central') return '';
+  if (isConfigAdmin(me)) return 'all';
+  return CATALOG_OWNER_TYPES[String(me.id || '')] || '';
+}
+
 function can(me, cap) {
   if (!me || !me.role) return false;
   // 全量订单查看：仅超管具备，不随角色开放。
   if (cap === 'order.viewAll') return isAdmin(me);
-  // 物资目录维护、合同上限、预算设置、审批规则配置属于"配置类"权限，
-  // 只给配置管理员（真实系统=超管）。普通中台（各合同审批人）即使 role=central 也不能改，
-  // 避免审批人改动自己审批所依据的物资、价格与预算。
-  // 审批流程里的机动池追加 / 门店额度调剂不在这些能力内，审批人仍可正常核定。
-  if (cap === 'catalog.manage' || cap === 'budget.config') return isConfigAdmin(me);
+  if (cap === 'budget.config') return isConfigAdmin(me);
+  if (cap === 'catalog.manage') return !!catalogManageType(me);
   return caps(me.role).indexOf(cap) >= 0;
 }
 
@@ -6125,7 +6152,7 @@ function guard(me, cap, redirectHome) {
 
 module.exports = {
   CAPS, ROLE_META, TABS, ENTRY_META, ADMIN_IDS,
-  caps, can, isAdmin, isConfigAdmin, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
+  caps, can, isAdmin, isConfigAdmin, catalogManageType, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
 };
 
 });
@@ -13471,9 +13498,12 @@ module.exports = {
     let state = ctx.state;
     const sync = function () { state = Store.loadState(); };
 
-    // 账号权限维护仅系统管理员（刘鹏）可见；服务端另有强校验，前端仅做入口隐藏
+    // 账号权限维护仅系统管理员（刘鹏）可见；普通分管负责人（李华/谢文涛）仅可见物资目录
     const isAdmin = me && me.id === 'LiuPeng';
-    const TABS_ALL = ['catalog', 'contracts', 'rules', 'addresses', 'notify'].concat(isAdmin ? ['accounts'] : []);
+    const isConfigAdmin = perm.isConfigAdmin ? perm.isConfigAdmin(me) : isAdmin;
+    const TABS_ALL = isConfigAdmin
+      ? ['catalog', 'contracts', 'rules', 'addresses', 'notify'].concat(isAdmin ? ['accounts'] : [])
+      : ['catalog'];
     let tab = TABS_ALL.indexOf(r.query.tab) >= 0 ? r.query.tab : 'catalog';
     let catFilter = 'all';
     let statusFilter = 'live';
@@ -13502,10 +13532,10 @@ module.exports = {
           '<div class="con-bar-top">' +
             '<div class="ord-tabs" id="con-tabs">' +
               '<button type="button" class="ord-tab' + (tab === 'catalog' ? ' on' : '') + '" data-tab="catalog">物资目录</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'contracts' ? ' on' : '') + '" data-tab="contracts">合同上限</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'rules' ? ' on' : '') + '" data-tab="rules">审批规则</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'addresses' ? ' on' : '') + '" data-tab="addresses">收货地址</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'notify' ? ' on' : '') + '" data-tab="notify">供应商通知</button>' +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'contracts' ? ' on' : '') + '" data-tab="contracts">合同上限</button>' : '') +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'rules' ? ' on' : '') + '" data-tab="rules">审批规则</button>' : '') +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'addresses' ? ' on' : '') + '" data-tab="addresses">收货地址</button>' : '') +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'notify' ? ' on' : '') + '" data-tab="notify">供应商通知</button>' : '') +
               (isAdmin ? '<button type="button" class="ord-tab' + (tab === 'accounts' ? ' on' : '') + '" data-tab="accounts">账号权限</button>' : '') +
             '</div>' +
             (summaryHtml ? '<div class="con-summary">' + summaryHtml + '</div>' : '') +
@@ -13701,7 +13731,9 @@ module.exports = {
     }
 
     function catalogStats() {
-      const all = domain.catalogOf(state, { includeDeleted: true });
+      const all = domain.catalogOf(state, { includeDeleted: true }).filter(function (p) {
+        return !domain.canManageCatalogItem || domain.canManageCatalogItem(me, p);
+      });
       const live = all.filter(function (p) { return !p.deleted; });
       const active = live.filter(function (p) { return p.enabled !== false; });
       const off = live.filter(function (p) { return p.enabled === false; });

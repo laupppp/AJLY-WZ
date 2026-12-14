@@ -14,9 +14,12 @@
     let state = ctx.state;
     const sync = function () { state = Store.loadState(); };
 
-    // 账号权限维护仅系统管理员（刘鹏）可见；服务端另有强校验，前端仅做入口隐藏
+    // 账号权限维护仅系统管理员（刘鹏）可见；普通分管负责人（李华/谢文涛）仅可见物资目录
     const isAdmin = me && me.id === 'LiuPeng';
-    const TABS_ALL = ['catalog', 'contracts', 'rules', 'addresses', 'notify'].concat(isAdmin ? ['accounts'] : []);
+    const isConfigAdmin = perm.isConfigAdmin ? perm.isConfigAdmin(me) : isAdmin;
+    const TABS_ALL = isConfigAdmin
+      ? ['catalog', 'contracts', 'rules', 'addresses', 'notify'].concat(isAdmin ? ['accounts'] : [])
+      : ['catalog'];
     let tab = TABS_ALL.indexOf(r.query.tab) >= 0 ? r.query.tab : 'catalog';
     let catFilter = 'all';
     let statusFilter = 'live';
@@ -45,10 +48,10 @@
           '<div class="con-bar-top">' +
             '<div class="ord-tabs" id="con-tabs">' +
               '<button type="button" class="ord-tab' + (tab === 'catalog' ? ' on' : '') + '" data-tab="catalog">物资目录</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'contracts' ? ' on' : '') + '" data-tab="contracts">合同上限</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'rules' ? ' on' : '') + '" data-tab="rules">审批规则</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'addresses' ? ' on' : '') + '" data-tab="addresses">收货地址</button>' +
-              '<button type="button" class="ord-tab' + (tab === 'notify' ? ' on' : '') + '" data-tab="notify">供应商通知</button>' +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'contracts' ? ' on' : '') + '" data-tab="contracts">合同上限</button>' : '') +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'rules' ? ' on' : '') + '" data-tab="rules">审批规则</button>' : '') +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'addresses' ? ' on' : '') + '" data-tab="addresses">收货地址</button>' : '') +
+              (isConfigAdmin ? '<button type="button" class="ord-tab' + (tab === 'notify' ? ' on' : '') + '" data-tab="notify">供应商通知</button>' : '') +
               (isAdmin ? '<button type="button" class="ord-tab' + (tab === 'accounts' ? ' on' : '') + '" data-tab="accounts">账号权限</button>' : '') +
             '</div>' +
             (summaryHtml ? '<div class="con-summary">' + summaryHtml + '</div>' : '') +
@@ -244,7 +247,9 @@
     }
 
     function catalogStats() {
-      const all = domain.catalogOf(state, { includeDeleted: true });
+      const all = domain.catalogOf(state, { includeDeleted: true }).filter(function (p) {
+        return !domain.canManageCatalogItem || domain.canManageCatalogItem(me, p);
+      });
       const live = all.filter(function (p) { return !p.deleted; });
       const active = live.filter(function (p) { return p.enabled !== false; });
       const off = live.filter(function (p) { return p.enabled === false; });

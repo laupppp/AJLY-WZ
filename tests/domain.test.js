@@ -1057,32 +1057,42 @@ test('26. 审批记录可回看：只列出本人审批决定，按时间倒序�
   ])).length, 1, '无订单号的无序记录被过滤');
 });
 
-test('27. 配置权限收紧：普通中台只能审批下单，物资/合同/预算/规则维护仅配置管理员', () => {
+test('27. 配置权限分级：李华/谢文涛仅可维护各自负责大类的物资，预算/合同/规则仍仅超管', () => {
   const perm = require('../miniprogram/utils/perm');
   const st = clone(SEED_STATE);
   const liHua = { id: 'LiHua', name: '李华', role: 'central', department: '运营管理部', stores: [] };
+  const xie = { id: 'XieWenTao', name: '谢文涛', role: 'central', department: '运营管理部', stores: [] };
+  const wang = { id: 'WangJieShu', name: '王洁舒', role: 'central', department: '运营管理部', stores: [] };
   const admin = { id: 'LiuPeng', name: '刘鹏', role: 'central', department: '运营管理部', stores: [] };
 
-  // 配置能力：普通中台 all false，超管 all true
-  ['catalog.manage', 'budget.config'].forEach(function (cap) {
-    assert.equal(perm.can(liHua, cap), false, cap + ' 不应开放给普通中台');
-    assert.equal(perm.can(admin, cap), true, cap + ' 应开放给超管');
-  });
+  assert.equal(perm.can(liHua, 'catalog.manage'), true);
+  assert.equal(perm.can(xie, 'catalog.manage'), true);
+  assert.equal(perm.can(wang, 'catalog.manage'), false);
+  assert.equal(perm.can(liHua, 'budget.config'), false);
+  assert.equal(perm.can(xie, 'budget.config'), false);
+  assert.equal(perm.can(admin, 'catalog.manage'), true);
+  assert.equal(perm.can(admin, 'budget.config'), true);
+
   // 审批 / 下单 / 看数据能力不受影响
   assert.equal(perm.can(liHua, 'approve'), true);
   assert.equal(perm.can(liHua, 'order.create'), true);
   assert.equal(perm.can(liHua, 'stats'), true);
 
-  // 首页入口：普通中台看不到操作台与预算设置
+  // 首页入口：李华/谢文涛有操作台（仅物资目录），无预算设置；王洁舒两者皆无
   const keysLi = perm.homeEntries(liHua).map(function (e) { return e.key; });
-  assert.ok(keysLi.indexOf('console') < 0, '普通中台不应有中台操作台入口');
-  assert.ok(keysLi.indexOf('budget') < 0, '普通中台不应有预算设置入口');
+  assert.ok(keysLi.indexOf('console') >= 0, '李华应有操作台入口');
+  assert.ok(keysLi.indexOf('budget') < 0, '李华不应有预算设置入口');
+  const keysWang = perm.homeEntries(wang).map(function (e) { return e.key; });
+  assert.ok(keysWang.indexOf('console') < 0 && keysWang.indexOf('budget') < 0);
   const keysAdmin = perm.homeEntries(admin).map(function (e) { return e.key; });
   assert.ok(keysAdmin.indexOf('console') >= 0 && keysAdmin.indexOf('budget') >= 0);
 
-  // 后端动作：普通中台被拦截；注意 adjustFlex / transferStoreBudget 属审批动作，仍放开
-  assert.throws(() => domain.saveCatalogItem(st, liHua, { name: 'X', price: 1 }), /仅系统管理员/);
-  assert.throws(() => domain.batchUpdateCatalogItems(st, liHua, [{ name: 'X', price: 1 }]), /仅系统管理员/);
+  // 后端动作：王洁舒被拦截；李华可维护社群活动物资但不能维护印刷品/增值服务
+  assert.throws(() => domain.saveCatalogItem(st, wang, { name: 'X', category: '社群活动物资', price: 1, supplier: '运营物资供应商（演示）' }), /无权维护/);
+  assert.throws(() => domain.saveCatalogItem(st, liHua, { name: 'X', category: '印刷品物料', price: 10, supplier: '广告印刷供应商（待确认）' }), /仅可维护「社群活动物资」/);
+  const okLi = domain.saveCatalogItem(st, liHua, { name: '社群气球套装', category: '社群活动物资', price: 28, unit: '套', supplier: '运营物资供应商（演示）' });
+  assert.equal(okLi.created, true);
+  assert.throws(() => domain.saveCatalogItem(st, xie, { name: 'X', category: '社群活动物资', price: 10, supplier: '运营物资供应商（演示）' }), /仅可维护「增值服务」/);
   assert.throws(() => domain.saveContract(st, liHua, { supplier: 'S', total: 1 }), /仅系统管理员/);
   assert.throws(() => domain.saveBudgetConfig(st, liHua, {}), /仅系统管理员/);
   assert.throws(() => domain.saveApprovalConfig(st, liHua, {}), /仅系统管理员/);

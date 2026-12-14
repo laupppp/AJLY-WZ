@@ -119,15 +119,20 @@ function isConfigAdmin(me) {
   return !!me && me.role === 'central' && CONFIG_ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
 }
 
+// 物资目录分管负责人：仅可维护自己负责大类的物资（不可改合同上限、预算与审批规则）
+const CATALOG_OWNER_TYPES = { LiHua: 'community', XieWenTao: 'revenue' };
+function catalogManageType(me) {
+  if (!me || me.role !== 'central') return '';
+  if (isConfigAdmin(me)) return 'all';
+  return CATALOG_OWNER_TYPES[String(me.id || '')] || '';
+}
+
 function can(me, cap) {
   if (!me || !me.role) return false;
   // 全量订单查看：仅超管具备，不随角色开放。
   if (cap === 'order.viewAll') return isAdmin(me);
-  // 物资目录维护、合同上限、预算设置、审批规则配置属于"配置类"权限，
-  // 只给配置管理员（真实系统=超管）。普通中台（各合同审批人）即使 role=central 也不能改，
-  // 避免审批人改动自己审批所依据的物资、价格与预算。
-  // 审批流程里的机动池追加 / 门店额度调剂不在这些能力内，审批人仍可正常核定。
-  if (cap === 'catalog.manage' || cap === 'budget.config') return isConfigAdmin(me);
+  if (cap === 'budget.config') return isConfigAdmin(me);
+  if (cap === 'catalog.manage') return !!catalogManageType(me);
   return caps(me.role).indexOf(cap) >= 0;
 }
 
@@ -183,5 +188,5 @@ function guard(me, cap, redirectHome) {
 
 module.exports = {
   CAPS, ROLE_META, TABS, ENTRY_META, ADMIN_IDS,
-  caps, can, isAdmin, isConfigAdmin, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
+  caps, can, isAdmin, isConfigAdmin, catalogManageType, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
 };
