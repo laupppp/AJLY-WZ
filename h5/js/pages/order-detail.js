@@ -251,9 +251,11 @@
       const catMap = domain.catalogMapOf(state);
       const validItems = [];
       let skipped = 0;
+      let priceChanged = 0;
       (order.items || []).forEach(function (x) {
         const p = catMap[x.id] || BIZ.domain.CATALOG_BY_ID[x.id];
         if (!p || p.deleted || p.enabled === false || !domain.canActorBuyItem(p, me)) { skipped++; return; }
+        if (Math.abs(Number(p.price || 0) - Number(x.price || 0)) > 0.009) priceChanged++;
         validItems.push({ product: p, qty: Number(x.qty || 1) });
       });
       if (!validItems.length) {
