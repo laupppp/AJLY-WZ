@@ -357,6 +357,7 @@
               '<td>' +
                 '<div class="cat1-name">' + UI.esc(p.name) + scopeBadge + '</div>' +
                 (p.spec ? '<div class="cat1-spec">' + UI.esc(p.spec) + '</div>' : '') +
+                (p.note ? '<div class="cat1-spec" style="color:var(--muted-2)">' + UI.esc(p.note) + '</div>' : '') +
                 (isTiered ? '<div class="activity-tier" style="margin-top:6px">' +
                   '<select class="ord-sel" style="max-width:260px;height:28px;font-size:12px" id="tier-' + UI.esc(entry.key) + '" data-activity-tier="' + UI.esc(entry.key) + '">' +
                   entry.variants.map(function (v) {

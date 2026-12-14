@@ -176,11 +176,22 @@
     const history = domain.approvalHistory(state, me, auditSource);
     let view = 'pending';
     let decFilter = '';
+    let histKeyword = '';
+
+    function filteredHistory() {
+      const kw = histKeyword.trim().toLowerCase();
+      return history.filter(function (x) {
+        if (decFilter && x.decision !== decFilter) return false;
+        if (!kw) return true;
+        const hay = [x.orderId, x.store, x.department, x.stageLabel, x.note, x.role].join(' ').toLowerCase();
+        return hay.indexOf(kw) >= 0;
+      });
+    }
 
     function renderHistory() {
       const host = root.querySelector('#ap-history-list');
       if (!host) return;
-      const rows = history.filter(function (x) { return !decFilter || x.decision === decFilter; });
+      const rows = filteredHistory();
       root.querySelectorAll('[data-dec]').forEach(function (b) {
         b.classList.toggle('on', b.dataset.dec === decFilter);
       });
@@ -205,7 +216,7 @@
     }
 
     function exportHistory() {
-      const rows = history.filter(function (x) { return !decFilter || x.decision === decFilter; });
+      const rows = filteredHistory();
       if (!rows.length) { UI.toast('当前筛选下暂无可导出的审批记录', 'warn'); return; }
       const headers = ['审批时间', '订单号', '采购类型', '门店/部门', '金额(元)', '审批节点', '审批决定', '审批意见', '审批身份'];
       const body = rows.map(function (x) {
@@ -250,14 +261,18 @@
     }
 
     root.innerHTML =
-      '<div class="ap-tabs" id="ap-tabs">' +
-        '<button type="button" class="on" data-v="pending">待我审批 <span>' + totalCount + '</span></button>' +
-        '<button type="button" data-v="history">审批记录 <span>' + history.length + '</span></button>' +
+      '<div class="con-bar" style="margin-bottom:12px">' +
+        '<div class="con-bar-top">' +
+          '<div class="ord-tabs" id="ap-tabs">' +
+            '<button type="button" class="ord-tab on" data-v="pending">待我审批 <span class="n">' + totalCount + '</span></button>' +
+            '<button type="button" class="ord-tab" data-v="history">审批记录 <span class="n">' + history.length + '</span></button>' +
+          '</div>' +
+          '<div class="con-summary">' + UI.esc(BIZ.perm.roleMeta(me.role).duty) + '</div>' +
+        '</div>' +
       '</div>' +
       '<div id="ap-panel-pending">' +
       '<div class="between wrap" style="margin-bottom:10px;gap:8px">' +
-        '<div><div class="section-title">待我审批</div>' +
-        '<div class="tiny muted mt4">' + UI.esc(BIZ.perm.roleMeta(me.role).duty) + '</div></div>' +
+        '<div><div class="section-title">待我审批</div></div>' +
         '<div class="row wrap" style="gap:6px">' +
           '<span id="ap-batch-host"></span>' +
           (totalCount ? '<button class="btn ghost sm" type="button" id="ap-expand-all">全部展开明细</button>' : '') +
@@ -296,10 +311,15 @@
             '<button class="btn ghost sm" type="button" id="ap-history-export">' + UI.icon('download', 'xs') + ' 导出审批记录</button>' +
           '</div>' +
         '</div>' +
-        '<div class="ap-dec-row">' +
-          '<button type="button" class="on" data-dec="">全部</button>' +
-          '<button type="button" data-dec="通过">已通过</button>' +
-          '<button type="button" data-dec="驳回">已驳回</button>' +
+        '<div class="row wrap mb12" style="gap:8px;align-items:center">' +
+          '<div class="cat1-search" style="background:#fff;max-width:260px">' + UI.icon('search', 'xs') +
+            '<input id="ap-hist-q" type="search" placeholder="搜索单号 / 门店 / 审批意见" autocomplete="off">' +
+          '</div>' +
+          '<div class="ap-dec-row" style="margin:0">' +
+            '<button type="button" class="on" data-dec="">全部</button>' +
+            '<button type="button" data-dec="通过">已通过</button>' +
+            '<button type="button" data-dec="驳回">已驳回</button>' +
+          '</div>' +
         '</div>' +
         '<div id="ap-history-list"></div>' +
       '</div>' +
@@ -339,6 +359,11 @@
       decFilter = btn.dataset.dec;
       renderHistory();
     });
+    const histQ = root.querySelector('#ap-hist-q');
+    if (histQ) histQ.addEventListener('input', UI.debounce(function () {
+      histKeyword = histQ.value;
+      renderHistory();
+    }, 180));
     const apHistExport = root.querySelector('#ap-history-export');
     if (apHistExport) apHistExport.onclick = exportHistory;
 
