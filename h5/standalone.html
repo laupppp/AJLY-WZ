@@ -12065,14 +12065,12 @@ module.exports = {
 
         '<div class="ov-grid">' +
           '<div class="ov-card">' +
-            '<div class="ov-card-h">预算执行率 <span class="ov-hint">' + budgets.length + ' 家门店</span></div>' +
-            '<div class="ov-donut-row">' + donut(bUsed, bTotal, PALETTE.brand) +
-              '<div class="ov-legend">' +
-                '<div><i style="background:' + PALETTE.brand + '"></i>已占用 <b>¥' + UI.money(bUsed) + '</b></div>' +
-                '<div><i style="background:#eef2f7"></i>可用 <b>¥' + UI.money(Math.max(0, bTotal - bUsed)) + '</b></div>' +
-                '<div class="ov-legend-total">总额度 ¥' + UI.money(bTotal) + '</div>' +
-              '</div>' +
-            '</div>' +
+            '<div class="ov-card-h">各类预算使用情况 <span class="ov-hint">' + budgets.length + ' 家门店 · 总占用 ' + (bTotal > 0 ? Math.round(bUsed / bTotal * 100) : 0) + '%</span></div>' +
+            (subjects.length ? subjects.map(function (s) {
+              const pct = s.budget > 0 ? Math.round(s.used / s.budget * 100) : 0;
+              const c = pct >= 90 ? 'var(--bad)' : pct >= 80 ? PALETTE.warn : (PALETTE[s.key] || PALETTE.brand);
+              return hbar(s.name, s.used, s.budget || subjectMax, c, '额度 ¥' + UI.money(s.budget) + ' · 剩余 ¥' + UI.money(Math.max(0, s.budget - s.used)) + ' · 占用 ' + pct + '%');
+            }).join('') : '<div class="ch-empty">暂无预算科目数据</div>') +
           '</div>' +
 
           '<div class="ov-card">' +
