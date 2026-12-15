@@ -64,11 +64,12 @@ const REVENUE_APPROVAL_DEFAULT = {
 };
 
 // 门店下单：战区负责人审核通过后，按物料合同类型指定中台审批人。
-// 客诉维护物资不指定专人（任意中台可审），沿用原中台流程。
+// 客诉维护物资预算内由战区审核即发货、无需中台；超预算由指定中台账号（默认刘鹏）核定。
 // 账号 ID 与 users.json / grants.json 保持一致，可在中台操作台「审批规则配置」里维护。
 const CONTRACT_APPROVAL_DEFAULT = {
   print: 'LiuPeng',      // 印刷品物料（印刷品物料合同）→ 运营管理部刘鹏
-  community: 'LiHua'     // 社群活动物资 → 李华
+  community: 'LiHua',    // 社群活动物资 → 李华
+  customer: 'LiuPeng'    // 客诉维护物资超预算核定 → 刘鹏（暂定，可在此调整）
 };
 
 module.exports = { APPROVAL_DEFAULT, APPROVAL_LIMITS, CONTRACTS_DEFAULT, REVENUE_APPROVAL_DEFAULT, CONTRACT_APPROVAL_DEFAULT };

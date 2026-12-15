@@ -212,10 +212,10 @@ footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:v
   <!-- 3 -->
   <section id="s3">
     <h2><span class="num">3</span>业务流程全链路 <span class="en">WORKFLOW</span></h2>
-    <p class="lead">一张订单从生成到锁定，要经过下单 → 审批 → 配送 → 验收 → 结算 → 对账六个阶段。所有门店单统一走「战区负责人 → 中台按物料类型审批 → 供应商」两步，审批只看物料合同类型，与订单金额无关。</p>
+    <p class="lead">一张订单从生成到锁定，要经过下单 → 审批 → 配送 → 验收 → 结算 → 对账六个阶段。所有门店单先过战区负责人；客诉维护物资预算内由战区审核即发货、超预算才转指定中台（默认刘鹏）核定，其余按物料合同类型由指定中台审批后转供应商。审批只看物料合同类型，与订单金额无关。</p>
     <div class="chain">
       <div class="row"><span class="tag">下单</span><span>门店/部门选货结算 → 提交，进入 <code>order-review</code> 待战区审核；一张单只能包含同一类物料，混单需分开下单</span></div>
-      <div class="row"><span class="tag g">审批</span><span>第一关战区负责人审核（所有门店单必经，含增值服务）；第二关 <code>central-approval</code> / <code>revenue-approval</code> 按物料类型由指定中台账号审批，超预算订单在这一步一并核定追加额度</span></div>
+      <div class="row"><span class="tag g">审批</span><span>第一关战区负责人审核（所有门店单必经，含增值服务）；客诉维护物资预算内单到此发货，超预算单由指定中台（默认刘鹏）核定追加额度；印刷品/社群活动/增值服务走第二关 <code>central-approval</code> / <code>revenue-approval</code> 由指定中台账号审批</span></div>
       <div class="row"><span class="tag o">配送</span><span>供应商接单 → 备货 <code>preparing</code> → 发货 <code>delivering</code></span></div>
       <div class="row"><span class="tag p">验收</span><span>门店逐品填合格数量、拍照留证；全部验收完成 → 待结算，部分验收 → 可短收结案</span></div>
       <div class="row"><span class="tag">结算</span><span>门店填报结算金额（与实收不符须写原因）→ 供应商确认 → <code>accepted</code> 待对账</span></div>
@@ -228,7 +228,7 @@ footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:v
       <tbody>
         <tr><td>印刷品物料</td><td>战区负责人 → 刘鹏 → 供应商</td><td>印刷品物料合同；定制画面源文件随邮件附上</td></tr>
         <tr><td>社群活动物资</td><td>战区负责人 → 李华 → 供应商</td><td>社群活动预算项</td></tr>
-        <tr><td>客诉维护物资</td><td>战区负责人 → 运营管理部 → 供应商</td><td>不指定专人，任意中台账号可审</td></tr>
+        <tr><td>客诉维护物资</td><td>战区负责人 → 供应商（超预算加指定中台核定）</td><td>预算内战区审核即发货；超预算由指定中台（默认刘鹏）核定追加额度，其他中台账号无权处理</td></tr>
         <tr><td>增值服务</td><td>战区负责人 → 谢文涛 → 供应商</td><td>创收采购，不占门店预算；同样先过战区</td></tr>
         <tr><td>部门采购</td><td>运营管理部统一确认（中台自采直发）</td><td>不设部门预算，受供应商合同总额上限控制</td></tr>
         <tr><td>超「科目可用 + 机动池」上限</td><td><span class="pill p-red">直接拦截</span></td><td>无法提交，需拆分或转专项采购</td></tr>

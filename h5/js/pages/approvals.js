@@ -252,7 +252,7 @@
       if (!listHost) return;
       const hasGroups = Object.keys(deptGroups).length > 0 && !apZone && !apStore && !apCat;
       if (!curSingle.length && !hasGroups) {
-        listHost.innerHTML = UI.empty('✅', totalCount ? '当前筛选条件下暂无待审单' : '没有待审批事项', totalCount ? '可切换战区、门店或类别筛选' : '门店单先过战区，再按物料类型流转到对应中台审批人');
+        listHost.innerHTML = UI.empty('✅', totalCount ? '当前筛选条件下暂无待审单' : '没有待审批事项', totalCount ? '可切换战区、门店或类别筛选' : '客诉物资预算内战区审完即发货；其余先过战区再按物料类型流转中台');
       } else {
         listHost.innerHTML =
           (hasGroups ? Object.keys(deptGroups).map(function (gid) { return groupCard(gid, deptGroups[gid]); }).join('') : '') +
@@ -323,9 +323,10 @@
         '</div>' +
         '<div id="ap-history-list"></div>' +
       '</div>' +
-      '<div class="note-box mt16">审批规则：所有门店下单一律先由<b>战区负责人</b>审核，再按物料合同类型交中台审批 —— ' +
+      '<div class="note-box mt16">审批规则：所有门店下单先由<b>战区负责人</b>审核 —— ' +
+        '客诉维护物资<b>预算内由战区审核即发货</b>，超预算仅由<b>' + UI.esc(domain.approverName(ac.customerApprover)) + '</b>核定；' +
         '印刷品物料由<b>' + UI.esc(domain.approverName(ac.printApprover)) + '</b>审批，社群活动物资由<b>' +
-        UI.esc(domain.approverName(ac.communityApprover)) + '</b>审批，客诉维护物资由运营管理部审批；' +
+        UI.esc(domain.approverName(ac.communityApprover)) + '</b>审批，' +
         '增值服务由<b>' + UI.esc(domain.approverName(ac.revenueApprover)) + '</b>审批（也先过战区）。' +
         '金额分档仅用于预算核算，不再决定审批跳级；一张订单只能包含同一类物料，请分开下单。' +
         (BIZ.perm.can(me, 'catalog.manage') ? ' <a href="#/console?tab=rules" style="color:var(--brand);font-weight:600">去中台操作台维护审批人 →</a>' : '') +

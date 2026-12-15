@@ -1189,14 +1189,16 @@
       const ac = domain.approvalConfigOf(state);
       return '<div class="card card-pad">' +
           '<div class="section-title mb8">门店下单审批人</div>' +
-          '<div class="small muted mb12">所有门店下单一律先经战区负责人审核，再按物料合同类型交对应中台账号审批；金额分档不再决定审批跳级。请填写账号 ID（与系统账号一致）。</div>' +
+          '<div class="small muted mb12">所有门店下单先经战区负责人审核；客诉维护物资预算内由战区审核即发货、超预算由指定中台账号核定，其余按物料合同类型交对应中台账号审批。金额分档不再决定审批跳级。请填写账号 ID（与系统账号一致）。</div>' +
           '<div class="field"><div class="label">印刷品物料审批人（账号 ID）</div>' +
             '<input class="input" id="r-print" value="' + UI.esc(ac.printApprover) + '" placeholder="LiuPeng"></div>' +
           '<div class="field mt8"><div class="label">社群活动物资审批人（账号 ID）</div>' +
             '<input class="input" id="r-community" value="' + UI.esc(ac.communityApprover) + '" placeholder="LiHua"></div>' +
+          '<div class="field mt8"><div class="label">客诉超预算审批人（账号 ID）</div>' +
+            '<input class="input" id="r-customer" value="' + UI.esc(ac.customerApprover) + '" placeholder="LiuPeng"></div>' +
           '<div class="field mt8"><div class="label">增值服务审批人（账号 ID）</div>' +
             '<input class="input" id="r-revenue" value="' + UI.esc(ac.revenueApprover) + '" placeholder="XieWenTao"></div>' +
-          '<div class="small muted mt8">客诉维护物资不指定专人，任意中台账号可审批；一张订单只能包含同一类物料，混单请分开下单。</div>' +
+          '<div class="small muted mt8">客诉维护物资预算内战区审核即发货；超预算仅由上方的客诉超预算审批人（默认刘鹏）核定，其他中台账号无权处理。一张订单只能包含同一类物料，混单请分开下单。</div>' +
         '</div>' +
 
         '<div class="card card-pad mt12">' +
@@ -1483,6 +1485,7 @@
             return domain.saveApprovalConfig(st, ses, {
               printApprover: root.querySelector('#r-print').value.trim(),
               communityApprover: root.querySelector('#r-community').value.trim(),
+              customerApprover: root.querySelector('#r-customer').value.trim(),
               revenueApprover: root.querySelector('#r-revenue').value.trim(),
               supplierEmailMode: root.querySelector('#r-supplier-email-mode').checked,
               supplierMailDigest: root.querySelector('#r-mail-digest').checked,

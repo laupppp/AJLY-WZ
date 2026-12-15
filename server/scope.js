@@ -12,6 +12,7 @@
 'use strict';
 
 const perm = require('../miniprogram/utils/perm');
+const { CONTRACT_APPROVAL_DEFAULT } = require('../miniprogram/data/rules');
 const isAdmin = perm.isAdmin;
 
 function asSet(arr) {
@@ -20,7 +21,7 @@ function asSet(arr) {
 
 /* 该订单是否正等待该中台账号审批（口径与 domain.pendingApprovals 一致）。
  * 放行这些单，普通中台才能完成自己的审批工作。 */
-function centralApprovable(o, profile) {
+function centralApprovable(o, profile, state) {
   const me = String(profile.id || '');
   const status = o.status;
   // 历史节点统一由中台收口：不再按金额档位区分可见与可审批
@@ -29,9 +30,13 @@ function centralApprovable(o, profile) {
   if (status === 'revenue-approval') {
     return me && String(o.revenueApprover || '') === me;
   }
-  // 合同分流审批：指定人，或客诉类任意中台
+  // 合同分流审批：指定人；客诉历史单（无指定人）按当前客诉审批人（默认刘鹏）校验
+  // 客诉预算内在战区节点已直发，不会到这里；超预算单不再对任意中台放行。
   if (status === 'central-approval') {
-    return !o.approvalAssignee || (me && String(o.approvalAssignee) === me);
+    const configured = (state && state.approvalConfig && state.approvalConfig.customerApprover) ||
+      CONTRACT_APPROVAL_DEFAULT.customer;
+    const expected = String(o.approvalAssignee || configured || '');
+    return !!(me && expected && String(expected) === me);
   }
   return false;
 }
@@ -63,7 +68,7 @@ function visibleOrderIds(state, profile) {
     orders.forEach(function (o) {
       if (!o || !o.id) return;
       const submittedByMe = me && String(o.submittedBy || '') === me;
-      if (submittedByMe || approvedIds.has(String(o.id)) || centralApprovable(o, profile)) ids.add(o.id);
+      if (submittedByMe || approvedIds.has(String(o.id)) || centralApprovable(o, profile, state)) ids.add(o.id);
     });
     return ids;
   }

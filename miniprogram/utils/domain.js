@@ -70,14 +70,14 @@ function revenueApproverOf(state) {
   return String(raw).trim() || REVENUE_APPROVAL_DEFAULT.approver;
 }
 
-/* ------------------- 物料合同类型审批（战区审核后的第二关） -------------------
- * 所有门店下单一律先过战区负责人，再按订单物料所属合同/科目找中台审批人：
+/* ------------------- 物料合同类型审批（战区审核后的分流） -------------------
+ * 所有门店下单一律先过战区负责人，通过后按订单物料所属合同/科目分流：
+ *   客诉维护物资（customer）→ 预算内：战区审核即终审、直接发货；超预算：转指定中台（默认刘鹏）核定追加预算
  *   印刷品物料（marketing / 印刷品物料合同）→ 刘鹏
  *   社群活动物资（community）→ 李华
- *   客诉维护物资（customer）→ 不指定专人，任意中台可审
  *   增值服务（revenue）→ 谢文涛（沿用 revenue-approval 节点）
  * 一张订单只允许一种类型：混单在试算时直接拦截，避免一张单要两个人批。
- * 历史订单没有 approvalType / approvalAssignee，按客诉类（任意中台）兼容。
+ * 历史订单没有 approvalType / approvalAssignee，按客诉类兼容。
  */
 const APPROVAL_TYPE_LABEL = {
   print: '印刷品物料', community: '社群活动物资', customer: '客诉维护物资', revenue: '增值服务'
@@ -112,15 +112,17 @@ function contractApproverConfig(state) {
   const raw = (state && state.approvalConfig) || {};
   return {
     print: String(raw.printApprover || CONTRACT_APPROVAL_DEFAULT.print).trim() || CONTRACT_APPROVAL_DEFAULT.print,
-    community: String(raw.communityApprover || CONTRACT_APPROVAL_DEFAULT.community).trim() || CONTRACT_APPROVAL_DEFAULT.community
+    community: String(raw.communityApprover || CONTRACT_APPROVAL_DEFAULT.community).trim() || CONTRACT_APPROVAL_DEFAULT.community,
+    customer: String(raw.customerApprover || CONTRACT_APPROVAL_DEFAULT.customer).trim() || CONTRACT_APPROVAL_DEFAULT.customer
   };
 }
+function customerApproverOf(state) { return contractApproverConfig(state).customer; }
 function approvalAssigneeOf(state, type) {
   if (type === 'revenue') return revenueApproverOf(state);
   const cfg = contractApproverConfig(state);
   if (type === 'print') return cfg.print;
   if (type === 'community') return cfg.community;
-  return '';   // 客诉维护物资：任意中台可审
+  return cfg.customer; // 客诉维护物资：预算内战区直发（不需要中台）；超预算由指定中台账号核定
 }
 
 // 印刷品定制信息：尺寸、工艺备注、画面文件引用。挂在订单顶层按物料 id 索引，
@@ -636,7 +638,8 @@ function approvalConfigOf(state) {
       : APPROVAL_DEFAULT.supplierMailDigestHour,
     revenueApprover: revenueApproverOf(state),
     printApprover: contractApproverConfig(state).print,
-    communityApprover: contractApproverConfig(state).community
+    communityApprover: contractApproverConfig(state).community,
+    customerApprover: customerApproverOf(state)
   };
 }
 
@@ -668,7 +671,8 @@ function saveApprovalConfig(state, session, payload) {
       : Math.max(0, Math.min(23, Math.round(Number(p.supplierMailDigestHour) || 0))),
     revenueApprover: p.revenueApprover === undefined ? cur.revenueApprover : String(p.revenueApprover).trim().slice(0, 60) || cur.revenueApprover,
     printApprover: p.printApprover === undefined ? cur.printApprover : String(p.printApprover).trim().slice(0, 60) || cur.printApprover,
-    communityApprover: p.communityApprover === undefined ? cur.communityApprover : String(p.communityApprover).trim().slice(0, 60) || cur.communityApprover
+    communityApprover: p.communityApprover === undefined ? cur.communityApprover : String(p.communityApprover).trim().slice(0, 60) || cur.communityApprover,
+    customerApprover: p.customerApprover === undefined ? cur.customerApprover : String(p.customerApprover).trim().slice(0, 60) || cur.customerApprover
   };
   const now = new Date().toISOString();
   return {
@@ -676,9 +680,11 @@ function saveApprovalConfig(state, session, payload) {
     audit: {
       orderId: '', kind: 'rules', stage: 'rules-save', decision: '更新审批规则',
       role: '运营管理部（' + session.id + '）', from: '', to: '',
-      note: '门店单统一：战区负责人 → 中台按物料类型审批；印刷品→' + approverName(state.approvalConfig.printApprover) +
+      note: '门店单统一先过战区负责人；客诉维护物资预算内由战区审核即发货、超预算由指定中台核定；' +
+        '印刷品→' + approverName(state.approvalConfig.printApprover) +
         '，社群活动→' + approverName(state.approvalConfig.communityApprover) +
-        '，增值服务→' + approverName(state.approvalConfig.revenueApprover) + '，客诉类任意中台' +
+        '，客诉超预算→' + approverName(state.approvalConfig.customerApprover) +
+        '，增值服务→' + approverName(state.approvalConfig.revenueApprover) +
         (state.approvalConfig.splitGuard ? '；防拆单' + splitDays + '天（仅预算核算，不改变审批链）' : '；关闭防拆单'),
       at: now
     }
@@ -1708,11 +1714,15 @@ function assertRevenueApprover(session, order) {
   }
 }
 
-// 物料合同类型审批：印刷品/社群活动订单必须由指定中台审批人处理；
-// 客诉类（approvalAssignee 为空）任意中台可审；历史订单同样按任意中台兼容。
-function assertContractApprover(session, order) {
+// 物料合同类型审批：印刷品/社群活动/客诉超预算订单必须由指定中台审批人处理；
+// 客诉历史单（approvalAssignee 为空）按当前客诉审批人（默认刘鹏）校验，避免任意中台误批；
+// 客诉预算内已在战区节点直发，不再进这里。
+function assertContractApprover(state, session, order) {
   if (!session || session.role !== 'central') throw new Error('该节点仅运营管理部可审批');
-  const expected = String((order && order.approvalAssignee) || '');
+  let expected = String((order && order.approvalAssignee) || '');
+  if (!expected && !isRevenueOrder(order) && (order.approvalType || 'customer') === 'customer') {
+    expected = customerApproverOf(state);
+  }
   if (expected && String(session.id) !== expected) {
     throw new Error('该订单仅指定审批人「' + approverName(expected) + '（' + expected + '）」可审批，当前账号「' + (session && session.id || '') + '」无权处理');
   }
@@ -1777,7 +1787,7 @@ function approveOrder(state, session, payload) {
     throw new Error('当前身份无权审核此节点：需要' + (permitted === 'region' ? '战区负责人' : '运营管理部'));
   }
   if (stage === 'revenue-approval') assertRevenueApprover(session, order);
-  if (stage === 'central-approval') assertContractApprover(session, order);
+  if (stage === 'central-approval') assertContractApprover(state, session, order);
   if (permitted === 'region' && order.zone !== session.zone) throw new Error('当前身份仅可审批' + session.zone + '的订单');
 
   const remark = String(payload.note || payload.reason || '').trim().slice(0, 200);
@@ -1808,15 +1818,23 @@ function approveOrder(state, session, payload) {
     note = (remark ? '驳回原因：' + remark + '；' : '审批驳回；') +
       '已转入供应商待接单' + (reverted ? '；退回追加预算 ' + reverted.toFixed(2) + ' 元' : '');
   } else if (stage === 'order-review') {
-    // 所有门店单一律先过战区负责人，再按物料合同类型进中台终审（金额分档不再跳级）
+    // 所有门店单一律先过战区负责人；战区通过后按物料合同类型分流（金额分档不再跳级）：
+    //   客诉维护物资 + 预算内 → 战区审核即终审，直接转供应商（不再进中台）
+    //   客诉维护物资 + 超预算 → 转指定中台（默认刘鹏）核定追加预算
+    //   印刷品 / 社群活动 → 中台指定审批人；增值服务 → 指定审批人
     order.regionApproved = true;
     if (isRevenueOrder(order)) {
       order.status = 'revenue-approval';
       note = '战区负责人审核通过；增值服务转「' + approverName(order.revenueApprover || revenueApproverOf(state)) + '」审批';
+    } else if ((order.approvalType || 'customer') === 'customer' && !order.overPending) {
+      // 客诉维护物资预算内：战区审核通过即发货，不再进中台终审
+      order.centralApproved = true;
+      order.status = 'supplier';
+      note = '战区负责人审核通过；客诉维护物资（预算内）直接转供应商待接单';
     } else {
       order.status = 'central-approval';
-      note = '战区负责人审核通过；' + APPROVAL_TYPE_LABEL[order.approvalType || 'customer'] + '转' +
-        (order.approvalAssignee ? '「' + approverName(order.approvalAssignee) + '」' : '运营管理部') + '审批';
+      note = '战区负责人审核通过；' + APPROVAL_TYPE_LABEL[order.approvalType || 'customer'] + '转「' +
+        approverName(order.approvalAssignee || customerApproverOf(state)) + '」审批';
     }
   } else if (stage === 'budget-region') {
     order.regionApproved = true;
@@ -2922,7 +2940,7 @@ function slaEntries(state) {
         const hours = Math.max(0, (Date.now() - ts) / 3600000);
         rows.push({
           orderId: o.id, kind: 'approval', status: o.status,
-          owner: o.status === 'order-review' ? '战区审核' : o.status === 'budget-region' ? '战区预算审批' : o.status === 'dept-approval' ? '运营管理部确认' : o.status === 'revenue-approval' ? ('增值服务审批（' + approverName(o.revenueApprover || '') + '）') : o.status === 'central-approval' ? (o.approvalAssignee ? approverName(o.approvalAssignee) + '审批' : '运营管理部审批') : '运营管理部',
+          owner: o.status === 'order-review' ? '战区审核' : o.status === 'budget-region' ? '战区预算审批' : o.status === 'dept-approval' ? '运营管理部确认' : o.status === 'revenue-approval' ? ('增值服务审批（' + approverName(o.revenueApprover || '') + '）') : o.status === 'central-approval' ? (approverName(o.approvalAssignee || customerApproverOf(state)) + '审批') : '运营管理部',
           department: o.department || null, store: o.store, hours: hours, limit: SLA_HOURS.approval,
           level: hours >= SLA_HOURS.approval ? 'overdue' : hours >= SLA_HOURS.approval * 0.75 ? 'warning' : 'normal'
         });
@@ -3412,8 +3430,9 @@ function pendingApprovals(state, session) {
         (o.status !== 'amount-approval' || o.tier !== 'region');
       const revenue = o.status === 'revenue-approval' &&
         String(session.id) === String((o.revenueApprover) || revenueApproverOf(state));
+      const centralAssignee = o.approvalAssignee || customerApproverOf(state);
       const contract = o.status === 'central-approval' &&
-        (!o.approvalAssignee || String(session.id) === String(o.approvalAssignee));
+        String(session.id) === String(centralAssignee);
       return normal || revenue || contract;
     });
   }
@@ -3882,7 +3901,7 @@ module.exports = {
   acceptedAmountOf, acceptedBySupplierOf, settlementBySupplierOf, settleActorOf, submitSettlement, settleAction, pendingSettleOrders,
   createReconciliation, reconAction, slaEntries, slaForOrder, effectiveOrderAmounts, reportSummary, departmentSummary, contractBudgetReport,
   isRevenueOrder, revenueApproverOf, revenueReport,
-  APPROVAL_TYPE_LABEL, approverName, approvalTypeOfItem, approvalTypesOf, approvalAssigneeOf, assertSingleApprovalType,
+  APPROVAL_TYPE_LABEL, approverName, approvalTypeOfItem, approvalTypesOf, approvalAssigneeOf, customerApproverOf, assertSingleApprovalType,
   budgetSummary, budgetGap, adjustFlex, transferStoreBudget, storeUsableCents, frequentItems,
   saveBudgetConfig, batchSaveBudgetCoef, budgetConfigOf, storeBudgetRows, splitOrder, applyGapBudget, revertBudgetTransfer,
   visibleOrders, pendingAcceptOrders, canAcceptOrder,

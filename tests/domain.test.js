@@ -8,6 +8,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const S = { id: 'TEST-STORE-A', name: '测试店长 A', role: 'store', zone: '第一战区', stores: ['安居瑞龙苑店', '萃云阁店'] };
 const R = { id: 'TEST-REGION-A', name: '第一战区负责人', role: 'region', zone: '第一战区', stores: [] };
 const C = { id: 'TEST-CENTRAL', name: '运营管理部（中台）', role: 'central', department: '运营管理部', zone: null, stores: [] };
+const LP = { id: 'LiuPeng', name: '刘鹏', role: 'central', department: '运营管理部', zone: null, stores: [] };
 const D = { id: 'TEST-DEPT-01', name: '职能部门采购员', role: 'department', department: '人力资源部', zone: null, stores: [] };
 const SUP1 = { id: 'TEST-SUPPLIER-1', name: '运营物资供应商（演示）', role: 'supplier', supplier: '运营物资供应商（演示）' };
 const SUP2 = { id: 'TEST-SUPPLIER-2', name: '广告印刷供应商（待确认）', role: 'supplier', supplier: '广告印刷供应商（待确认）' };
@@ -31,9 +32,9 @@ function customFor(st, items) {
   return out;
 }
 
-// 新审批链：所有门店单先过战区，再按物料类型由指定中台账号审批（客诉类任意中台）
+// 新审批链：所有门店单先过战区，再按物料类型由指定中台账号审批（客诉超预算默认刘鹏）
 function centralActorFor(order) {
-  const id = order.approvalAssignee || order.revenueApprover || 'TEST-CENTRAL';
+  const id = order.approvalAssignee || order.revenueApprover || 'LiuPeng';
   if (id === 'TEST-CENTRAL') return C;
   return { id: id, name: id, role: 'central', department: '运营管理部', zone: null, stores: [] };
 }
@@ -249,24 +250,24 @@ test('6. 门店单统一两级审批：战区 → 中台按物料类型，金额
     store: '萃云阁店', items: items, details: { address: 'a', receiver: 'b' }
   }, extra || {})).order;
 
-  // (a) 小额客诉类：仍须战区 + 中台，不再战区一步直发
+  // (a) 客诉类预算内：战区审核通过即直发供应商，不再进中台
   const small = mk([{ id: 'OP-001', qty: 2 }]);
   assert.equal(small.status, 'order-review');
   assert.equal(small.approvalType, 'customer');
-  assert.equal(small.approvalAssignee, '');
+  // 客诉单统一记录指定中台（默认刘鹏），预算内虽带指派也无需中台审批
+  assert.equal(small.approvalAssignee, 'LiuPeng');
   domain.approveOrder(st, R, { orderId: small.id, stage: 'order-review', pass: true });
-  assert.equal(small.status, 'central-approval');
-  domain.approveOrder(st, C, { orderId: small.id, stage: 'central-approval', pass: true });
-  assert.equal(small.status, 'supplier');
+  assert.equal(small.status, 'supplier', '客诉预算内战区审核即发货');
+  assert.equal(small.centralApproved, true);
+  assert.equal(small.regionApproved, true);
 
   st.orders = [];
-  // (b) 大额：同样两级，不再进 amount-approval
+  // (b) 客诉大额但预算内：金额档位不影响审批层级，仍是战区审核即发货
   const big = mk([{ id: 'OP-001', qty: 17 }]);
   assert.equal(big.tier, 'central');
+  assert.equal(big.overPending, false, '该金额未超可用额度');
   domain.approveOrder(st, R, { orderId: big.id, stage: 'order-review', pass: true });
-  assert.equal(big.status, 'central-approval');
-  domain.approveOrder(st, C, { orderId: big.id, stage: 'central-approval', pass: true });
-  assert.equal(big.status, 'supplier');
+  assert.equal(big.status, 'supplier', '金额档位不改变客诉类战区直发');
 
   st.orders = [];
   // (c) 印刷品物料：指定刘鹏，其他中台无权
@@ -299,7 +300,9 @@ test('6. 门店单统一两级审批：战区 → 中台按物料类型，金额
   assert.equal(over.overPending, true);
   domain.approveOrder(st, R, { orderId: over.id, stage: 'order-review', pass: true });
   assert.equal(over.status, 'central-approval');
-  domain.approveOrder(st, C, { orderId: over.id, stage: 'central-approval', pass: true });
+  assert.equal(over.approvalAssignee, 'LiuPeng', '超预算客诉单由刘鹏核定');
+  assert.throws(() => domain.approveOrder(st, C, { orderId: over.id, stage: 'central-approval', pass: true }), /指定审批人/);
+  domain.approveOrder(st, LIU, { orderId: over.id, stage: 'central-approval', pass: true });
   assert.equal(over.status, 'supplier');
   assert.equal(over.centralApproved, true);
   assert.equal(over.overPending, false);
@@ -327,10 +330,10 @@ test('7. 审批只看物料类型不看金额：小额免审字段已废弃，�
     items: [{ id: 'OP-001', qty: 1 }], // ¥125，预算核算档位 auto
     details: { address: 'a', receiver: 'b' }
   });
-  assert.equal(order.status, 'order-review');
+  assert.equal(order.status, 'order-review', '小额单仍须战区审核，不因 autoSkipReview 直接跳过');
   assert.equal(order.regionApproved, false);
   domain.approveOrder(st, R, { orderId: order.id, stage: 'order-review', pass: true });
-  assert.equal(order.status, 'central-approval');
+  assert.equal(order.status, 'supplier', '客诉预算内战区审核即发货');
 
   // 历史 amount-approval 节点：即使档位为 region，也只能由中台审批
   const legacy = domain.createStoreOrder(st, S, {
@@ -393,7 +396,7 @@ test('9. 审批驳回必填原因、微调数量重算及中台批量通过', ()
   assert.equal(o1.status, 'rejected');
   assert.equal(o1.rejectReason, '库存尚充足暂缓采购');
 
-  // 2) 战区审批时微调数量：调整后仍需中台终审
+  // 2) 战区审批时微调数量：重算金额后客诉预算内单战区审核即发货
   const o2 = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
     items: [{ id: 'OP-001', qty: 3 }],
@@ -405,11 +408,9 @@ test('9. 审批驳回必填原因、微调数量重算及中台批量通过', ()
   });
   assert.equal(o2.items[0].qty, 1);
   assert.equal(o2.total, 125);
-  assert.equal(o2.status, 'central-approval');
-  domain.approveOrder(st, C, { orderId: o2.id, stage: 'central-approval', pass: true });
-  assert.equal(o2.status, 'supplier');
+  assert.equal(o2.status, 'supplier', '调整后客诉预算内单战区即发货');
 
-  // 3) 中台批量通过预算内待审单，跳过超预算订单
+  // 3) 客诉预算内战区直发；客诉超预算转中台，仅指定中台（默认刘鹏）可核定且批量不误过
   const inBudget = domain.createStoreOrder(st, S, {
     store: '萃云阁店',
     items: [{ id: 'OP-001', qty: 1 }],
@@ -422,10 +423,17 @@ test('9. 审批驳回必填原因、微调数量重算及中台批量通过', ()
   }).order;
   domain.approveOrder(st, R, { orderId: inBudget.id, stage: 'order-review', pass: true });
   domain.approveOrder(st, R, { orderId: overBudget.id, stage: 'order-review', pass: true });
-  const batchRes = domain.batchApproveOrders(st, C, {});
-  assert.equal(batchRes.count, 1);
-  assert.equal(inBudget.status, 'supplier');
+  assert.equal(inBudget.status, 'supplier', '客诉预算内战区直发');
+  assert.equal(overBudget.status, 'central-approval', '客诉超预算转中台核定');
+  // 批量审批会跳过超预算单：显式传入也不误过
+  assert.throws(() => domain.batchApproveOrders(st, C, { orderIds: [overBudget.id] }), /没有可批量/);
   assert.equal(overBudget.status, 'central-approval');
+  // 超预算客诉单仅指定中台（默认刘鹏）可核定，其他中台无权处理
+  assert.equal(overBudget.approvalAssignee, 'LiuPeng', '客诉超预算单应指派刘鹏');
+  assert.throws(() => domain.approveOrder(st, C, { orderId: overBudget.id, stage: 'central-approval', pass: true }), /仅指定审批人/);
+  assert.ok(domain.pendingApprovals(st, C).every(function (o) { return o.id !== overBudget.id; }), '其他中台待审列表不应出现客诉超预算单');
+  domain.approveOrder(st, LP, { orderId: overBudget.id, stage: 'central-approval', pass: true });
+  assert.equal(overBudget.status, 'supplier');
 });
 
 test('10. 职能部门与中台自采不设预算，但受供应商合同总额上限管控', () => {
@@ -1123,4 +1131,78 @@ test('28. 合同对接人与邮箱：仅配置管理员可维护，多邮箱去�
   assert.throws(() => domain.saveContract(st, { id: 'LiHua', role: 'central' }, {
     id: 'HT-2026-001', supplier: '运营物资供应商（演示）', total: 400000, contact: '越权'
   }), /仅系统管理员/);
+});
+
+test('29. 客诉维护物资审批规则：预算内战区直发、超预算转中台，其它类型两级不变', () => {
+  const st = clone(SEED_STATE);
+  st.orders = [];
+  const S1 = { id: 'STORE-RULE', name: '规则测试店长', role: 'store', stores: ['萃云阁店'], zone: '第一战区', department: '' };
+  const R1 = { id: 'REGION-RULE', name: '规则战区', role: 'region', zone: '第一战区', stores: [] };
+  const C1 = { id: 'TEST-CENTRAL', name: '中台', role: 'central', department: '运营管理部', stores: [] };
+  const details = { address: 'a', receiver: 'b' };
+
+  // 1) 客诉预算内：战区审核通过即 supplier，中台待审列表不再出现
+  const inBudget = domain.createStoreOrder(st, S1, {
+    store: '萃云阁店', items: [{ id: 'OP-001', qty: 1 }], details: details
+  }).order;
+  assert.equal(inBudget.approvalType, 'customer');
+  assert.equal(inBudget.overPending, false);
+  domain.approveOrder(st, R1, { orderId: inBudget.id, stage: 'order-review', pass: true });
+  assert.equal(inBudget.status, 'supplier');
+  assert.equal(inBudget.centralApproved, true);
+  assert.equal(domain.pendingApprovals(st, C1).some(function (o) { return o.id === inBudget.id; }), false, '中台不再有待审客诉预算内单');
+
+  // 2) 客诉超预算：战区通过后转 central-approval，中台待审可见、核定后发货
+  st.orders = [];
+  const over = domain.createStoreOrder(st, S1, {
+    store: '萃云阁店', items: [{ id: 'OP-001', qty: 80 }],
+    details: Object.assign({}, details, { overReason: '季度客户集中安抚采购' })
+  }).order;
+  assert.equal(over.overPending, true);
+  domain.approveOrder(st, R1, { orderId: over.id, stage: 'order-review', pass: true });
+  assert.equal(over.status, 'central-approval', '客诉超预算仍转中台');
+  assert.equal(over.approvalAssignee, 'LiuPeng', '超预算客诉单指定刘鹏');
+  assert.ok(!domain.pendingApprovals(st, C1).some(function (o) { return o.id === over.id; }), '非指定中台待审列表不出现客诉超预算单');
+  assert.ok(domain.pendingApprovals(st, LP).some(function (o) { return o.id === over.id; }), '指定中台待审可见');
+  assert.throws(() => domain.approveOrder(st, C1, { orderId: over.id, stage: 'central-approval', pass: true }), /仅指定审批人/);
+  domain.approveOrder(st, LP, { orderId: over.id, stage: 'central-approval', pass: true });
+  assert.equal(over.status, 'supplier');
+  assert.equal(over.overPending, false);
+
+  // 3) 印刷品预算内：仍是战区 + 指定中台两级，战区通过不直发
+  st.orders = [];
+  const customs = customFor(st, [{ id: 'AD-006' }]);
+  const print = domain.createStoreOrder(st, S1, {
+    store: '萃云阁店', items: [{ id: 'AD-006', qty: 1 }], details: details, customs: customs
+  }).order;
+  assert.equal(print.approvalType, 'print');
+  domain.approveOrder(st, R1, { orderId: print.id, stage: 'order-review', pass: true });
+  assert.equal(print.status, 'central-approval', '印刷品不受客诉直发规则影响');
+});
+
+test('30. 客诉超预算审批人可配置；历史无指派单按当前配置校验', () => {
+  const st = clone(SEED_STATE);
+  st.orders = [];
+  const S1 = { id: 'STORE-RULE-2', name: '规则测试店长', role: 'store', stores: ['萃云阁店'], zone: '第一战区', department: '' };
+  const R1 = { id: 'REGION-RULE-2', name: '规则战区', role: 'region', zone: '第一战区', stores: [] };
+  const C1 = { id: 'TEST-CENTRAL', name: '中台', role: 'central', department: '运营管理部', stores: [] };
+  const details = { address: 'a', receiver: 'b' };
+
+  assert.equal(domain.approvalConfigOf(st).customerApprover, 'LiuPeng', '默认客诉超预算审批人为刘鹏');
+  domain.saveApprovalConfig(st, LP, { customerApprover: 'WangJieShu' });
+  assert.equal(domain.approvalConfigOf(st).customerApprover, 'WangJieShu', '配置管理员可调整客诉审批人');
+  domain.saveApprovalConfig(st, LP, { customerApprover: 'LiuPeng' });
+
+  // 历史客诉超预算单可能没有 approvalAssignee，仍按当前配置限定审批人
+  const over = domain.createStoreOrder(st, S1, {
+    store: '萃云阁店', items: [{ id: 'OP-001', qty: 80 }],
+    details: Object.assign({}, details, { overReason: '历史遗留超预算单' })
+  }).order;
+  delete over.approvalAssignee;
+  domain.approveOrder(st, R1, { orderId: over.id, stage: 'order-review', pass: true });
+  assert.equal(over.status, 'central-approval');
+  assert.throws(() => domain.approveOrder(st, C1, { orderId: over.id, stage: 'central-approval', pass: true }), /仅指定审批人/);
+  assert.ok(domain.pendingApprovals(st, LP).some(function (o) { return o.id === over.id; }), '历史无指派单在刘鹏待审可见');
+  domain.approveOrder(st, LP, { orderId: over.id, stage: 'central-approval', pass: true });
+  assert.equal(over.status, 'supplier');
 });

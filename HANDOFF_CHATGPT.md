@@ -115,9 +115,10 @@ h5/
 
 ```
 下单 ──> order-review（所有门店单一律先过战区负责人，与订单金额无关）
-          └─ 战区通过 ──> central-approval / revenue-approval（按物料合同类型由指定中台账号审批）
-                          印刷品→刘鹏、社群活动→李华、增值服务→谢文涛、客诉类任意中台
-                          超预算订单在这一步一并核定追加额度 ──> supplier（待供应商接单）
+          └─ 战区通过 ──> 客诉维护物资预算内：直接 supplier（战区即终审，不经中台）
+                         其余 ──> central-approval / revenue-approval（按物料合同类型由指定中台账号审批）
+                          印刷品→刘鹏、社群活动→李华、客诉超预算→刘鹏、增值服务→谢文涛
+                          客诉超预算单由指定中台（默认刘鹏）核定追加额度 ──> supplier（待供应商接单）
 amount-approval / budget-central / budget-region 仅为历史订单兼容节点，统一由中台收口
 supplier ──> preparing ──> delivering ──> （验收）
 验收完成后：
