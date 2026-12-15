@@ -270,11 +270,11 @@
 
       function subjectCard(title) {
         return '<div class="ov-card">' +
-          '<div class="ov-card-h">' + title + ' <span class="ov-hint">按科目</span></div>' +
+          '<div class="ov-card-h">' + title + ' <span class="ov-hint">按预算类别</span></div>' +
           (subjects.length ? subjects.map(function (s) {
             const pct = s.budget > 0 ? Math.round(s.used / s.budget * 100) : 0;
             const c = pct >= 90 ? 'var(--bad)' : pct >= 80 ? PALETTE.warn : (PALETTE[s.key] || PALETTE.brand);
-            return hbar(s.name, s.used, subjectMax, c, '预算 ¥' + UI.money(s.budget) + ' · 占用 ' + pct + '%');
+            return hbar(s.name, s.used, s.budget || subjectMax, c, '额度 ¥' + UI.money(s.budget) + ' · 剩余 ¥' + UI.money(Math.max(0, s.budget - s.used)) + ' · 占用 ' + pct + '%');
           }).join('') : '<div class="ch-empty">暂无预算科目数据</div>') +
         '</div>';
       }
@@ -339,6 +339,8 @@
       return '<div class="ov">' +
           renderKpis(kpis) +
           '<div class="ov-grid">' +
+            subjectCard('本战区各类预算使用情况') +
+            '<div class="ov-card"><div class="ov-card-h">本战区月度下单趋势 ' + trendHint(months) + '</div>' + trendBars(months, PALETTE.brand) + '</div>' +
             '<div class="ov-card">' +
               '<div class="ov-card-h">本战区门店预算占用排行 <span class="ov-hint">Top ' + sortedStores.length + '</span></div>' +
               (sortedStores.length ? sortedStores.map(function (b) {
@@ -346,8 +348,6 @@
                 return hbar(b.store, b.used, storeMax, c, '额度 ¥' + UI.money(b.budget) + ' · 占用 ' + b.usedPct + '%');
               }).join('') : '<div class="ch-empty">暂无门店预算数据</div>') +
             '</div>' +
-            '<div class="ov-card"><div class="ov-card-h">本战区月度下单趋势 <span class="ov-hint">近 ' + months.length + ' 期</span></div>' + trendBars(months, PALETTE.brand) + '</div>' +
-            subjectCard('本战区三大科目占用') +
             '<div class="ov-card">' +
               '<div class="ov-card-h">本战区到货异常 <span class="ov-hint">' + issueOrders.length + ' 单</span></div>' +
               (issueOrders.length ? issueOrders.slice(0, 5).map(function (o) {
