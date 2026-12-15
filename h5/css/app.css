@@ -1156,7 +1156,7 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
 }
 .con-scope-btn:hover { border-color: #93c5fd; background: #f5f9ff; color: var(--brand); }
 .con-scope-btn.central { background: #f3e8ff; border-color: #d8b4fe; color: #7e22ce; }
-.con-acts { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.con-acts { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; justify-content: flex-end; white-space: nowrap; }
 .con-act-link { font-size: 12px; font-weight: 500; color: var(--brand); padding: 2px 3px; border-radius: 4px; }
 .con-act-link:hover { background: #e8f3ff; }
 .con-act-link.muted { color: var(--muted); }

@@ -330,10 +330,10 @@
       return '<div class="table-scroll"><table class="cat1-tbl"><thead><tr>' +
         '<th>物资名称与编号</th>' +
         '<th class="cat1-col-cat">分类 / 供应商</th>' +
-        '<th class="r" style="width:118px">单价</th>' +
+        '<th class="r" style="width:112px">单价</th>' +
         '<th style="width:92px">采购权限</th>' +
-        '<th style="width:76px">状态</th>' +
-        '<th class="r" style="width:168px">操作</th>' +
+        '<th style="width:72px">状态</th>' +
+        '<th class="r" style="width:196px">操作</th>' +
       '</tr></thead><tbody>' + slice.map(catalogItemHtml).join('') + '</tbody></table></div>';
     }
 
