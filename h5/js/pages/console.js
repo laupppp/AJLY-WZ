@@ -1546,29 +1546,19 @@
           if (!f) return;
           const msgEl = root.querySelector('#tracking-import-msg');
           const parseCsvText = function (text) {
-            const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
-            if (lines.length < 2) return [];
-            const splitLine = function (line) {
-              const out = []; let cur = ''; let q = false;
-              for (let i = 0; i < line.length; i++) {
-                const ch = line[i];
-                if (ch === '"') {
-                  if (q && line[i + 1] === '"') { cur += '"'; i++; }
-                  else q = !q;
-                } else if (ch === ',' && !q) { out.push(cur.trim()); cur = ''; }
-                else cur += ch;
-              }
-              out.push(cur.trim());
-              return out;
-            };
-            const hdr = splitLine(lines[0]);
+            const table = parseCsv(text);
+            if (table.length < 2) return [];
+            const hdr = table[0].map(function (h) { return String(h || '').trim(); });
             const idxId = hdr.findIndex(function (h) { return /订单号|orderId/i.test(h); });
             const idxCar = hdr.findIndex(function (h) { return /快递公司|物流公司|carrier/i.test(h); });
             const idxNo = hdr.findIndex(function (h) { return /快递单号|运单号|tracking/i.test(h); });
             if (idxId < 0 || idxNo < 0) throw new Error('CSV 表头需包含「订单号」与「快递单号」列');
-            return lines.slice(1).map(function (l) {
-              const cols = splitLine(l);
-              return { orderId: cols[idxId] || '', carrier: idxCar >= 0 ? (cols[idxCar] || '') : '', trackingNo: cols[idxNo] || '' };
+            return table.slice(1).map(function (cols) {
+              return {
+                orderId: String(cols[idxId] || '').trim(),
+                carrier: idxCar >= 0 ? String(cols[idxCar] || '').trim() : '',
+                trackingNo: String(cols[idxNo] || '').trim()
+              };
             });
           };
           const reader = new FileReader();
