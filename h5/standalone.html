@@ -14583,7 +14583,7 @@ module.exports = {
             '<div class="field"><div class="label">端口</div><input class="input" id="mail-port" type="number" value="' + UI.esc(mailCfg && mailCfg.port || 465) + '"></div>' +
           '</div>' +
           '<div class="field-row mt8">' +
-            '<div class="field"><div class="label">发件邮箱</div><input class="input" id="mail-user" placeholder="purchase@公司.com" value="' + UI.esc(mailCfg && mailCfg.user || '') + '"></div>' +
+            '<div class="field"><div class="label">发件邮箱' + (configured ? '（留空表示不修改）' : '') + '</div><input class="input" id="mail-user" placeholder="' + (configured && mailCfg.user ? ('当前 ' + UI.esc(mailCfg.user) + '，留空不变') : 'purchase@公司.com') + '" value=""></div>' +
             '<div class="field"><div class="label">授权码' + (configured ? '（留空表示不修改）' : '') + '</div><input class="input" id="mail-pass" type="password" placeholder="SMTP 授权码"></div>' +
           '</div>' +
           '<div class="field mt8"><div class="label">发件人显示名</div><input class="input" id="mail-name" value="' + UI.esc(mailCfg && mailCfg.fromName || '安居乐寓物资采购') + '"></div>' +

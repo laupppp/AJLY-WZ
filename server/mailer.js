@@ -39,12 +39,16 @@ function loadConfig(DATA) {
 
 function saveConfig(DATA, input) {
   const cur = loadConfig(DATA);
+  const rawUser = String(input.user || '').trim();
+  const safeUser = (!rawUser || rawUser.indexOf('***') >= 0) ? cur.user : rawUser;
+  const rawFrom = String(input.from || '').trim();
+  const safeFrom = (!rawFrom || rawFrom.indexOf('***') >= 0) ? (cur.from || safeUser) : rawFrom;
   const cfg = {
     host: String(input.host || cur.host),
     port: Number(input.port || cur.port),
     secure: input.secure === undefined ? cur.secure : !!input.secure,
-    user: String(input.user || cur.user),
-    from: String(input.from || cur.from || input.user || cur.user),
+    user: safeUser,
+    from: safeFrom,
     fromName: String(input.fromName || cur.fromName)
   };
   fs.writeFileSync(configPath(DATA), JSON.stringify(cfg, null, 2), { mode: 0o600 });
