@@ -164,7 +164,9 @@
         sourceMode: (prev && prev.sourceMode) || 'standard',
         size: (prev && prev.size) || '',
         craft: (prev && prev.craft) || '',
-        cloudLink: (prev && prev.cloudLink) || '',
+        cloudLink: (prev && prev.cloudLink) || (function () {
+          try { return localStorage.getItem('anju_last_cloud_' + (storeName || me.id)) || ''; } catch (e) { return ''; }
+        })(),
         uploads: (prev && Array.isArray(prev.uploads)) ? prev.uploads.slice() : []
       };
     });
@@ -805,7 +807,10 @@
       el.oninput = function () { customs[el.dataset.ccraft].craft = el.value; };
     });
     root.querySelectorAll('[data-ccloud]').forEach(function (el) {
-      el.oninput = function () { customs[el.dataset.ccloud].cloudLink = el.value; };
+      el.oninput = function () {
+        customs[el.dataset.ccloud].cloudLink = el.value;
+        try { localStorage.setItem('anju_last_cloud_' + (storeName || me.id), el.value.trim()); } catch (e) { /* ignore */ }
+      };
     });
     customItems.forEach(function (x) { renderCustomFiles(x.id); });
     root.querySelectorAll('[data-cfile]').forEach(function (el) {

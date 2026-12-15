@@ -134,6 +134,10 @@
       if (o.manager && scope !== 'mine') placeParts.push(o.manager);
       placeParts.push(BIZ.fmt.shortTime(o.createdAt || o.created));
 
+      const canQuickReceipt = !!(o.tracking && o.tracking.trackingNo) &&
+        ['done', 'settled', 'rejected', 'cancelled'].indexOf(o.status) < 0 &&
+        domain.canAcceptOrder && domain.canAcceptOrder(o, me);
+
       return '<a class="order-card accent-' + UI.esc(cls) + '" href="#/order/' + UI.esc(o.id) + '">' +
         '<div class="order-top">' +
           '<span class="order-id">' + UI.esc(o.id) + '</span>' + statusHtml + trackBadge + issueBadge +
@@ -146,6 +150,7 @@
           (catLabel ? '<span class="order-cat-tag">' + UI.esc(catLabel) + '</span>' : '') +
           '<span class="tiny muted">' + (o.items || []).length + ' 种商品</span>' +
           '<span style="margin-left:auto;display:inline-flex;align-items:center;gap:8px">' +
+            (canQuickReceipt ? '<button type="button" class="btn primary xs" data-quick-receipt="' + UI.esc(o.id) + '">确认收货</button>' : '') +
             (BIZ.perm.can(me, 'order.create') ? '<button type="button" class="btn ghost xs" data-quick-reorder="' + UI.esc(o.id) + '">再来一单</button>' : '') +
             '<span class="order-detail-link">详情 ›</span>' +
           '</span>' +
@@ -282,6 +287,26 @@
     };
 
     root.querySelector('#order-list').addEventListener('click', function (e) {
+      const rcBtn = e.target.closest('[data-quick-receipt]');
+      if (rcBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const oid = rcBtn.dataset.quickReceipt;
+        UI.confirm({ title: '确认订单 ' + oid + ' 已收货？', sub: '确认后订单将完结。', okText: '确认已收货' }).then(function (ok) {
+          if (!ok) return;
+          try {
+            App.mutate(function (st, ses) { return domain.confirmReceipt(st, ses, { orderId: oid }); }, {
+              confirmFlow: true,
+              onDone: function (err) {
+                if (err) UI.toast(err, 'error', 2800);
+                else { UI.toast('已确认收货，订单完结', 'good'); App.reload(); }
+              }
+            });
+          } catch (err) { UI.toast(err.message, 'error', 2800); }
+        });
+        return;
+      }
+
       const btn = e.target.closest('[data-quick-reorder]');
       if (!btn) return;
       e.preventDefault();

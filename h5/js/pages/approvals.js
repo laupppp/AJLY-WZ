@@ -376,7 +376,7 @@
       if (!order) return false;
       const opts = extra || {};
       try {
-        App.mutate(function (st, ses) {
+        const res = App.mutate(function (st, ses) {
           return BIZ.domain.approveOrder(st, ses, {
             orderId: orderId,
             stage: order.status,
@@ -386,7 +386,17 @@
             adjustQuantities: opts.adjustQuantities
           });
         });
-        UI.toast(pass ? '已通过，流转至下一节点' : '已驳回', pass ? 'good' : '');
+        let passMsg = '已通过，流转至下一节点';
+        if (pass && res && res.order) {
+          const nextSt = res.order.status;
+          if (nextSt === 'central-approval' || nextSt === 'revenue-approval') {
+            const who = domain.approverName(res.order.approvalAssignee || res.order.revenueApprover || '运营管理部');
+            passMsg = '已通过，将转交「' + who + '」审批';
+          } else if (nextSt === 'supplier') {
+            passMsg = '已通过，已进入待发供应商';
+          }
+        }
+        UI.toast(pass ? passMsg : '已驳回', pass ? 'good' : '', 2800);
         App.reload();
         return true;
       } catch (e) {
