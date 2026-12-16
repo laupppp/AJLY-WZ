@@ -1651,7 +1651,7 @@
             if (table.length < 2) return [];
             const hdr = table[0].map(function (h) { return String(h || '').trim(); });
             const idxId = hdr.findIndex(function (h) { return /订单号|orderId/i.test(h); });
-            const idxCar = hdr.findIndex(function (h) { return /快递公司|物流公司|carrier/i.test(h); });
+            const idxCar = hdr.findIndex(function (h) { return /快递公司|物流公司|配送方式|carrier/i.test(h); });
             const idxNo = hdr.findIndex(function (h) { return /快递单号|运单号|tracking/i.test(h); });
             if (idxId < 0 || idxNo < 0) throw new Error('CSV 表头需包含「订单号」与「快递单号」列');
             return table.slice(1).map(function (cols) {

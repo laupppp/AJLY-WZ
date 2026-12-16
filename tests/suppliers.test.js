@@ -186,6 +186,10 @@ test('8. 每日汇总发单邮件正文与 CSV 明细生成', () => {
   assert.ok(html.includes('¥250.00'));
   assert.ok(html.includes('本批汇总金额'));
   assert.ok(html.includes('王对接'));
+
+  const buf = notify.buildDigestXlsx('运营物资供应商（演示）', orders);
+  assert.ok(Buffer.isBuffer(buf));
+  assert.equal(buf.slice(0, 4).toString('hex'), '504b0304', 'xlsx 是合法 ZIP 容器');
 });
 
 test('9. 汇总 CSV 包含快递回执列与到货异常邮件正文生成', () => {

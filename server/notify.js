@@ -9,6 +9,7 @@ const path = require('node:path');
 const mailer = require('./mailer');
 const suppliers = require('./suppliers');
 const uploads = require('./uploads');
+const xlsx = require('./xlsx');
 
 function esc(s) {
   return String(s === undefined || s === null ? '' : s)
@@ -459,7 +460,7 @@ function buildDigestBody(supplier, orders, attachCount, contact, skippedCount, d
   });
   text.push('');
   text.push('本批汇总金额：¥' + money(totalAmt));
-  text.push('详细下单明细见附件 CSV 表格。');
+  text.push('详细下单明细见附件 Excel 表格；发货后请在附件表格末尾「配送方式」「快递单号」两列填写并回传我司，以便跟踪到货进度。');
   if (attachCount > 0) text.push('随邮件附上印刷品画面源文件共 ' + attachCount + ' 个，请注意查收。');
   if (skippedCount > 0) text.push('另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，请联系运营管理部获取。');
   text.push('');
@@ -534,12 +535,54 @@ function buildDigestHtmlBody(supplier, orders, attachCount, contact, skippedCoun
     '<p style="margin:0 0 16px">以下为 ' + esc(dateLabel || '今日') + ' 汇总的采购下单明细（共 ' + orders.length + ' 笔订单），请查收并安排备货发货：</p>' +
     sections +
     '<p style="text-align:right;font-weight:600;margin:6px 0 16px">本批汇总金额：¥' + money(totalAmt) + '</p>' +
-    '<p style="margin:0 0 8px;color:#666">详细下单明细见附件 CSV 表格。</p>' +
+    '<p style="margin:0 0 8px;color:#666">详细下单明细见附件 Excel 表格；发货后请在附件表格末尾「配送方式」「快递单号」两列填写并回传我司，以便跟踪到货进度。</p>' +
     (attachCount > 0 ? '<p style="margin:0 0 8px;color:#666">随邮件附上印刷品画面源文件共 ' + attachCount + ' 个，请注意查收。</p>' : '') +
     (skippedCount > 0 ? '<p style="margin:0 0 8px;color:#666">另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，请联系运营管理部获取。</p>' : '') +
     (contractContact ? '<p style="margin:0 0 8px;color:#666">合同对接人：' + esc(contractContact) + '（发货相关事宜亦可与运营管理部联系）</p>' : '') +
     '<p style="margin:16px 0 0;color:#666">如有疑问请直接回复邮件或联系运营管理部。</p>' +
     '</div>';
+}
+
+/* 汇总附件 Excel：套用《安居乐寓增值服务物资采购下单》门店下单表模板（配色/列宽/数字格式），
+ * 「订单号」置于序号之后便于追溯，末尾两列「配送方式」「快递单号」留给供应商发货后回填回传。
+ * CSV 保留作回执/兼容用途，邮件实际附件用此 xlsx。 */
+const DIGEST_HEADERS = [
+  '序号', '订单号', '下单日期（必填）', '战区（必填）', '门店名称（必填）', '物资类型（必填）', '物资名称（必填）',
+  '尺码和颜色备注项（根据G列提示）', '采购单价（自动计算）', '采购数量（必填）', '总计（自动计算）',
+  '收货地址（必填）', '收货人（必填）', '联系电话（必填）', '备注', '配送方式', '快递单号'
+];
+// I 采购单价 / K 总计 两位小数，J 采购数量整数
+const DIGEST_NUM_STYLES = { 8: 'money', 9: 'int', 10: 'money' };
+
+function buildDigestXlsx(supplier, orders) {
+  const rows = [];
+  let seq = 0, totalQty = 0, totalAmt = 0;
+  (orders || []).forEach(function (o) {
+    const ls = linesOf(o, supplier);
+    const date = (o.createdAt || o.stageStartedAt || o.created || '').slice(0, 10);
+    ls.forEach(function (l) {
+      seq += 1;
+      const q = Number(l.qty || 0);
+      const amt = q * Number(l.price || 0);
+      totalQty += q;
+      totalAmt += amt;
+      rows.push({
+        cells: [
+          seq, o.id || '', date, o.zone || o.region || '', o.store || o.department || '',
+          l.category || '', l.name || '', [l.spec, l.custom].filter(Boolean).join('；'),
+          Number(l.price || 0), q, amt,
+          o.address || '', o.receiver || '', o.phone || '', o.note || '', '', ''
+        ]
+      });
+    });
+  });
+  if (seq > 0) {
+    rows.push({
+      __total: true,
+      cells: ['合计', '', '', '', '', '', '共 ' + seq + ' 项明细', '', '', totalQty, money(totalAmt), '', '', '', '', '', '']
+    });
+  }
+  return xlsx.buildWorkbook(DIGEST_HEADERS, rows, DIGEST_NUM_STYLES);
 }
 
 function markOrderMailSent(DB, orderId) {
@@ -580,13 +623,13 @@ async function notifySupplierDailyDigest(DB, DATA, opts) {
       results.push({ supplier: supplier, ok: false, error: '未配置收件邮箱', count: supOrders.length });
       continue;
     }
-    const csvBuf = buildDigestCsv(supplier, supOrders);
+    const xlsxBuf = buildDigestXlsx(supplier, supOrders);
     const attachments = [{
-      filename: '采购下单汇总-' + dateLabel + '-' + supplier.replace(/[\\/:*?"<>|\r\n]/g, '_') + '.csv',
-      content: csvBuf,
-      contentType: 'text/csv; charset=utf-8'
+      filename: '采购下单汇总-' + dateLabel + '-' + supplier.replace(/[\\/:*?"<>|\r\n]/g, '_') + '.xlsx',
+      content: xlsxBuf,
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     }];
-    let totalBytes = csvBuf.length;
+    let totalBytes = xlsxBuf.length;
     let attachCount = 0;
     let skippedCount = 0;
     supOrders.forEach(function (ord) {
@@ -695,6 +738,7 @@ module.exports = {
   buildCancelBody: buildCancelBody,
   buildReconCsv: buildReconCsv,
   buildDigestCsv: buildDigestCsv,
+  buildDigestXlsx: buildDigestXlsx,
   buildDigestBody: buildDigestBody,
   buildDigestHtmlBody: buildDigestHtmlBody,
   buildIssueBody: buildIssueBody,
