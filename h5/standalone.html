@@ -1154,6 +1154,14 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
   padding: 10px 14px; background: #fafbfc; border-top: 1px solid var(--line-2);
 }
 .con-tbl-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.cat-avail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+.cat-avail-card { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.cat-avail-card.off { background: #fafbfc; }
+.cat-avail-top { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+.cat-avail-icon { font-size: 17px; line-height: 1; }
+.cat-avail-name { font-size: 13px; font-weight: 600; color: var(--ink); }
+.cat-avail-acts { display: flex; gap: 6px; margin-top: 9px; }
+.cat-avail-acts .btn { flex: 1; }
 .con-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 .con-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
 .con-dot.good { background: var(--good); }
@@ -1364,9 +1372,9 @@ window.APP_CONFIG = {
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-15T09:51:55.047Z
+ * 生成时间：2026-12-16T02:38:36.485Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：a19a561525c5ef64
+ * 源文件指纹：dc912dfa08e5d4fc
  */
 (function (global) {
   var defs = {};
@@ -2485,6 +2493,64 @@ function toggleCatalogItem(state, session, payload) {
       orderId: id, kind: 'catalog', stage: 'catalog-toggle', decision: nextEnabled ? '上架物资' : '下架物资',
       role: '运营管理部（' + session.id + '）', from: '', to: '',
       note: cur.name + '（' + id + '）',
+      at: now
+    }
+  };
+}
+
+/* 品类批量上下架（超管专用）
+ * 场景：合同尚未生效的品类先整体下架，门店/部门下单页立即不再展示；合同签好后一键恢复。
+ * 只改 catalogCustom.updated[id].enabled，不删除物资；历史与在途订单已存商品快照，不受影响。
+ */
+function setCatalogCategoriesAvailability(state, session, payload) {
+  assertConfigAdmin(session, '批量上下架品类物资');
+  const p = payload || {};
+  const enabled = p.enabled === undefined ? false : !!p.enabled;
+  let cats = p.categories || (p.category ? [p.category] : []);
+  if (typeof cats === 'string') cats = [cats];
+  if (!Array.isArray(cats) || !cats.length) throw new Error('请选择要操作的物资品类');
+  cats.forEach(function (cat) {
+    if (CATEGORY_ORDER.indexOf(cat) < 0) throw new Error('未知物资品类：' + cat);
+  });
+  const targets = {};
+  cats.forEach(function (cat) { targets[cat] = true; });
+
+  const c = catalogStateOf(state);
+  const now = new Date().toISOString();
+  const changed = [];
+  const skipped = { same: 0, deleted: 0 };
+  const byCategory = {};
+  CATEGORY_ORDER.forEach(function (cat) { byCategory[cat] = { total: 0, enabled: 0, changed: 0 }; });
+
+  catalogOf(state, { includeDeleted: true }).forEach(function (item) {
+    const bucket = byCategory[item.category];
+    if (bucket) bucket.total++;
+    if (!targets[item.category]) return;
+    if (item.deleted) { skipped.deleted++; return; }
+    if (!!item.enabled === enabled) { skipped.same++; return; }
+    c.updated[item.id] = Object.assign({}, c.updated[item.id] || {}, {
+      enabled: enabled, updatedAt: now, updatedBy: session.id
+    });
+    changed.push({ id: item.id, name: item.name, category: item.category, enabled: enabled });
+    if (bucket) bucket.changed++;
+  });
+  catalogOf(state); // 刷新缓存，让本次变更立即生效
+  const live = catalogOf(state);
+  CATEGORY_ORDER.forEach(function (cat) {
+    byCategory[cat].enabled = live.filter(function (x) { return x.category === cat && x.enabled !== false; }).length;
+  });
+
+  const label = cats.map(function (cat) { return cat; }).join('、');
+  return {
+    changed: changed,
+    byCategory: byCategory,
+    skipped: skipped,
+    audit: {
+      orderId: '', kind: 'catalog', stage: 'catalog-category-toggle',
+      decision: enabled ? '批量上架品类物资' : '批量下架品类物资',
+      role: '运营管理部（' + session.id + '）', from: '', to: '',
+      note: label + ' → ' + (enabled ? '上架' : '下架') + '；实际变更 ' + changed.length +
+        ' 项，跳过 ' + skipped.same + ' 项（已同状态）、' + skipped.deleted + ' 项（已删除）',
       at: now
     }
   };
@@ -5821,7 +5887,7 @@ module.exports = {
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
   optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
-  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, canManageCatalogItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
+  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, canManageCatalogItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, setCatalogCategoriesAvailability, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
   computeQuote, createStoreOrder, createDepartmentOrders, approveDepartmentGroup,
@@ -13885,6 +13951,35 @@ module.exports = {
       '</tr></thead><tbody>' + slice.map(catalogItemHtml).join('') + '</tbody></table></div>';
     }
 
+    // 品类上架总开关：超管一键上架/下架整个品类（例如合同未签先下架，签好后再放出）
+    function categoryAvailabilityHtml() {
+      if (!isConfigAdmin) return '';
+      const live = domain.catalogOf(state);
+      const cards = BIZ.catalog.CATEGORY_ORDER.map(function (cat) {
+        const items = live.filter(function (p) { return p.category === cat; });
+        const on = items.filter(function (p) { return p.enabled !== false; }).length;
+        const meta = BIZ.catalog.CATEGORY_META[cat] || {};
+        return '<div class="cat-avail-card' + (on ? '' : ' off') + '">' +
+          '<div class="cat-avail-top"><span class="cat-avail-icon">' + UI.esc(meta.icon || '📦') + '</span>' +
+            '<span class="cat-avail-name">' + UI.esc(cat) + '</span></div>' +
+          '<div class="tiny muted">' + (on ? '在售 ' + on + ' / ' + items.length + ' 项' : (items.length ? '已全部下架（' + items.length + ' 项）' : '暂无物资')) + '</div>' +
+          '<div class="cat-avail-acts">' +
+            '<button type="button" class="btn xs ' + (on === items.length && items.length ? 'ghost' : 'primary') + '" data-catavail="' + UI.esc(cat) + '" data-on="1"' +
+              (on === items.length && items.length ? ' disabled' : '') + '>上架</button>' +
+            '<button type="button" class="btn xs ' + (on ? 'ghost' : 'primary') + '" data-catavail="' + UI.esc(cat) + '" data-on="0"' +
+              (!on ? ' disabled' : '') + '>下架</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+      return '<div class="con-tbl-card mb12">' +
+        '<div style="padding:12px 14px 0">' +
+          '<div class="section-title" style="font-size:14px">品类上架总开关 <span class="tiny muted" style="font-weight:400">· 仅系统管理员</span></div>' +
+          '<div class="tiny muted mt4">合同未签的品类可整体下架，门店与部门下单页立即不再展示；合同生效后点「上架」即可放出。仅在售状态变化，不会删除物资，已有订单不受影响。</div>' +
+        '</div>' +
+        '<div class="cat-avail-grid" style="padding:10px 14px 14px">' + cards + '</div>' +
+      '</div>';
+    }
+
     function renderCatalogToolbar() {
       const stInfo = catalogStats();
       return '<div class="con-filters">' +
@@ -13937,7 +14032,8 @@ module.exports = {
       const list = filterCatalog(stInfo);
       const slice = list.slice(0, shown);
 
-      return '<div class="con-tbl-card">' +
+      return categoryAvailabilityHtml() +
+          '<div class="con-tbl-card">' +
           '<div id="con-list">' + catalogTableHtml(slice) + '</div>' +
           '<div id="con-more" style="padding:0 12px 8px">' +
             (list.length > shown
@@ -14970,6 +15066,32 @@ module.exports = {
           UI.toast(res.name + (res.centralOnly ? ' 已设为仅中台采购' : ' 已开放全员下单'), 'good');
           render();
         } catch (err) { UI.toast(err.message, 'error', 2800); }
+        return;
+      }
+
+      const availBtn = e.target.closest('[data-catavail]');
+      if (availBtn) {
+        const cat = availBtn.dataset.catavail;
+        const on = availBtn.dataset.on === '1';
+        const items = domain.catalogOf(state).filter(function (p) { return p.category === cat; });
+        const affected = on ? items.filter(function (p) { return p.enabled === false; }).length : items.filter(function (p) { return p.enabled !== false; }).length;
+        if (!affected) { UI.toast('「' + cat + '」当前无需变更', 'warn'); return; }
+        UI.confirm({
+          title: (on ? '上架' : '下架') + '整个「' + cat + '」品类？',
+          sub: '将' + (on ? '放出' : '下架') + ' ' + affected + ' 项物资；' +
+            (on ? '合同与价格请确认已生效。' : '门店/部门下单页将不再展示该品类，已有订单不受影响。') +
+            '可随时在总开关恢复。',
+          okText: '确认' + (on ? '上架' : '下架')
+        }).then(function (ok) {
+          if (!ok) return;
+          try {
+            const res = App.mutate(function (st, ses) {
+              return domain.setCatalogCategoriesAvailability(st, ses, { categories: [cat], enabled: on });
+            });
+            UI.toast('「' + cat + '」已' + (on ? '上架' : '下架') + '，变更 ' + res.changed.length + ' 项', 'good');
+            render();
+          } catch (err) { UI.toast(err.message, 'error', 3200); }
+        });
         return;
       }
 

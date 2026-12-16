@@ -1143,6 +1143,14 @@ body[data-page="login"] .view { max-width: 520px; padding: 0; }
   padding: 10px 14px; background: #fafbfc; border-top: 1px solid var(--line-2);
 }
 .con-tbl-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.cat-avail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+.cat-avail-card { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.cat-avail-card.off { background: #fafbfc; }
+.cat-avail-top { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+.cat-avail-icon { font-size: 17px; line-height: 1; }
+.cat-avail-name { font-size: 13px; font-weight: 600; color: var(--ink); }
+.cat-avail-acts { display: flex; gap: 6px; margin-top: 9px; }
+.cat-avail-acts .btn { flex: 1; }
 .con-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 .con-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
 .con-dot.good { background: var(--good); }

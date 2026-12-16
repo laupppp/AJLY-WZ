@@ -561,6 +561,64 @@ function toggleCatalogItem(state, session, payload) {
   };
 }
 
+/* 品类批量上下架（超管专用）
+ * 场景：合同尚未生效的品类先整体下架，门店/部门下单页立即不再展示；合同签好后一键恢复。
+ * 只改 catalogCustom.updated[id].enabled，不删除物资；历史与在途订单已存商品快照，不受影响。
+ */
+function setCatalogCategoriesAvailability(state, session, payload) {
+  assertConfigAdmin(session, '批量上下架品类物资');
+  const p = payload || {};
+  const enabled = p.enabled === undefined ? false : !!p.enabled;
+  let cats = p.categories || (p.category ? [p.category] : []);
+  if (typeof cats === 'string') cats = [cats];
+  if (!Array.isArray(cats) || !cats.length) throw new Error('请选择要操作的物资品类');
+  cats.forEach(function (cat) {
+    if (CATEGORY_ORDER.indexOf(cat) < 0) throw new Error('未知物资品类：' + cat);
+  });
+  const targets = {};
+  cats.forEach(function (cat) { targets[cat] = true; });
+
+  const c = catalogStateOf(state);
+  const now = new Date().toISOString();
+  const changed = [];
+  const skipped = { same: 0, deleted: 0 };
+  const byCategory = {};
+  CATEGORY_ORDER.forEach(function (cat) { byCategory[cat] = { total: 0, enabled: 0, changed: 0 }; });
+
+  catalogOf(state, { includeDeleted: true }).forEach(function (item) {
+    const bucket = byCategory[item.category];
+    if (bucket) bucket.total++;
+    if (!targets[item.category]) return;
+    if (item.deleted) { skipped.deleted++; return; }
+    if (!!item.enabled === enabled) { skipped.same++; return; }
+    c.updated[item.id] = Object.assign({}, c.updated[item.id] || {}, {
+      enabled: enabled, updatedAt: now, updatedBy: session.id
+    });
+    changed.push({ id: item.id, name: item.name, category: item.category, enabled: enabled });
+    if (bucket) bucket.changed++;
+  });
+  catalogOf(state); // 刷新缓存，让本次变更立即生效
+  const live = catalogOf(state);
+  CATEGORY_ORDER.forEach(function (cat) {
+    byCategory[cat].enabled = live.filter(function (x) { return x.category === cat && x.enabled !== false; }).length;
+  });
+
+  const label = cats.map(function (cat) { return cat; }).join('、');
+  return {
+    changed: changed,
+    byCategory: byCategory,
+    skipped: skipped,
+    audit: {
+      orderId: '', kind: 'catalog', stage: 'catalog-category-toggle',
+      decision: enabled ? '批量上架品类物资' : '批量下架品类物资',
+      role: '运营管理部（' + session.id + '）', from: '', to: '',
+      note: label + ' → ' + (enabled ? '上架' : '下架') + '；实际变更 ' + changed.length +
+        ' 项，跳过 ' + skipped.same + ' 项（已同状态）、' + skipped.deleted + ' 项（已删除）',
+      at: now
+    }
+  };
+}
+
 // 删除物资：若有未完结订单引用该物资，禁止直接删除（建议先下架）；历史已完成单不受影响
 function deleteCatalogItem(state, session, id) {
   assertCatalogManage(session, null);
@@ -3892,7 +3950,7 @@ module.exports = {
   CATALOG_BY_ID, SHIPPING_METHODS, INSTALL_REQUIRED, STORES,
   CUSTOM_CATEGORY, needsCustom, normalizeCustoms,
   optionGroupsOf, hasOptions, lineOptionsKey, lineKeyOf, normalizeLineOptions, optionsText, itemLineKey, lineDisplayName, normalizeOptionGroupsInput,
-  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, canManageCatalogItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
+  catalogOf, catalogMapOf, suppliersOf, normalizeScope, canActorBuyItem, canManageCatalogItem, saveCatalogItem, toggleCatalogItem, setCatalogItemScope, setCatalogCategoriesAvailability, deleteCatalogItem, restoreCatalogItem, batchUpdateCatalogItems,
   approvalConfigOf, saveApprovalConfig, recentStoreCents,
   contractsOf, contractSummary, saveContract, computeDepartmentQuote,
   computeQuote, createStoreOrder, createDepartmentOrders, approveDepartmentGroup,

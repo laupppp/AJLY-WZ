@@ -296,7 +296,7 @@ const MUTATIONS = new Set([
   'createReconciliation', 'createStoreOrder', 'deleteCatalogItem',
   'finalizeShortDelivery', 'importTrackingBatch', 'reconAction', 'reopenSupplierAck',
   'reportDeliveryIssue', 'resolveAcceptanceIssue', 'restoreCatalogItem', 'saveApprovalConfig',
-  'saveBudgetConfig', 'saveCatalogItem', 'saveContract', 'setCatalogItemScope',
+  'saveBudgetConfig', 'saveCatalogItem', 'saveContract', 'setCatalogCategoriesAvailability', 'setCatalogItemScope',
   'settleAction', 'submitSettlement', 'supplierAck', 'supplierDeliver',
   'toggleCatalogItem', 'transferStoreBudget'
 ]);

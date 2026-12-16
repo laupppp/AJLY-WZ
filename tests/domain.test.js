@@ -1206,3 +1206,41 @@ test('30. 客诉超预算审批人可配置；历史无指派单按当前配置�
   domain.approveOrder(st, LP, { orderId: over.id, stage: 'central-approval', pass: true });
   assert.equal(over.status, 'supplier');
 });
+
+test('31. 品类一键上下架：仅超管可用、整品类生效、不影响其它品类与在途订单', () => {
+  const st = clone(SEED_STATE);
+  const LI = { id: 'LiHua', name: '李华', role: 'central', department: '运营管理部', stores: [] };
+  const XT = { id: 'XieWenTao', name: '谢文涛', role: 'central', department: '运营管理部', stores: [] };
+
+  // 非配置管理员（含分管负责人、普通中台）无权整品类上下架；demo 配置管理员 C 允许
+  [S, R, D, SUP1, LI, XT, { id: 'OtherCentral', role: 'central' }].forEach(function (actor) {
+    assert.throws(() => domain.setCatalogCategoriesAvailability(st, actor, { categories: ['印刷品物料'], enabled: false }), /仅系统管理员/);
+  });
+  assert.ok(domain.canManageCatalogItem(C, null), 'demo 配置管理员具备目录管理权限');
+  assert.throws(() => domain.setCatalogCategoriesAvailability(st, LP, { categories: ['未知品类'], enabled: false }), /未知物资品类/);
+
+  const before = domain.catalogOf(st).filter(function (p) { return p.category === '印刷品物料' && p.enabled !== false; }).length;
+  assert.ok(before > 0, '默认存在在售印刷品物资');
+
+  // 下架整个印刷品 + 客诉品类
+  const off = domain.setCatalogCategoriesAvailability(st, LP, { categories: ['印刷品物料', '客诉维护物资'], enabled: false });
+  assert.equal(off.audit.decision, '批量下架品类物资');
+  assert.equal(off.changed.length, before + domain.catalogOf(SEED_STATE).filter(function (p) { return p.category === '客诉维护物资' && p.enabled !== false; }).length);
+  assert.ok(domain.catalogOf(st).filter(function (p) { return p.enabled !== false && (p.category === '印刷品物料' || p.category === '客诉维护物资'); }).length === 0, '两品类全部下架');
+
+  // 增值服务与其它品类保持原状，仍可下单
+  const rvBefore = domain.catalogOf(SEED_STATE).filter(function (p) { return p.category === '增值服务' && p.enabled !== false; }).length;
+  const rvAfter = domain.catalogOf(st).filter(function (p) { return p.category === '增值服务' && p.enabled !== false; }).length;
+  assert.equal(rvAfter, rvBefore, '增值服务不受影响');
+  const rvItem = domain.catalogOf(st).filter(function (p) { return p.category === '增值服务' && p.enabled !== false; })[0];
+  assert.ok(domain.computeQuote(st, { store: '萃云阁店', items: [{ id: rvItem.id, qty: 1 }] }).total > 0, '增值服务仍可试算下单');
+  assert.throws(() => domain.computeQuote(st, { store: '萃云阁店', items: [{ id: 'OP-001', qty: 1 }] }), /已下架/);
+
+  // 重复下架不产生变更；再次上架恢复
+  const again = domain.setCatalogCategoriesAvailability(st, LP, { categories: ['印刷品物料', '客诉维护物资'], enabled: false });
+  assert.equal(again.changed.length, 0, '重复下架幂等');
+  const on = domain.setCatalogCategoriesAvailability(st, LP, { categories: ['印刷品物料'], enabled: true });
+  assert.equal(on.changed.length, before, '印刷品整品类恢复上架');
+  assert.equal(on.audit.decision, '批量上架品类物资');
+  assert.ok(domain.computeQuote(st, { store: '萃云阁店', items: [{ id: domain.catalogOf(st).filter(function (p) { return p.category === '印刷品物料' && p.enabled !== false; })[0].id, qty: 1 }] }).total > 0);
+});

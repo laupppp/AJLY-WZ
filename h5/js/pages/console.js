@@ -337,6 +337,35 @@
       '</tr></thead><tbody>' + slice.map(catalogItemHtml).join('') + '</tbody></table></div>';
     }
 
+    // 品类上架总开关：超管一键上架/下架整个品类（例如合同未签先下架，签好后再放出）
+    function categoryAvailabilityHtml() {
+      if (!isConfigAdmin) return '';
+      const live = domain.catalogOf(state);
+      const cards = BIZ.catalog.CATEGORY_ORDER.map(function (cat) {
+        const items = live.filter(function (p) { return p.category === cat; });
+        const on = items.filter(function (p) { return p.enabled !== false; }).length;
+        const meta = BIZ.catalog.CATEGORY_META[cat] || {};
+        return '<div class="cat-avail-card' + (on ? '' : ' off') + '">' +
+          '<div class="cat-avail-top"><span class="cat-avail-icon">' + UI.esc(meta.icon || '📦') + '</span>' +
+            '<span class="cat-avail-name">' + UI.esc(cat) + '</span></div>' +
+          '<div class="tiny muted">' + (on ? '在售 ' + on + ' / ' + items.length + ' 项' : (items.length ? '已全部下架（' + items.length + ' 项）' : '暂无物资')) + '</div>' +
+          '<div class="cat-avail-acts">' +
+            '<button type="button" class="btn xs ' + (on === items.length && items.length ? 'ghost' : 'primary') + '" data-catavail="' + UI.esc(cat) + '" data-on="1"' +
+              (on === items.length && items.length ? ' disabled' : '') + '>上架</button>' +
+            '<button type="button" class="btn xs ' + (on ? 'ghost' : 'primary') + '" data-catavail="' + UI.esc(cat) + '" data-on="0"' +
+              (!on ? ' disabled' : '') + '>下架</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+      return '<div class="con-tbl-card mb12">' +
+        '<div style="padding:12px 14px 0">' +
+          '<div class="section-title" style="font-size:14px">品类上架总开关 <span class="tiny muted" style="font-weight:400">· 仅系统管理员</span></div>' +
+          '<div class="tiny muted mt4">合同未签的品类可整体下架，门店与部门下单页立即不再展示；合同生效后点「上架」即可放出。仅在售状态变化，不会删除物资，已有订单不受影响。</div>' +
+        '</div>' +
+        '<div class="cat-avail-grid" style="padding:10px 14px 14px">' + cards + '</div>' +
+      '</div>';
+    }
+
     function renderCatalogToolbar() {
       const stInfo = catalogStats();
       return '<div class="con-filters">' +
@@ -389,7 +418,8 @@
       const list = filterCatalog(stInfo);
       const slice = list.slice(0, shown);
 
-      return '<div class="con-tbl-card">' +
+      return categoryAvailabilityHtml() +
+          '<div class="con-tbl-card">' +
           '<div id="con-list">' + catalogTableHtml(slice) + '</div>' +
           '<div id="con-more" style="padding:0 12px 8px">' +
             (list.length > shown
@@ -1422,6 +1452,32 @@
           UI.toast(res.name + (res.centralOnly ? ' 已设为仅中台采购' : ' 已开放全员下单'), 'good');
           render();
         } catch (err) { UI.toast(err.message, 'error', 2800); }
+        return;
+      }
+
+      const availBtn = e.target.closest('[data-catavail]');
+      if (availBtn) {
+        const cat = availBtn.dataset.catavail;
+        const on = availBtn.dataset.on === '1';
+        const items = domain.catalogOf(state).filter(function (p) { return p.category === cat; });
+        const affected = on ? items.filter(function (p) { return p.enabled === false; }).length : items.filter(function (p) { return p.enabled !== false; }).length;
+        if (!affected) { UI.toast('「' + cat + '」当前无需变更', 'warn'); return; }
+        UI.confirm({
+          title: (on ? '上架' : '下架') + '整个「' + cat + '」品类？',
+          sub: '将' + (on ? '放出' : '下架') + ' ' + affected + ' 项物资；' +
+            (on ? '合同与价格请确认已生效。' : '门店/部门下单页将不再展示该品类，已有订单不受影响。') +
+            '可随时在总开关恢复。',
+          okText: '确认' + (on ? '上架' : '下架')
+        }).then(function (ok) {
+          if (!ok) return;
+          try {
+            const res = App.mutate(function (st, ses) {
+              return domain.setCatalogCategoriesAvailability(st, ses, { categories: [cat], enabled: on });
+            });
+            UI.toast('「' + cat + '」已' + (on ? '上架' : '下架') + '，变更 ' + res.changed.length + ' 项', 'good');
+            render();
+          } catch (err) { UI.toast(err.message, 'error', 3200); }
+        });
         return;
       }
 
