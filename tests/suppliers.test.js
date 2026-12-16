@@ -83,6 +83,29 @@ test('6. 通知内容：供应商拆分明细与文案', () => {
   assert.equal(body.includes('充电宝'), false, '只列本供应商的货品');
   assert.match(body, /¥320\.00/);
   assert.match(body, /源文件已随邮件附上/);
+  assert.match(body, /【收货信息】/);
+  assert.match(body, /【下单物资】/);
+  assert.equal(body.includes('期望到货'), false, '纯文本版不展示期望到货');
+  assert.equal(body.includes('用途'), false, '纯文本版不展示采购用途');
+
+  const html = notify.buildHtmlBody(order, lines, 1, '张经理', 0, '刘鹏');
+  assert.match(html, /收货信息/);
+  assert.match(html, /下单物资（共 1 项）/);
+  assert.match(html, /<table/);
+  assert.match(html, /宣传海报/);
+  assert.match(html, /¥320\.00/);
+  assert.match(html, /合同对接人：刘鹏/);
+  assert.equal(html.includes('充电宝'), false, '表格版只列本供应商的货品');
+  assert.equal(html.includes('期望到货'), false, '表格版不展示期望到货');
+  assert.equal(html.includes('用途'), false, '表格版不展示采购用途');
+  assert.equal(html.includes('13800138000'), true, '表格版含联系电话');
+  assert.match(body, /安排备货发货/);
+  assert.match(body, /物流单号/);
+  assert.equal(body.includes('登录采购系统接单'), false, '纯文本版不再要求登录系统');
+  assert.match(html, /安排备货发货/);
+  assert.match(html, /物流单号/);
+  assert.equal(html.includes('登录采购系统接单'), false, '表格版不再要求登录系统');
+  assert.match(notify.withContactSignature('正文', '谢文涛', '发货相关事宜亦可与运营管理部联系'), /发货相关事宜亦可与运营管理部联系/);
 });
 
 test('7. 取消通知正文与对账单 CSV 附件生成', () => {

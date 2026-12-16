@@ -92,32 +92,83 @@ function attachmentsFor(DB, DATA, order, supplier) {
   return out;
 }
 
+/* 下单通知纯文本正文：只保留供应商接单所需信息（联系人 / 地址 / 物资），老邮箱兜底用。
+ * 期望到货、用途、备注不再展示；字段即使存在也不写入正文。 */
 function buildBody(order, supplier, lines, attachCount, contact, skippedCount) {
   const text = [];
   text.push((contact ? contact + '，您好：' : '您好：'));
   text.push('');
-  text.push('有一笔新的采购订单需要贵司接单，请登录采购系统确认接单并安排发货。');
+  text.push('贵司有一笔新采购订单，请按下方明细尽快安排备货发货；发货后请在物流登记表填写快递公司与物流单号并反馈我司，以便跟踪到货进度。');
   text.push('');
-  text.push('订单号：' + order.id);
-  text.push('收货门店：' + (order.store || order.department || '-'));
+  text.push('【收货信息】');
+  text.push('下单门店：' + (order.store || order.department || '-'));
   text.push('收货人：' + (order.receiver || '-') + '  ' + (order.phone || ''));
   text.push('收货地址：' + (order.address || '-'));
-  text.push('期望到货：' + (order.due || '待确认'));
-  text.push('用途：' + (order.purpose || '-'));
-  text.push('本单金额：¥' + money(order.total));
+  text.push('订单号：' + order.id);
   text.push('');
-  text.push('货物明细：');
+  text.push('【下单物资】共 ' + lines.length + ' 项');
   lines.forEach(function (l, i) {
     text.push('  ' + (i + 1) + '. ' + l.name + ' ' + (l.spec ? '（' + l.spec + '）' : '') +
-      ' × ' + l.qty + l.unit + ' @¥' + money(l.price) + (l.custom ? '；' + l.custom : ''));
+      ' × ' + l.qty + l.unit + '  单价 ¥' + money(l.price) + (l.custom ? '；' + l.custom : ''));
   });
   text.push('');
+  text.push('本单金额：¥' + money(order.total));
   if (attachCount > 0) text.push('印刷品画面源文件已随邮件附上，共 ' + attachCount + ' 个，请注意查收。');
-  if (skippedCount > 0) text.push('另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，请登录采购系统订单详情页下载。');
-  if (order.note) text.push('备注：' + order.note);
+  if (skippedCount > 0) text.push('另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，需要时请回复本邮件向我司索取。');
   text.push('');
-  text.push('请在收到邮件后安排备货发货，如有疑问或需确认请直接回复邮件或联系运营管理部。');
+  text.push('如有疑问请回复本邮件或联系运营管理部，谢谢！');
   return text.join('\n');
+}
+
+/* 下单通知 HTML 正文（表格版）：收货信息区块 + 物资表格 + 金额。
+ * 邮件客户端需内联样式、不用 CSS 变量，因此颜色写死为中性浅色，深浅主题邮箱均可读。
+ * contractContact 由调用方传入合同对接人，末尾附署名。 */
+function buildHtmlBody(order, lines, attachCount, contact, skippedCount, contractContact) {
+  const cell = 'padding:8px;border:1px solid #e3e3e3;font-size:13px;';
+  const th = cell + 'background:#f5f5f5;text-align:left;font-weight:600;';
+  const info = [
+    ['订单号', esc(order.id)],
+    ['下单门店', esc(order.store || order.department || '-')],
+    ['收货人', esc(order.receiver || '-')],
+    ['联系电话', esc(order.phone || '-')],
+    ['收货地址', esc(order.address || '-')]
+  ].map(function (kv) {
+    return '<tr><td style="padding:4px 10px 4px 0;color:#888;white-space:nowrap;width:74px">' + kv[0] +
+      '</td><td style="padding:4px 0">' + kv[1] + '</td></tr>';
+  }).join('');
+  const rows = lines.map(function (l, i) {
+    return '<tr>' +
+      '<td style="' + cell + 'text-align:center;color:#999;width:30px">' + (i + 1) + '</td>' +
+      '<td style="' + cell + '">' + esc(l.name) +
+        (l.custom ? '<div style="color:#888;font-size:12px;margin-top:2px">' + esc(l.custom) + '</div>' : '') + '</td>' +
+      '<td style="' + cell + '">' + esc(l.spec || '-') + '</td>' +
+      '<td style="' + cell + 'text-align:right;white-space:nowrap">' + esc(l.qty) + ' ' + esc(l.unit) + '</td>' +
+      '<td style="' + cell + 'text-align:right;white-space:nowrap">¥' + money(l.price) + '</td>' +
+      '</tr>';
+  }).join('');
+  return '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'Microsoft YaHei\',sans-serif;font-size:14px;color:#333;line-height:1.6;max-width:640px">' +
+    '<p style="margin:0 0 12px">' + (contact ? esc(contact) + '，您好：' : '您好：') + '</p>' +
+    '<p style="margin:0 0 16px">贵司有一笔新采购订单，请按下方明细尽快安排备货发货；发货后请在物流登记表填写快递公司与物流单号并反馈我司，以便跟踪到货进度。</p>' +
+    '<div style="background:#f7f7f7;border:1px solid #e3e3e3;border-radius:6px;padding:12px 14px;margin-bottom:16px">' +
+      '<div style="font-weight:600;margin-bottom:6px">收货信息</div>' +
+      '<table style="border-collapse:collapse;width:100%;font-size:13px">' + info + '</table>' +
+    '</div>' +
+    '<div style="font-weight:600;margin-bottom:8px">下单物资（共 ' + lines.length + ' 项）</div>' +
+    '<table style="border-collapse:collapse;width:100%;font-size:13px">' +
+      '<thead><tr>' +
+        '<th style="' + th + 'text-align:center;width:30px">#</th>' +
+        '<th style="' + th + '">物资名称</th>' +
+        '<th style="' + th + '">规格</th>' +
+        '<th style="' + th + 'text-align:right">数量</th>' +
+        '<th style="' + th + 'text-align:right">单价</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody>' +
+    '</table>' +
+    '<p style="text-align:right;font-weight:600;margin:10px 0 16px">本单金额：¥' + money(order.total) + '</p>' +
+    (attachCount > 0 ? '<p style="margin:0 0 8px;color:#666">印刷品画面源文件已随邮件附上，共 ' + attachCount + ' 个，请注意查收。</p>' : '') +
+    (skippedCount > 0 ? '<p style="margin:0 0 8px;color:#666">另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，需要时请回复本邮件向我司索取。</p>' : '') +
+    (contractContact ? '<p style="margin:0 0 8px;color:#666">合同对接人：' + esc(contractContact) + '（发货相关事宜亦可与运营管理部联系）</p>' : '') +
+    '<p style="margin:16px 0 0;color:#666">如有疑问请回复本邮件或联系运营管理部，谢谢！</p>' +
+    '</div>';
 }
 
 /* 主入口：给某订单的供应商发通知
@@ -148,13 +199,15 @@ async function notifySupplierOrder(DB, DATA, orderId, event, force) {
     const attachments = attachmentsFor(DB, DATA, order, supplier);
     const subject = '【采购下单通知】' + order.id + ' · ' + supplier;
     const ct = contractContactFor(supplier);
-    const body = withContactSignature(buildBody(order, supplier, lines, attachments.length, recipient.contact, attachments.skipped || 0), ct.contact);
+    const body = withContactSignature(buildBody(order, supplier, lines, attachments.length, recipient.contact, attachments.skipped || 0), ct.contact, '发货相关事宜亦可与运营管理部联系');
+    const html = buildHtmlBody(order, lines, attachments.length, recipient.contact, attachments.skipped || 0, ct.contact);
     try {
       await mailer.send(DATA, {
         to: recipient.to,
         cc: mergedCc(recipient.cc, ct.emails),
         subject: subject,
         text: body,
+        html: html,
         attachments: attachments
       });
       suppliers.logSend(DB, { orderId: orderId, event: ev, supplier: supplier, to: recipient.to, subject: subject, status: 'ok' });
@@ -209,9 +262,11 @@ function mergedCc(supplierCc, contactEmails) {
   return out;
 }
 
-/* 邮件正文末尾追加合同对接人署名，便于供应商与我方对接人对照核实 */
-function withContactSignature(body, contact) {
-  return contact ? (String(body || '') + '\n\n合同对接人：' + contact + '（如未收到订单请与运营管理部联系）') : body;
+/* 邮件正文末尾追加合同对接人署名，便于供应商与我方对接人对照核实。
+ * hint 可覆盖括号内的提示语；不传时用通用文案，不影响取消/对账等其它邮件。 */
+function withContactSignature(body, contact, hint) {
+  const tail = hint || '如未收到订单请与运营管理部联系';
+  return contact ? (String(body || '') + '\n\n合同对接人：' + contact + '（' + tail + '）') : body;
 }
 
 /* 订单取消通知：已发给供应商的订单被取消时发邮件告知 */
@@ -538,6 +593,7 @@ module.exports = {
   linesOf: linesOf,
   attachmentsFor: attachmentsFor,
   buildBody: buildBody,
+  buildHtmlBody: buildHtmlBody,
   buildCancelBody: buildCancelBody,
   buildReconCsv: buildReconCsv,
   buildDigestCsv: buildDigestCsv,
