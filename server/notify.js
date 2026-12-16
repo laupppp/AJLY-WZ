@@ -482,30 +482,40 @@ function buildDigestHtmlBody(supplier, orders, attachCount, contact, skippedCoun
     };
     const rows = ls.map(function (l, i) {
       return '<tr>' +
-        '<td style="' + cell + 'text-align:center;color:#999;width:30px">' + (i + 1) + '</td>' +
-        '<td style="' + cell + '">' + esc(l.name) +
+        '<td style="' + cell + 'text-align:center;color:#999;white-space:nowrap">' + (i + 1) + '</td>' +
+        '<td style="' + cell + 'word-break:break-all">' + esc(l.name) +
           (l.custom ? '<div style="color:#888;font-size:12px;margin-top:2px">' + esc(l.custom) + '</div>' : '') + '</td>' +
-        '<td style="' + cell + '">' + esc(l.spec || '-') + '</td>' +
+        '<td style="' + cell + 'word-break:break-all;color:#555">' + esc(l.spec || '-') + '</td>' +
         '<td style="' + cell + 'text-align:right;white-space:nowrap">' + esc(l.qty) + ' ' + esc(l.unit) + '</td>' +
         '<td style="' + cell + 'text-align:right;white-space:nowrap">¥' + money(l.price) + '</td>' +
-        '<td style="' + cell + 'text-align:right;white-space:nowrap">¥' + money(Number(l.qty || 0) * Number(l.price || 0)) + '</td>' +
+        '<td style="' + cell + 'text-align:right;white-space:nowrap;font-weight:600">¥' + money(Number(l.qty || 0) * Number(l.price || 0)) + '</td>' +
         '</tr>';
     }).join('');
     return '<div style="border:1px solid #e3e3e3;border-radius:6px;padding:12px 14px;margin-bottom:14px">' +
-      '<div style="font-weight:600;margin-bottom:8px">' + (idx + 1) + '. 订单号：' + esc(o.id) +
-        '<span style="float:right;font-weight:600">金额：¥' + money(subAmt) + '</span></div>' +
+      '<table style="border-collapse:collapse;width:100%;margin-bottom:8px"><tr>' +
+        '<td style="font-weight:600;font-size:14px;color:#222">' + (idx + 1) + '. 订单号：' + esc(o.id) + '</td>' +
+        '<td style="text-align:right;font-weight:600;font-size:14px;color:#1677ff;white-space:nowrap">金额：¥' + money(subAmt) + '</td>' +
+      '</tr></table>' +
       '<table style="border-collapse:collapse;width:100%;font-size:13px;margin-bottom:10px"><tr>' +
         '<td style="width:50%;vertical-align:top;padding-right:12px">' + infoTable(info.slice(0, 2)) + '</td>' +
         '<td style="width:50%;vertical-align:top;padding-left:12px">' + infoTable(info.slice(2)) + '</td>' +
       '</tr></table>' +
-      '<table style="border-collapse:collapse;width:100%;font-size:13px">' +
+      '<table style="border-collapse:collapse;width:100%;table-layout:fixed;font-size:13px">' +
+        '<colgroup>' +
+          '<col style="width:46px">' +
+          '<col style="width:32%">' +
+          '<col style="width:26%">' +
+          '<col style="width:12%">' +
+          '<col style="width:14%">' +
+          '<col style="width:16%">' +
+        '</colgroup>' +
         '<thead><tr>' +
-          '<th style="' + th + 'text-align:center;width:30px">#</th>' +
+          '<th style="' + th + 'text-align:center;white-space:nowrap">序号</th>' +
           '<th style="' + th + '">物资名称</th>' +
           '<th style="' + th + '">规格</th>' +
-          '<th style="' + th + 'text-align:right">数量</th>' +
-          '<th style="' + th + 'text-align:right">单价</th>' +
-          '<th style="' + th + 'text-align:right">小计</th>' +
+          '<th style="' + th + 'text-align:right;white-space:nowrap">数量</th>' +
+          '<th style="' + th + 'text-align:right;white-space:nowrap">单价</th>' +
+          '<th style="' + th + 'text-align:right;white-space:nowrap">小计</th>' +
         '</tr></thead><tbody>' + rows + '</tbody>' +
       '</table>' +
     '</div>';
