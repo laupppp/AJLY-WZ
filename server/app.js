@@ -533,7 +533,8 @@ function replay(body, actor) {
   const wecomApp = wecom.loadAppConfig(DATA);
   if (wecomApp.enabled) {
     const wecomUserOf = function (accId) {
-      const a = ACTORS.get(String(accId || ''));
+      // ACTORS 的 key 是 "Bearer <token>"；按账户 ID 取 profile 必须用 BY_ID
+      const a = BY_ID.get(String(accId || ''));
       return a && a.wecom_userid ? a.wecom_userid : '';
     };
     const msgs = [];
@@ -584,9 +585,11 @@ async function handler(req, res) {
   if (pathname === '/login/wecom' && req.method === 'GET') {
     if (!wecom.configured(DATA)) return send(res, 503, { error: '扫码登录尚未配置密钥，请联系管理员' }, 'application/json; charset=utf-8');
     const state = wecom.newState();
+    // 记录登录完成后要跳回的站内页面（如消息卡片指向的 /approvals、/order/xxx）
+    const next = wecom.safeNextHash(url.searchParams.get('next') || '');
     res.writeHead(302, {
       'Location': wecom.loginUrl(state),
-      'Set-Cookie': wecom.stateCookie(state),
+      'Set-Cookie': next ? [wecom.stateCookie(state), wecom.nextCookie(next)] : wecom.stateCookie(state),
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer'
     });
@@ -603,7 +606,7 @@ async function handler(req, res) {
     const code = String(url.searchParams.get('code') || '');
     const fail = function (status, title, msg, clearCookie) {
       const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
-      if (clearCookie !== false) headers['Set-Cookie'] = wecom.clearStateCookie();
+      if (clearCookie !== false) headers['Set-Cookie'] = [wecom.clearStateCookie(), wecom.clearNextCookie()];
       res.writeHead(status, headers);
       return res.end(html(title, msg));
     };
@@ -645,12 +648,14 @@ async function handler(req, res) {
     }
     const raw = issueSession(id);
     // 复用一次性链接机制：前端 ready() 读取 ?token= 并写入 localStorage
+    // 目标页来自登录入口写入的 next Cookie（经中转跨站后由顶层导航带回），再次校验防篡改
+    const target = wecom.safeNextHash(wecom.readCookie(req, wecom.NEXT_COOKIE)) || '/home';
     const next = new URL('/', 'http://localhost');
     next.searchParams.set('token', raw);
-    next.hash = '#/home';
+    next.hash = '#' + target;
     res.writeHead(302, {
       'Location': next.pathname + next.search + next.hash,
-      'Set-Cookie': [wecom.clearStateCookie(), sessionCookie(raw)],
+      'Set-Cookie': [wecom.clearStateCookie(), wecom.clearNextCookie(), sessionCookie(raw)],
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer'
     });
@@ -962,7 +967,7 @@ async function handler(req, res) {
     let body = {};
     try { body = await readBody(req, 16 * 1024); } catch (e) { body = {}; }
     const cfg = wecom.loadAppConfig(DATA);
-    const self = ACTORS.get(String(actor.id || ''));
+    const self = BY_ID.get(String(actor.id || ''));
     const to = String((body && body.to) || '').trim() || (self && self.wecom_userid) || '';
     if (!to) return send(res, 400, { error: '当前账号未绑定企微 userid，请在请求中指定 to，或先到「账号管理」绑定' });
     const result = await wecom.sendAppMessage(DATA, [to],

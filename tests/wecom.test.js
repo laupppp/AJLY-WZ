@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const wecom = require('../server/wecom');
+const identity = require('../server/identity');
 
 function tempData() { return fs.mkdtempSync(path.join(os.tmpdir(), 'ajly-wecom-')); }
 
@@ -139,4 +140,60 @@ test('7. 日志按时间倒序读取且限制条数', () => {
   assert.equal(logs[0].title, '第4条', '最新在前');
   assert.equal(logs[2].title, '第2条');
   assert.ok(fs.existsSync(wecom.logPath(DATA)));
+});
+
+/* 自动推送按账户 ID 找企微 userid：必须用 BY_ID，不能用 ACTORS（其 key 是 "Bearer <token>"）。
+ * 这条锁定 app.js 中 wecomUserOf / msg-test 修复所依赖的映射契约，避免回归。 */
+test('8. 按账户 ID 取企微 userid：BY_ID 可取，ACTORS 按 ID 取不到', () => {
+  const DATA = tempData();
+  const acc = {
+    XieWenTao: {
+      id: 'XieWenTao', name: '谢文涛', wecom_userid: 'XieWenTao',
+      userid_verified: true, username: 'xiewentao', active: true, status: '在职'
+    }
+  };
+  const grants = [{
+    id: 'G-test', account: 'XieWenTao', role: 'central', dimension: 'all',
+    value: [], zone: '', from: '', to: '', reason: '本职', active: true, createdAt: new Date().toISOString()
+  }];
+  fs.writeFileSync(path.join(DATA, 'accounts.json'), JSON.stringify(acc));
+  fs.writeFileSync(path.join(DATA, 'grants.json'), JSON.stringify(grants));
+  const IDX = identity.buildIndex(DATA, { contractSupplier: {} });
+
+  // BY_ID 以账户 ID 为 key，profile 带 wecom_userid
+  const byIdProfile = IDX.BY_ID.get('XieWenTao');
+  assert.ok(byIdProfile, 'BY_ID 按账户 ID 可取到 profile');
+  assert.equal(byIdProfile.wecom_userid, 'XieWenTao');
+
+  // ACTORS 以 "Bearer <token>" 为 key，按账户 ID 取不到（这正是原 bug 的根因）
+  assert.equal(IDX.ACTORS.get('XieWenTao'), undefined, 'ACTORS 按账户 ID 取不到');
+  const firstKey = IDX.ACTORS.keys().next().value;
+  assert.ok(String(firstKey).indexOf('Bearer ') === 0, 'ACTORS 的 key 是 Bearer token');
+  assert.equal(IDX.ACTORS.get(firstKey).wecom_userid, 'XieWenTao');
+});
+
+test('9. safeNextHash：只放行站内 hash 路径，拦截开放重定向', () => {
+  assert.equal(wecom.safeNextHash('/approvals'), '/approvals');
+  assert.equal(wecom.safeNextHash('/order/SQ-0011'), '/order/SQ-0011');
+  assert.equal(wecom.safeNextHash('#/approvals'), '/approvals', '去掉前导 #');
+  assert.equal(wecom.safeNextHash('/console?tab=rules'.split('?')[0]), '/console');
+  // 危险输入一律拒绝，防止登录后被跳转到外部站点
+  const bad = ['', '   ', 'approvals', '//evil.com', 'https://evil.com', 'http://x',
+    'javascript:alert(1)', '/approvals?x=1', '/a#b', '/a b', '/a\\b', '/ a'];
+  bad.forEach(function (v) {
+    assert.equal(wecom.safeNextHash(v), '', '应拒绝：' + JSON.stringify(v));
+  });
+});
+
+test('10. next/state Cookie 写入与清除：同域 SameSite=Lax，可被顶层导航带回', () => {
+  const set = wecom.nextCookie('/approvals');
+  assert.ok(set.indexOf('ajly_wecom_next=') === 0);
+  assert.ok(set.indexOf('SameSite=Lax') >= 0, '顶层跨站导航需 Lax');
+  assert.ok(set.indexOf('Secure') < 0, 'next 非敏感，HTTP 内网也可用');
+  assert.ok(decodeURIComponent(set.match(/ajly_wecom_next=([^;]+)/)[1]) === '/approvals');
+  assert.ok(wecom.clearNextCookie().indexOf('Max-Age=0') >= 0);
+  // state 仍保持 __Host- + Secure（正式域名 HTTPS 下生效）
+  const sc = wecom.stateCookie('abc123456789');
+  assert.ok(sc.indexOf(wecom.STATE_COOKIE) >= 0);
+  assert.ok(sc.indexOf('Secure') >= 0);
 });

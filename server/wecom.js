@@ -15,8 +15,30 @@ const RELAY = process.env.AJLY_WECOM_RELAY || 'https://ajly-dify.szajly.com/admi
 const CLIENT_ID = process.env.AJLY_WECOM_CLIENT_ID || 'wx-info-sdk';
 const REDIRECT_URI = process.env.AJLY_WECOM_REDIRECT || 'https://purchase.szajly.com/api/auth/wecom/callback';
 const STATE_COOKIE = '__Host-ajly-wecom-state';
+const NEXT_COOKIE = 'ajly_wecom_next';
 const STATE_RE = /^[A-Za-z0-9_-]{16,128}$/;
 const CODE_RE = /^[A-Za-z0-9_-]{32,128}$/;
+
+/* 回调后要跳回的站内 hash 路径。只接受以 / 开头、无协议/主机、无空白与控制字符的
+ * 相对 hash（如 /approvals、/order/SQ-0011），杜绝开放重定向（//evil.com、https://...）。
+ * 返回规范化后的 hash 字符串，非法则返回 ''。 */
+function safeNextHash(input) {
+  let s = String(input == null ? '' : input).trim();
+  if (!s) return '';
+  if (s.charAt(0) === '#') s = s.slice(1);
+  if (s.charAt(0) !== '/') return '';
+  if (s.slice(0, 2) === '//') return '';
+  if (/[\s\x00-\x1f\\]/.test(s)) return '';
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) return '';
+  if (s.indexOf('?') >= 0 || s.indexOf('#') >= 0) return '';
+  return s.slice(0, 200);
+}
+
+function nextCookie(value, maxAge) {
+  return NEXT_COOKIE + '=' + encodeURIComponent(value) +
+    '; Path=/; SameSite=Lax; Max-Age=' + (maxAge == null ? 300 : maxAge);
+}
+function clearNextCookie() { return nextCookie('', 0); }
 
 function loadSecret(DATA) {
   const p = path.join(DATA, 'wecom-client-secret.txt');
@@ -306,6 +328,7 @@ module.exports = {
   CLIENT_ID: CLIENT_ID,
   REDIRECT_URI: REDIRECT_URI,
   STATE_COOKIE: STATE_COOKIE,
+  NEXT_COOKIE: NEXT_COOKIE,
   STATE_RE: STATE_RE,
   CODE_RE: CODE_RE,
   configured: configured,
@@ -319,6 +342,9 @@ module.exports = {
   newState: newState,
   stateCookie: stateCookie,
   clearStateCookie: clearStateCookie,
+  safeNextHash: safeNextHash,
+  nextCookie: nextCookie,
+  clearNextCookie: clearNextCookie,
   readCookie: readCookie,
   loginUrl: loginUrl,
   exchange: exchange,

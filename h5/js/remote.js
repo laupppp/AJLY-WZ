@@ -30,6 +30,18 @@
   function getToken(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function setToken(v) { try { localStorage.setItem(TOKEN_KEY, v); } catch (e) { /* ignore */ } }
 
+  // 企业微信扫码登录入口：带上当前目标页 hash，登录完成后服务端据此跳回原页面
+  // （消息卡片点进来时 hash 为 /approvals 或 /order/xxx，需要原路返回）
+  function wecomLoginHref() {
+    const base = (location.origin || '') + '/login/wecom';
+    let hash = String(location.hash || '').replace(/^#/, '');
+    // 登录页、首页等无需回跳；只允许站内明确的业务路由，避免把奇怪 hash 传给服务端
+    if (!/^\/(approvals|orders|order\/[A-Za-z0-9_-]+|console|reports|budget|accept|settle|supplier|profile)(\?|$)/.test(hash)) {
+      hash = '';
+    }
+    return hash ? (base + '?next=' + encodeURIComponent(hash)) : base;
+  }
+
   /* ---------- 1. 录制代理 ---------- */
   if (ENABLED && global.BIZ && BIZ.domain) {
     const raw = BIZ.domain;
@@ -151,7 +163,7 @@
           '<input id="remote-pass" type="password" placeholder="密码" autocomplete="current-password" style="' + fieldStyle + '" />'
         : '<input id="remote-token" type="password" placeholder="粘贴访问令牌" autocomplete="off" style="' + fieldStyle + '" />';
       const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
-      const wecomHref = (location.origin || '') + '/login/wecom';
+      const wecomHref = wecomLoginHref();
       const wecomTarget = isMac ? ' target="_blank" rel="noopener"' : '';
       host.innerHTML =
         '<div style="width:100%;max-width:420px;background:#fff;border:1px solid #dce4ee;border-radius:14px;padding:28px">' +
@@ -226,7 +238,7 @@
     const now = Date.now();
     if (tried && now - tried < 5 * 60 * 1000) return false;
     try { sessionStorage.setItem(key, String(now)); } catch (e) {}
-    location.replace((location.origin || '') + '/login/wecom');
+    location.replace(wecomLoginHref());
     return true;
   }
 
