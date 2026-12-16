@@ -3518,14 +3518,16 @@ const APPROVAL_STAGE_LABEL = {
   'dept-approval': '部门采购确认'
 };
 
-function approvalHistory(state, session, audits) {
+function approvalHistory(state, session, audits, opts) {
   if (!session || !session.id) return [];
   const me = String(session.id);
+  const showAll = !!(opts && opts.all && perm && typeof perm.isAdmin === 'function' && perm.isAdmin(session));
   const rows = Array.isArray(audits) ? audits : ((state && state.serverAudit) || []);
   const byId = {};
   ((state && state.orders) || []).forEach(function (o) { if (o && o.id) byId[o.id] = o; });
   return rows.filter(function (a) {
     if (!a || a.kind !== 'approval') return false;
+    if (showAll) return true;
     if (String(a.actor || '') === me) return true;
     return typeof a.role === 'string' && a.role.indexOf('（' + me + '）') >= 0;
   }).map(function (a) {

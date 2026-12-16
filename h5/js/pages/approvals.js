@@ -170,17 +170,22 @@
 
     // 审批记录（我审批过的决定）：共享模式读服务端审计，demo 模式读本地缓存。
     // 订单审完会离开待办，这条独立视图用于回看曾经处理过的单。
+    const isAdmin = !!(BIZ.perm && typeof BIZ.perm.isAdmin === 'function' && BIZ.perm.isAdmin(me));
     const auditSource = (window.Remote && Remote.enabled && state.serverAudit)
       ? state.serverAudit
       : Store.listAudit();
-    const history = domain.approvalHistory(state, me, auditSource);
+    let histScope = isAdmin ? 'all' : 'mine';
     let view = 'pending';
     let decFilter = '';
     let histKeyword = '';
 
+    function currentHistory() {
+      return domain.approvalHistory(state, me, auditSource, { all: isAdmin && histScope === 'all' });
+    }
+
     function filteredHistory() {
       const kw = histKeyword.trim().toLowerCase();
-      return history.filter(function (x) {
+      return currentHistory().filter(function (x) {
         if (decFilter && x.decision !== decFilter) return false;
         if (!kw) return true;
         const hay = [x.orderId, x.store, x.department, x.stageLabel, x.note, x.role].join(' ').toLowerCase();
@@ -191,12 +196,16 @@
     function renderHistory() {
       const host = root.querySelector('#ap-history-list');
       if (!host) return;
+      const allHist = currentHistory();
       const rows = filteredHistory();
       root.querySelectorAll('[data-dec]').forEach(function (b) {
         b.classList.toggle('on', b.dataset.dec === decFilter);
       });
+      root.querySelectorAll('[data-hscope]').forEach(function (b) {
+        b.classList.toggle('on', b.dataset.hscope === histScope);
+      });
       const stat = root.querySelector('#ap-history-stat');
-      if (stat) stat.textContent = history.length + ' 条审批记录';
+      if (stat) stat.textContent = allHist.length + ' 条审批记录';
       const expBtn = root.querySelector('#ap-history-export');
       if (expBtn) expBtn.disabled = !rows.length;
       host.innerHTML = rows.length
@@ -212,7 +221,7 @@
               '<div class="tiny muted mt4">' + UI.esc(x.role) + ' · ' + UI.esc(BIZ.fmt.fullTime(x.at)) + '</div>' +
             '</div>';
           }).join('')
-        : UI.empty('🗂️', history.length ? '该筛选下暂无记录' : '还没有审批记录', history.length ? '换个决定条件试试' : '你审批过的订单会显示在这里，点单号可查看详情');
+        : UI.empty('🗂️', allHist.length ? '该筛选下暂无记录' : '还没有审批记录', allHist.length ? '换个决定条件试试' : '审批过的订单会实时显示在这里，点单号可查看详情');
     }
 
     function exportHistory() {
@@ -265,7 +274,7 @@
         '<div class="con-bar-top">' +
           '<div class="ord-tabs" id="ap-tabs">' +
             '<button type="button" class="ord-tab on" data-v="pending">待我审批 <span class="n">' + totalCount + '</span></button>' +
-            '<button type="button" class="ord-tab" data-v="history">审批记录 <span class="n">' + history.length + '</span></button>' +
+            '<button type="button" class="ord-tab" data-v="history">审批记录 <span class="n">' + currentHistory().length + '</span></button>' +
           '</div>' +
           '<div class="con-summary">' + UI.esc(BIZ.perm.roleMeta(me.role).duty) + '</div>' +
         '</div>' +
@@ -304,9 +313,15 @@
       '</div>' +
       '<div id="ap-panel-history" style="display:none">' +
         '<div class="between wrap" style="margin-bottom:10px;gap:8px">' +
-          '<div><div class="section-title">我的审批记录</div>' +
-          '<div class="tiny muted mt4">这里保留你审批过的订单，点单号可查看完整流转与结果；共 <b>' + history.length + '</b> 条。</div></div>' +
+          '<div><div class="section-title">' + (isAdmin ? '实时审批记录' : '我的审批记录') + '</div>' +
+          '<div class="tiny muted mt4">' + (isAdmin ? '超管可查看全公司所有审批人的实时审批动态，点单号可查看详情。' : '这里保留你审批过的订单，点单号可查看完整流转与结果。') + '</div></div>' +
           '<div class="row wrap" style="gap:6px">' +
+            (isAdmin
+              ? '<div class="ord-scope" id="ap-hscope">' +
+                  '<button type="button" class="on" data-hscope="all">全公司实时</button>' +
+                  '<button type="button" data-hscope="mine">我的审批</button>' +
+                '</div>'
+              : '') +
             '<span id="ap-history-stat" class="tiny muted"></span>' +
             '<button class="btn ghost sm" type="button" id="ap-history-export">' + UI.icon('download', 'xs') + ' 导出审批记录</button>' +
           '</div>' +
@@ -352,6 +367,13 @@
     if (apTabs) apTabs.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-v]');
       if (btn) switchView(btn.dataset.v);
+    });
+    const apHscope = root.querySelector('#ap-hscope');
+    if (apHscope) apHscope.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-hscope]');
+      if (!btn) return;
+      histScope = btn.dataset.hscope;
+      renderHistory();
     });
     const apDecRow = root.querySelector('.ap-dec-row');
     if (apDecRow) apDecRow.addEventListener('click', function (e) {

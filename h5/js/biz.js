@@ -1,9 +1,9 @@
 /* 自动生成，请勿直接修改。
  * 来源：miniprogram/{utils,data}/*.js（纯逻辑模块）
  * 重新生成：node h5/build-biz.js
- * 生成时间：2026-12-16T02:38:36.485Z
+ * 生成时间：2026-12-16T03:05:33.375Z
  * 模块：data/activity-services, data/budget, data/catalog, data/revenue-goods, data/rules, data/seed, data/subcats, utils/domain, utils/format, utils/perm
- * 源文件指纹：dc912dfa08e5d4fc
+ * 源文件指纹：9194c5b0511feb54
  */
 (function (global) {
   var defs = {};
@@ -4084,14 +4084,16 @@ const APPROVAL_STAGE_LABEL = {
   'dept-approval': '部门采购确认'
 };
 
-function approvalHistory(state, session, audits) {
+function approvalHistory(state, session, audits, opts) {
   if (!session || !session.id) return [];
   const me = String(session.id);
+  const showAll = !!(opts && opts.all && perm && typeof perm.isAdmin === 'function' && perm.isAdmin(session));
   const rows = Array.isArray(audits) ? audits : ((state && state.serverAudit) || []);
   const byId = {};
   ((state && state.orders) || []).forEach(function (o) { if (o && o.id) byId[o.id] = o; });
   return rows.filter(function (a) {
     if (!a || a.kind !== 'approval') return false;
+    if (showAll) return true;
     if (String(a.actor || '') === me) return true;
     return typeof a.role === 'string' && a.role.indexOf('（' + me + '）') >= 0;
   }).map(function (a) {
