@@ -168,7 +168,7 @@
       host.innerHTML =
         '<div style="width:100%;max-width:420px;background:#fff;border:1px solid #dce4ee;border-radius:14px;padding:28px">' +
         '<div style="font-size:19px;font-weight:600;margin-bottom:6px">安居乐寓物资采购</div>' +
-        '<div style="color:#66788f;font-size:13px;margin-bottom:20px">共享试用版 · ' +
+        '<div style="color:#66788f;font-size:13px;margin-bottom:20px">内部采购系统 · ' +
           (mode === 'password' ? '请用管理员发的账号密码登录' : '请输入管理员发给你的访问令牌') + '</div>' +
         (msg ? '<div style="background:#fff3f3;color:#a32d2d;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px">' + String(msg).replace(/</g, '&lt;') + '</div>' : '') +
         fields +

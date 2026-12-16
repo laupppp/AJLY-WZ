@@ -78,7 +78,7 @@
     const form = {
       receiver: (hint && (hint.receiver || hint.manager)) || me.name,
       phone: (hint && hint.phone) || '',
-      address: (hint && hint.address) || (isDept ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）'),
+      address: (hint && hint.address) || (isDept ? '公司总部收货区' : destStore + ' 收货区'),
       addressId: '',
       touched: false,
       purpose: isActivityService ? '社区活动执行服务' : (isDept ? '部门日常采购' : '门店日常运营'),
@@ -567,7 +567,7 @@
       '</div>' +
       '<div class="action-spacer"></div>' +
 
-      '<div class="tiny muted" style="text-align:center;padding:4px 0 12px">提交后先由战区负责人审核，再由中台按物料类型审批，通过后发送供应商；演示数据仅保存在本机</div>';
+      '<div class="tiny muted" style="text-align:center;padding:4px 0 12px">提交后先由战区负责人审核，再由中台按物料类型审批，通过后发送供应商</div>';
 
     if (isDept) {
       const field = root.querySelector('#dest-field');
@@ -585,7 +585,7 @@
           form.addressId = '';
           prefillForStore();
           if (!form.addressId) {
-            form.address = destType === 'office' ? '公司总部收货区（演示地址）' : destStore + ' 收货区（演示地址）';
+            form.address = destType === 'office' ? '公司总部收货区' : destStore + ' 收货区';
             root.querySelector('#f-address').value = form.address;
           }
           renderQuote();
@@ -612,7 +612,7 @@
         prefillForStore();
         if (!form.addressId) {
           const prev = lastOrderContact(destStore, false);
-          form.address = (prev && prev.address) || (destStore + ' 收货区（演示地址）');
+          form.address = (prev && prev.address) || (destStore + ' 收货区');
           if (prev && prev.receiver) {
             form.receiver = prev.receiver;
             root.querySelector('#f-receiver').value = form.receiver;

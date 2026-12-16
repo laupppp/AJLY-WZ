@@ -35,7 +35,7 @@
             '<div class="strong" style="font-size:17px">' + UI.esc(me.name) + '</div>' +
             '<div class="small muted mt4">' + UI.esc(meta.label) + ' · ' + UI.esc(meta.duty) + '</div>' +
           '</div>' +
-          (Session.isExternal() ? '<span class="pill good">企业微信</span>' : '<span class="pill line">演示身份</span>') +
+          (Session.isExternal() ? '<span class="pill good">企业微信</span>' : '<span class="pill line">系统账号</span>') +
         '</div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span class="k">数据范围</span><span class="v">' + UI.esc(Session.scopeOf(me)) + '</span></div>' +
