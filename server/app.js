@@ -555,6 +555,9 @@ function replay(body, actor) {
         } else if (o.status === 'rejected') {
           const u = wecomUserOf(o.submittedBy);
           if (u) msgs.push({ users: [u], title: '采购订单已驳回 · ' + o.id, desc: '原因：' + (o.rejectReason || '请查看详情'), hash: '/order/' + o.id });
+        } else if (o.status === 'supplier' && (prevSt === 'central-approval' || prevSt === 'revenue-approval' || prevSt === 'budget-central')) {
+          const u = wecomUserOf(o.submittedBy);
+          if (u) msgs.push({ users: [u], title: '采购订单已通过审批 · ' + o.id, desc: '已进入待发供应商，合计 ¥' + Number(o.total || 0).toFixed(2), hash: '/order/' + o.id });
         }
       }
       if (curTr && curTr !== prevTr) {
