@@ -564,7 +564,7 @@ function replay(body, actor) {
     if (msgs.length) {
       setImmediate(function () {
         msgs.forEach(function (m) {
-          wecom.sendAppMessage(DATA, m.users, m.title, m.desc, m.hash).catch(function () {});
+          wecom.sendAppMessage(DATA, m.users, m.title, m.desc, m.hash, { source: 'auto' }).catch(function () {});
         });
       });
     }
@@ -952,6 +952,27 @@ async function handler(req, res) {
     const saved = wecom.saveAppConfig(DATA, body || {});
     addressAudit('wecom.msg-config', { by: actor.id, enabled: saved.enabled });
     return send(res, 200, { ok: true, enabled: saved.enabled });
+  }
+  if (pathname === '/api/wecom/msg-log' && req.method === 'GET') {
+    if (!perm.isAdmin(actor)) return send(res, 403, { error: '仅系统管理员可查看企微发送日志' });
+    return send(res, 200, { ok: true, logs: wecom.readLog(DATA, 100) });
+  }
+  if (pathname === '/api/wecom/msg-test' && req.method === 'POST') {
+    if (!perm.isAdmin(actor)) return send(res, 403, { error: '仅系统管理员可测试企微消息' });
+    let body = {};
+    try { body = await readBody(req, 16 * 1024); } catch (e) { body = {}; }
+    const cfg = wecom.loadAppConfig(DATA);
+    const self = ACTORS.get(String(actor.id || ''));
+    const to = String((body && body.to) || '').trim() || (self && self.wecom_userid) || '';
+    if (!to) return send(res, 400, { error: '当前账号未绑定企微 userid，请在请求中指定 to，或先到「账号管理」绑定' });
+    const result = await wecom.sendAppMessage(DATA, [to],
+      '采购系统测试消息',
+      '这是一条来自安居乐寓采购系统的测试提醒，收到即表示企微消息推送已配置成功。',
+      '/home', { source: 'test' });
+    addressAudit('wecom.msg-test', { by: actor.id, to: to, ok: result.errcode === 0 });
+    if (result.skipped) return send(res, 400, { error: '企微消息推送未启用或配置不完整，请先保存并启用配置' });
+    if (result.errcode !== 0) return send(res, 400, { error: '发送失败：' + (result.error || ('errcode ' + result.errcode)) });
+    return send(res, 200, { ok: true, to: to });
   }
   if (pathname === '/api/mail/digest' && req.method === 'POST') {
     if (!actor || actor.role !== 'central') return send(res, 403, { error: '仅中台角色可触发汇总发信' });

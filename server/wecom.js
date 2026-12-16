@@ -206,33 +206,99 @@ async function getAccessToken(cfg) {
   return d.access_token;
 }
 
-async function sendAppMessage(DATA, userIds, title, description, hashPath) {
+/* ---------------- 发送日志 ----------------
+ * 追加写 wecom-msg-log.jsonl，每行一条 JSON。仅本地留存，不含 Secret。
+ * 超过 MAX_LOG_LINES 时截断保留最近若干条，避免无限增长。 */
+function logPath(DATA) { return path.join(DATA, 'wecom-msg-log.jsonl'); }
+const MAX_LOG_LINES = 500;
+
+function appendLog(DATA, entry) {
   try {
-    const cfg = loadAppConfig(DATA);
-    if (!cfg.enabled || !cfg.corpId || !cfg.agentId || !cfg.secret) return { skipped: true };
-    const list = (Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean);
-    if (!list.length) return { skipped: true };
-    const token = await getAccessToken(cfg);
-    const link = (cfg.baseUrl || 'http://127.0.0.1:8787') + '/#' + (hashPath || '/home');
-    const r = await fetch('https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=' + encodeURIComponent(token), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        touser: list.join('|'),
-        msgtype: 'textcard',
-        agentid: cfg.agentId,
-        textcard: {
-          title: String(title || '采购通知'),
-          description: String(description || ''),
-          url: link,
-          btntxt: '立即查看'
-        }
-      })
-    });
-    return await r.json().catch(function () { return { ok: r.ok }; });
-  } catch (e) {
-    return { ok: false, error: e.message };
+    const rec = Object.assign({ at: new Date().toISOString() }, entry);
+    let text = '';
+    try { text = fs.readFileSync(logPath(DATA), 'utf8'); } catch (e) { text = ''; }
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    lines.push(JSON.stringify(rec));
+    const kept = lines.slice(-MAX_LOG_LINES);
+    fs.writeFileSync(logPath(DATA), kept.join('\n') + '\n');
+  } catch (e) { /* 日志失败不影响主流程 */ }
+}
+
+function readLog(DATA, limit) {
+  let text = '';
+  try { text = fs.readFileSync(logPath(DATA), 'utf8'); } catch (e) { return []; }
+  const lines = text.split(/\r?\n/).filter(Boolean);
+  const n = Math.max(1, Math.min(200, Number(limit) || 50));
+  return lines.slice(-n).reverse().map(function (line) {
+    try { return JSON.parse(line); } catch (e) { return null; }
+  }).filter(Boolean);
+}
+
+/* 可重试的企微错误码：频控 / 系统繁忙 / 网络类。其余业务错误（如 userid 不存在）不重试。 */
+const RETRY_ERRCODES = { '-1': true, 45009: true, 45033: true };
+const RETRY_TIMES = 2;
+const RETRY_DELAY_MS = 400;
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+async function sendOnce(cfg, list, title, description, hashPath) {
+  const token = await getAccessToken(cfg);
+  const link = (cfg.baseUrl || 'http://127.0.0.1:8787') + '/#' + (hashPath || '/home');
+  const r = await fetch('https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=' + encodeURIComponent(token), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      touser: list.join('|'),
+      msgtype: 'textcard',
+      agentid: cfg.agentId,
+      textcard: {
+        title: String(title || '采购通知'),
+        description: String(description || ''),
+        url: link,
+        btntxt: '立即查看'
+      }
+    })
+  });
+  return await r.json().catch(function () { return { errcode: r.status, errmsg: 'HTTP ' + r.status }; });
+}
+
+/* 发送应用消息：失败自动重试（最多 RETRY_TIMES 次），逐次写日志。
+ * 返回值保留原有形状，调用方无需改动。opts.source 用于日志区分来源（auto/test）。 */
+async function sendAppMessage(DATA, userIds, title, description, hashPath, opts) {
+  const started = Date.now();
+  const o = opts || {};
+  const list = (Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean);
+  const cfg = loadAppConfig(DATA);
+  const base = { users: list, title: String(title || ''), hash: hashPath || '/home', source: o.source || 'auto' };
+  if (!cfg.enabled || !cfg.corpId || !cfg.agentId || !cfg.secret) {
+    appendLog(DATA, Object.assign({}, base, { ok: false, skipped: true, reason: '未启用或配置不完整', ms: Date.now() - started }));
+    return { skipped: true };
   }
+  if (!list.length) return { skipped: true };
+
+  let last = null;
+  for (let attempt = 0; attempt <= RETRY_TIMES; attempt++) {
+    try {
+      const res = await sendOnce(cfg, list, title, description, hashPath);
+      const code = res && res.errcode;
+      if (code === 0) {
+        appendLog(DATA, Object.assign({}, base, { ok: true, attempt: attempt + 1, ms: Date.now() - started }));
+        return res;
+      }
+      last = res || { errcode: 'unknown', errmsg: '空响应' };
+      const codeNum = Number(code);
+      const retryable = code === undefined || !!RETRY_ERRCODES[String(code)] || (codeNum >= 500 && codeNum < 600);
+      if (!retryable || attempt === RETRY_TIMES) break;
+      await sleep(RETRY_DELAY_MS * (attempt + 1));
+    } catch (e) {
+      last = { errcode: 'network', errmsg: e.message };
+      if (attempt === RETRY_TIMES) break;
+      await sleep(RETRY_DELAY_MS * (attempt + 1));
+    }
+  }
+  const result = { ok: false, errcode: last && last.errcode, error: last && (last.errmsg || last.error) || '发送失败' };
+  appendLog(DATA, Object.assign({}, base, { ok: false, attempt: RETRY_TIMES + 1, reason: result.error, ms: Date.now() - started }));
+  return result;
 }
 
 module.exports = {
@@ -247,6 +313,9 @@ module.exports = {
   loadAppConfig: loadAppConfig,
   saveAppConfig: saveAppConfig,
   sendAppMessage: sendAppMessage,
+  readLog: readLog,
+  appendLog: appendLog,
+  logPath: logPath,
   newState: newState,
   stateCookie: stateCookie,
   clearStateCookie: clearStateCookie,
