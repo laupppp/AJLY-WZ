@@ -47,8 +47,8 @@ function visibleOrderIds(state, profile) {
   const orders = Array.isArray(state && state.orders) ? state.orders : [];
   if (!profile) return ids;
   if (profile.role === 'central') {
-    // 超管（系统管理员/开发者）：看全部订单。
-    if (typeof isAdmin === 'function' && isAdmin(profile)) {
+    // 超管（系统管理员）与公司运营负责人（王洁舒）：看全公司订单。
+    if ((typeof isAdmin === 'function' && isAdmin(profile)) || (typeof perm.isOpsLead === 'function' && perm.isOpsLead(profile))) {
       orders.forEach(function (o) { if (o && o.id) ids.add(o.id); });
       return ids;
     }

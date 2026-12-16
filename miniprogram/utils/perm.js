@@ -106,9 +106,13 @@ function caps(role) {
 // 超级管理员：账号 id 在这里列出的，可查看全量订单（默认查看范围外的门店/他人订单）。
 // 只有系统管理员/开发者本人，普通中台（含各合同审批人）都不在列。
 const ADMIN_IDS = ['LiuPeng'];
+const OPS_LEAD_IDS = ['WangJieShu'];
 
 function isAdmin(me) {
   return !!me && me.role === 'central' && ADMIN_IDS.indexOf(String(me.id || '')) >= 0;
+}
+function isOpsLead(me) {
+  return !!me && me.role === 'central' && OPS_LEAD_IDS.indexOf(String(me.id || '')) >= 0;
 }
 
 // 配置管理员：可维护物资目录 / 合同上限 / 预算设置 / 审批规则。
@@ -130,7 +134,7 @@ function catalogManageType(me) {
 function can(me, cap) {
   if (!me || !me.role) return false;
   // 全量订单查看：仅超管具备，不随角色开放。
-  if (cap === 'order.viewAll') return isAdmin(me);
+  if (cap === 'order.viewAll') return isAdmin(me) || isOpsLead(me);
   if (cap === 'budget.config') return isConfigAdmin(me);
   if (cap === 'catalog.manage') return !!catalogManageType(me);
   return caps(me.role).indexOf(cap) >= 0;
@@ -188,5 +192,5 @@ function guard(me, cap, redirectHome) {
 
 module.exports = {
   CAPS, ROLE_META, TABS, ENTRY_META, ADMIN_IDS,
-  caps, can, isAdmin, isConfigAdmin, catalogManageType, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
+  caps, can, isAdmin, isOpsLead, isConfigAdmin, catalogManageType, CONFIG_ADMIN_IDS, roleMeta, tabs, homeEntries, purchaseContext, isDepartmentFlow, guard
 };
