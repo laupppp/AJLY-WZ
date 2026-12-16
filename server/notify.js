@@ -396,11 +396,17 @@ function buildDigestCsv(supplier, orders) {
     '订单号', '快递公司', '快递单号'
   ]];
   let seq = 0;
+  let totalQty = 0;
+  let totalAmt = 0;
   (orders || []).forEach(function (o) {
     const ls = linesOf(o, supplier);
     const date = (o.createdAt || o.stageStartedAt || o.created || '').slice(0, 10);
     ls.forEach(function (l) {
       seq += 1;
+      const q = Number(l.qty || 0);
+      const amt = q * Number(l.price || 0);
+      totalQty += q;
+      totalAmt += amt;
       rows.push([
         seq,
         date,
@@ -411,7 +417,7 @@ function buildDigestCsv(supplier, orders) {
         [l.spec, l.custom].filter(Boolean).join('；'),
         money(l.price),
         l.qty,
-        money(Number(l.qty || 0) * Number(l.price || 0)),
+        money(amt),
         o.address || '',
         o.receiver || '',
         o.phone || '',
@@ -422,6 +428,9 @@ function buildDigestCsv(supplier, orders) {
       ]);
     });
   });
+  if (seq > 0) {
+    rows.push(['合计', '', '', '', '', '共 ' + seq + ' 项明细', '', '', totalQty, money(totalAmt), '', '', '', '', '', '', '']);
+  }
   const csv = rows.map(function (r) {
     return r.map(function (cell) {
       const s = String(cell === undefined || cell === null ? '' : cell);
