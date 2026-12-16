@@ -72,16 +72,17 @@ function put(DB, actor, input) {
   const cc = String(input.cc || '').trim().slice(0, 300);
   const contact = String(input.contact || '').trim().slice(0, 40);
   if (!supplier) throw new Error('供应商名称不能为空');
-  if (!validEmail(email)) throw new Error('收件邮箱格式不正确');
+  const emailList = parseEmails(email);
+  if (!emailList.length || emailList.some(function (x) { return !validEmail(x); })) throw new Error('收件邮箱格式不正确，多个邮箱请用逗号分隔');
   const ccList = parseEmails(cc);
-  if (ccList.some(function (x) { return !validEmail(x); })) throw new Error('抄送邮箱格式不正确');
+  if (ccList.some(function (x) { return !validEmail(x); })) throw new Error('抄送邮箱格式不正确，多个邮箱请用逗号分隔');
   const enabled = input.enabled === undefined ? true : !!input.enabled;
   const now = new Date().toISOString();
   DB.prepare(`INSERT INTO supplier_emails (supplier,email,contact,cc,enabled,updatedAt,updatedBy)
     VALUES (?,?,?,?,?,?,?)
     ON CONFLICT(supplier) DO UPDATE SET email=excluded.email,contact=excluded.contact,cc=excluded.cc,
       enabled=excluded.enabled,updatedAt=excluded.updatedAt,updatedBy=excluded.updatedBy`)
-    .run(supplier, email, contact, parseEmails(cc).join(','), enabled ? 1 : 0, now, String(actor.id || ''));
+    .run(supplier, emailList.join(','), contact, ccList.join(','), enabled ? 1 : 0, now, String(actor.id || ''));
   return get(DB, supplier);
 }
 

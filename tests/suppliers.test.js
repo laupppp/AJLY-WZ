@@ -48,6 +48,24 @@ test('4. 非法邮箱被拒绝', () => {
   db.close();
 });
 
+test('4b. 收件邮箱支持多个（逗号/分号分隔），抄送可配置', () => {
+  const db = newDB();
+  const rec = suppliers.put(db, central, {
+    supplier: 'S-多邮箱',
+    email: 'a@b.com, c@d.com；e@f.com',
+    cc: 'cc1@b.com, cc2@b.com',
+    contact: '对接人'
+  });
+  assert.deepEqual(suppliers.parseEmails(rec.email), ['a@b.com', 'c@d.com', 'e@f.com'], '多个收件邮箱被规范化存储');
+  assert.deepEqual(suppliers.parseEmails(rec.cc), ['cc1@b.com', 'cc2@b.com'], '多个抄送邮箱被规范化存储');
+  const r = suppliers.recipientFor(db, 'S-多邮箱');
+  assert.deepEqual(r.to, ['a@b.com', 'c@d.com', 'e@f.com']);
+  assert.deepEqual(r.cc, ['cc1@b.com', 'cc2@b.com']);
+  // 其中一个邮箱格式错误时整体拒绝
+  assert.throws(() => suppliers.put(db, central, { supplier: 'S-坏', email: 'a@b.com, bad-email' }), /邮箱格式/);
+  db.close();
+});
+
 test('5. 发信去重与记录', () => {
   const db = newDB();
   assert.equal(suppliers.alreadySent(db, 'PO-1', 'supplier'), false);
@@ -135,22 +153,39 @@ test('8. 每日汇总发单邮件正文与 CSV 明细生成', () => {
       id: 'SQ-1001',
       createdAt: '2026-12-10T09:00:00.000Z',
       store: '萃云阁店',
+      zone: '第一战区',
       receiver: '张店长',
       phone: '13800138000',
       address: '深圳市南山区',
       due: '2026-12-12',
-      items: [{ id: 'OP-001', supplier: '运营物资供应商（演示）', name: '抽纸', spec: '200抽', unit: '箱', qty: 2, price: 125 }]
+      items: [{ id: 'OP-001', supplier: '运营物资供应商（演示）', name: '抽纸', category: '日用品', spec: '200抽', unit: '箱', qty: 2, price: 125 }]
     }
   ];
   const csv = notify.buildDigestCsv('运营物资供应商（演示）', orders).toString('utf8');
-  assert.ok(csv.startsWith('\uFEFF订单号,下单时间,门店/部门'));
+  assert.ok(csv.startsWith('\uFEFF序号,下单日期,战区,门店名称'));
+  assert.ok(csv.includes('物资类型'));
+  assert.ok(csv.includes('尺码和颜色备注项'));
+  assert.ok(csv.includes('采购单价（自动计算）'));
+  assert.ok(csv.includes('总计（自动计算）'));
   assert.ok(csv.includes('SQ-1001'));
+  assert.ok(csv.includes('第一战区'));
+  assert.ok(csv.includes('日用品'));
   assert.ok(csv.includes('250.00'));
+  assert.ok(csv.includes('快递公司,快递单号'));
 
   const body = notify.buildDigestBody('运营物资供应商（演示）', orders, 0, '李经理', 0, '2026-12-11');
   assert.ok(body.includes('2026-12-11'));
   assert.ok(body.includes('共 1 笔订单'));
   assert.ok(body.includes('¥250.00'));
+
+  const html = notify.buildDigestHtmlBody('运营物资供应商（演示）', orders, 0, '李经理', 0, '2026-12-11', '王对接');
+  assert.ok(html.includes('<table'));
+  assert.ok(html.includes('订单号'));
+  assert.ok(html.includes('SQ-1001'));
+  assert.ok(html.includes('抽纸'));
+  assert.ok(html.includes('¥250.00'));
+  assert.ok(html.includes('本批汇总金额'));
+  assert.ok(html.includes('王对接'));
 });
 
 test('9. 汇总 CSV 包含快递回执列与到货异常邮件正文生成', () => {

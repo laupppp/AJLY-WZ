@@ -13825,7 +13825,7 @@ module.exports = {
           if (!supplier || !email) { msg('#sup-msg', '请选择供应商并填写邮箱'); return; }
           supSave.disabled = true;
           Remote.adminRequest('/api/suppliers', {
-            supplier: supplier, email: email, contact: val('#sup-contact'), enabled: true
+            supplier: supplier, email: email, cc: val('#sup-cc'), contact: val('#sup-contact'), enabled: true
           }).then(function () {
             msg('#sup-msg', '已保存 ' + supplier + ' 的收件邮箱');
             notifyData = null; render();
@@ -13844,7 +13844,8 @@ module.exports = {
               }
               sel.value = rec.supplier;
             }
-            const em = root.querySelector('#sup-email'); if (em) em.value = rec.email;
+            const em = root.querySelector('#sup-email'); if (em) em.value = rec.email || '';
+            const ccEl = root.querySelector('#sup-cc'); if (ccEl) ccEl.value = rec.cc || '';
             const ct = root.querySelector('#sup-contact'); if (ct) ct.value = rec.contact || '';
             msg('#sup-msg', '已载入 ' + name + '，修改后点保存');
           };
@@ -14701,13 +14702,14 @@ module.exports = {
         return '<tr>' +
           '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + UI.esc(s.supplier) + '</td>' +
           '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + UI.esc(s.email || '—') + '</td>' +
+          '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + UI.esc(s.cc || '—') + '</td>' +
           '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + UI.esc(s.contact || '—') + '</td>' +
           '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2)">' + (s.enabled ? '<span class="pill good">启用</span>' : '<span class="pill">停用</span>') + '</td>' +
           '<td style="padding:6px 8px;border-bottom:.5px solid var(--line-2);white-space:nowrap">' +
             '<button class="btn ghost sm" data-edit-supplier="' + UI.esc(s.supplier) + '">编辑</button> ' +
             '<button class="btn ghost sm" data-del-supplier="' + UI.esc(s.supplier) + '">删除</button>' +
           '</td></tr>';
-      }).join('') : '<tr><td colspan="5" class="tiny muted" style="padding:14px;text-align:center">还没有配置供应商邮箱，点下方按钮添加</td></tr>';
+      }).join('') : '<tr><td colspan="6" class="tiny muted" style="padding:14px;text-align:center">还没有配置供应商邮箱，点下方按钮添加</td></tr>';
 
       const logRows = logs.length ? logs.slice(0, 20).map(function (l) {
         const tone = l.status === 'ok' ? 'good' : (l.status === 'error' ? 'bad' : '');
@@ -14757,6 +14759,7 @@ module.exports = {
             '<div class="field"><div class="label">授权码' + (configured ? '（留空表示不修改）' : '') + '</div><input class="input" id="mail-pass" type="password" placeholder="SMTP 授权码"></div>' +
           '</div>' +
           '<div class="field mt8"><div class="label">发件人显示名</div><input class="input" id="mail-name" value="' + UI.esc(mailCfg && mailCfg.fromName || '安居乐寓物资采购') + '"></div>' +
+          '<div class="tiny muted mt8">发往某供应商的邮件，收件人取其「收件邮箱」，并抄送该供应商配置的「抄送邮箱」（如对接人）。两类邮箱都可填多个，用逗号或分号分隔；合同里配置的对接人邮箱也会一并抄送。</div>' +
           '<div class="row mt12" style="gap:8px;flex-wrap:wrap">' +
             '<button class="btn primary" type="button" id="mail-save">保存邮件设置</button>' +
             '<button class="btn ghost" type="button" id="mail-verify">测试连接</button>' +
@@ -14770,12 +14773,14 @@ module.exports = {
           '<div class="tiny muted">下单通知按供应商抬头分别发送。请填写各供应商的接单邮箱，可填多个（逗号分隔）；不填或停用的供应商不会收到邮件。</div>' +
           '<table style="width:100%;margin-top:10px;font-size:13px">' +
             '<thead><tr><th style="text-align:left;padding:6px 8px">供应商</th><th style="text-align:left;padding:6px 8px">收件邮箱</th>' +
+            '<th style="text-align:left;padding:6px 8px">抄送邮箱</th>' +
             '<th style="text-align:left;padding:6px 8px">联系人</th><th style="text-align:left;padding:6px 8px">状态</th><th style="padding:6px 8px">操作</th></tr></thead>' +
             '<tbody>' + rows + '</tbody></table>' +
           '<div class="row mt12" style="gap:8px;flex-wrap:wrap;align-items:end">' +
             '<div class="field" style="flex:1;min-width:150px"><div class="label">供应商</div>' +
               '<select class="input" id="sup-select">' + supplierOptions + '</select></div>' +
             '<div class="field" style="flex:2;min-width:180px"><div class="label">收件邮箱</div><input class="input" id="sup-email" placeholder="多个用逗号分隔"></div>' +
+            '<div class="field" style="flex:2;min-width:180px"><div class="label">抄送邮箱（如对接人）</div><input class="input" id="sup-cc" placeholder="选填，多个用逗号分隔"></div>' +
             '<div class="field" style="flex:1;min-width:110px"><div class="label">联系人</div><input class="input" id="sup-contact" placeholder="选填"></div>' +
             '<button class="btn primary" type="button" id="sup-save">保存</button>' +
           '</div>' +

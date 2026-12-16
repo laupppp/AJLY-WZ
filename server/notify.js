@@ -43,6 +43,7 @@ function linesOf(order, supplier) {
     if (c && c.cloudLink) extra.push('源文件网盘：' + c.cloudLink);
     return {
       name: it.name,
+      category: it.category || '',
       spec: it.spec || '',
       unit: it.unit || '',
       qty: it.qty || 0,
@@ -385,26 +386,37 @@ async function notifySupplierRecon(DB, DATA, recon) {
   return { ok: true, to: recipient.to, reconId: recon.id };
 }
 
+/* 汇总附件 CSV：列结构对齐《安居乐寓增值服务物资采购下单》标准下单表，供应商可直接回填物流。
+ * 序号 / 日期 / 战区 / 门店 / 物资类型 / 物资名称 / 尺码颜色备注 / 采购单价 / 采购数量 /
+ * 总计 / 收货地址 / 收货人 / 联系电话 / 备注 + 末尾追加：订单号 / 快递公司 / 快递单号（回执用）。 */
 function buildDigestCsv(supplier, orders) {
-  const rows = [['订单号', '下单时间', '门店/部门', '收货人', '联系电话', '收货地址', '期望到货', '物资名称', '规格/选项', '数量', '单位', '单价', '小计', '备注', '快递公司', '快递单号']];
+  const rows = [[
+    '序号', '下单日期', '战区', '门店名称', '物资类型', '物资名称', '尺码和颜色备注项',
+    '采购单价（自动计算）', '采购数量', '总计（自动计算）', '收货地址', '收货人', '联系电话', '备注',
+    '订单号', '快递公司', '快递单号'
+  ]];
+  let seq = 0;
   (orders || []).forEach(function (o) {
     const ls = linesOf(o, supplier);
+    const date = (o.createdAt || o.stageStartedAt || o.created || '').slice(0, 10);
     ls.forEach(function (l) {
+      seq += 1;
       rows.push([
-        o.id || '',
-        (o.createdAt || o.stageStartedAt || '').slice(0, 19).replace('T', ' '),
+        seq,
+        date,
+        o.zone || o.region || '',
         o.store || o.department || '',
-        o.receiver || '',
-        o.phone || '',
-        o.address || '',
-        o.due || '',
+        l.category || '',
         l.name || '',
         [l.spec, l.custom].filter(Boolean).join('；'),
-        l.qty,
-        l.unit || '',
         money(l.price),
+        l.qty,
         money(Number(l.qty || 0) * Number(l.price || 0)),
+        o.address || '',
+        o.receiver || '',
+        o.phone || '',
         o.note || '',
+        o.id || '',
         '',
         ''
       ]);
@@ -444,6 +456,71 @@ function buildDigestBody(supplier, orders, attachCount, contact, skippedCount, d
   text.push('');
   text.push('如有疑问请直接回复邮件或联系运营管理部。');
   return text.join('\n');
+}
+
+/* 每日汇总邮件 HTML 正文（表格版）：每个订单一个区块，含收货信息 + 商品明细表格。
+ * 与逐单 buildHtmlBody 样式一致；邮件客户端内联样式，颜色写死为中性浅色。 */
+function buildDigestHtmlBody(supplier, orders, attachCount, contact, skippedCount, dateLabel, contractContact) {
+  const cell = 'padding:8px;border:1px solid #e3e3e3;font-size:13px;';
+  const th = cell + 'background:#f5f5f5;text-align:left;font-weight:600;';
+  let totalAmt = 0;
+  const sections = orders.map(function (o, idx) {
+    const ls = linesOf(o, supplier);
+    const subAmt = ls.reduce(function (s, l) { return s + Number(l.qty || 0) * Number(l.price || 0); }, 0);
+    totalAmt += subAmt;
+    const info = [
+      ['收货方', esc(o.store || o.department || '-')],
+      ['收货人', esc(o.receiver || '-')],
+      ['联系电话', esc(o.phone || '-')],
+      ['收货地址', esc(o.address || '-')]
+    ];
+    const infoTable = function (rows) {
+      return '<table style="border-collapse:collapse;width:100%;font-size:13px">' + rows.map(function (kv) {
+        return '<tr><td style="padding:3px 10px 3px 0;color:#888;white-space:nowrap;width:60px">' + kv[0] +
+          '</td><td style="padding:3px 0">' + kv[1] + '</td></tr>';
+      }).join('') + '</table>';
+    };
+    const rows = ls.map(function (l, i) {
+      return '<tr>' +
+        '<td style="' + cell + 'text-align:center;color:#999;width:30px">' + (i + 1) + '</td>' +
+        '<td style="' + cell + '">' + esc(l.name) +
+          (l.custom ? '<div style="color:#888;font-size:12px;margin-top:2px">' + esc(l.custom) + '</div>' : '') + '</td>' +
+        '<td style="' + cell + '">' + esc(l.spec || '-') + '</td>' +
+        '<td style="' + cell + 'text-align:right;white-space:nowrap">' + esc(l.qty) + ' ' + esc(l.unit) + '</td>' +
+        '<td style="' + cell + 'text-align:right;white-space:nowrap">¥' + money(l.price) + '</td>' +
+        '<td style="' + cell + 'text-align:right;white-space:nowrap">¥' + money(Number(l.qty || 0) * Number(l.price || 0)) + '</td>' +
+        '</tr>';
+    }).join('');
+    return '<div style="border:1px solid #e3e3e3;border-radius:6px;padding:12px 14px;margin-bottom:14px">' +
+      '<div style="font-weight:600;margin-bottom:8px">' + (idx + 1) + '. 订单号：' + esc(o.id) +
+        '<span style="float:right;font-weight:600">金额：¥' + money(subAmt) + '</span></div>' +
+      '<table style="border-collapse:collapse;width:100%;font-size:13px;margin-bottom:10px"><tr>' +
+        '<td style="width:50%;vertical-align:top;padding-right:12px">' + infoTable(info.slice(0, 2)) + '</td>' +
+        '<td style="width:50%;vertical-align:top;padding-left:12px">' + infoTable(info.slice(2)) + '</td>' +
+      '</tr></table>' +
+      '<table style="border-collapse:collapse;width:100%;font-size:13px">' +
+        '<thead><tr>' +
+          '<th style="' + th + 'text-align:center;width:30px">#</th>' +
+          '<th style="' + th + '">物资名称</th>' +
+          '<th style="' + th + '">规格</th>' +
+          '<th style="' + th + 'text-align:right">数量</th>' +
+          '<th style="' + th + 'text-align:right">单价</th>' +
+          '<th style="' + th + 'text-align:right">小计</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody>' +
+      '</table>' +
+    '</div>';
+  }).join('');
+  return '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'Microsoft YaHei\',sans-serif;font-size:14px;color:#333;line-height:1.6;max-width:680px">' +
+    '<p style="margin:0 0 12px">' + (contact ? esc(contact) + '，您好：' : '您好：') + '</p>' +
+    '<p style="margin:0 0 16px">以下为 ' + esc(dateLabel || '今日') + ' 汇总的采购下单明细（共 ' + orders.length + ' 笔订单），请查收并安排备货发货：</p>' +
+    sections +
+    '<p style="text-align:right;font-weight:600;margin:6px 0 16px">本批汇总金额：¥' + money(totalAmt) + '</p>' +
+    '<p style="margin:0 0 8px;color:#666">详细下单明细见附件 CSV 表格。</p>' +
+    (attachCount > 0 ? '<p style="margin:0 0 8px;color:#666">随邮件附上印刷品画面源文件共 ' + attachCount + ' 个，请注意查收。</p>' : '') +
+    (skippedCount > 0 ? '<p style="margin:0 0 8px;color:#666">另有 ' + skippedCount + ' 个大体积源文件超过邮件附件上限，请联系运营管理部获取。</p>' : '') +
+    (contractContact ? '<p style="margin:0 0 8px;color:#666">合同对接人：' + esc(contractContact) + '（发货相关事宜亦可与运营管理部联系）</p>' : '') +
+    '<p style="margin:16px 0 0;color:#666">如有疑问请直接回复邮件或联系运营管理部。</p>' +
+    '</div>';
 }
 
 function markOrderMailSent(DB, orderId) {
@@ -509,12 +586,14 @@ async function notifySupplierDailyDigest(DB, DATA, opts) {
     const subject = '【每日采购下单汇总】' + dateLabel + ' · ' + supplier + '（共 ' + supOrders.length + ' 单）';
     const ct = contractContactFor(supplier);
     const body = withContactSignature(buildDigestBody(supplier, supOrders, attachCount, recipient.contact, skippedCount, dateLabel), ct.contact);
+    const html = buildDigestHtmlBody(supplier, supOrders, attachCount, recipient.contact, skippedCount, dateLabel, ct.contact);
     try {
       await mailer.send(DATA, {
         to: recipient.to,
         cc: mergedCc(recipient.cc, ct.emails),
         subject: subject,
         text: body,
+        html: html,
         attachments: attachments
       });
       supOrders.forEach(function (ord) {
@@ -598,6 +677,7 @@ module.exports = {
   buildReconCsv: buildReconCsv,
   buildDigestCsv: buildDigestCsv,
   buildDigestBody: buildDigestBody,
+  buildDigestHtmlBody: buildDigestHtmlBody,
   buildIssueBody: buildIssueBody,
   notifySupplierOrder: notifySupplierOrder,
   notifySupplierCancel: notifySupplierCancel,

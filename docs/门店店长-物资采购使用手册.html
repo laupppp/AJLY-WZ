@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安居乐寓 · 门店店长物资采购使用手册</title>
+<style>
+  :root{
+    --brand:#1a5fb4; --brand-d:#154b8f; --brand-l:#e8f1fb;
+    --teal:#0e8a7d; --teal-l:#e4f5f2;
+    --amber:#b8860b; --amber-l:#fdf4dd;
+    --red:#c62828; --red-l:#fdeaea;
+    --ink:#1f2733; --sub:#5b6675; --mute:#8b95a3;
+    --line:#e4e9f0; --bg:#f5f7fa; --card:#fff;
+    --radius:16px; --shadow:0 4px 20px rgba(26,60,110,.07);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.7;font-size:15px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:860px;margin:0 auto;padding:0 16px 80px}
+
+  /* 封面 */
+  .hero{
+    background:linear-gradient(135deg,#1a5fb4 0%,#0e8a7d 100%);
+    color:#fff;border-radius:0 0 28px 28px;padding:44px 24px 34px;
+    text-align:center;box-shadow:var(--shadow);position:relative;overflow:hidden;
+  }
+  .hero::after{
+    content:"";position:absolute;width:220px;height:220px;border-radius:50%;
+    background:rgba(255,255,255,.08);right:-60px;top:-80px;
+  }
+  .hero .badge{
+    display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);
+    padding:4px 14px;border-radius:20px;font-size:12px;letter-spacing:1px;margin-bottom:16px;
+  }
+  .hero h1{font-size:27px;font-weight:800;letter-spacing:.5px;line-height:1.4}
+  .hero p{margin-top:10px;font-size:14px;opacity:.92}
+  .hero .meta{margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .hero .meta span{background:rgba(255,255,255,.15);padding:5px 13px;border-radius:8px;font-size:12.5px}
+
+  /* 目录 */
+  .toc{
+    background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
+    padding:18px 20px;margin:22px 0;display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px;
+  }
+  .toc a{color:var(--brand);text-decoration:none;font-size:13.5px;padding:6px 8px;border-radius:8px;display:flex;align-items:center;gap:8px}
+  .toc a:hover{background:var(--brand-l)}
+  .toc a b{background:var(--brand-l);width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+
+  /* 章节 */
+  section{margin:26px 0}
+  .sec-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .sec-head .no{
+    width:34px;height:34px;border-radius:10px;background:var(--brand);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex:none;
+  }
+  .sec-head h2{font-size:19px;font-weight:800}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px 22px;margin-bottom:14px}
+  .muted{color:var(--sub)}
+  .small{font-size:13px}
+  .tip{background:var(--brand-l);border-left:4px solid var(--brand);padding:12px 16px;border-radius:0 10px 10px 0;font-size:13.5px;color:#24425f;margin:12px 0}
+  .tip.warn{background:var(--amber-l);border-color:var(--amber);color:#6b5008}
+  .tip.danger{background:var(--red-l);border-color:var(--red);color:#8c2020}
+  .tip.teal{background:var(--teal-l);border-color:var(--teal);color:#0b5c54}
+
+  /* 登录卡 */
+  .entry-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .entry{border:1px solid var(--line);border-radius:12px;padding:16px;text-align:center}
+  .entry .ic{font-size:30px}
+  .entry h4{margin:6px 0;font-size:15px}
+  .entry p{font-size:12.5px;color:var(--sub)}
+  .url-box{background:#0f1c2e;color:#7ee0c5;padding:12px 16px;border-radius:10px;font-family:monospace;font-size:14px;word-break:break-all;margin-top:6px}
+  .url-box small{display:block;color:#9fb0c5;font-family:inherit;font-size:11px;margin-bottom:3px}
+
+  /* 功能入口 */
+  .fn-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .fn{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;gap:12px;align-items:flex-start}
+  .fn .ic{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
+  .fn h4{font-size:14.5px}
+  .fn p{font-size:12px;color:var(--sub);margin-top:2px}
+
+  /* 时间线步骤 */
+  .steps{position:relative;padding-left:6px}
+  .step{display:flex;gap:16px;padding-bottom:22px;position:relative}
+  .step:not(:last-child)::before{content:"";position:absolute;left:17px;top:38px;bottom:0;width:2px;background:var(--line)}
+  .step .n{width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;z-index:1}
+  .step .body{padding-top:4px}
+  .step h4{font-size:15.5px;margin-bottom:4px}
+  .step p{font-size:13.5px;color:var(--sub)}
+  .step .sub{background:var(--bg);border-radius:8px;padding:8px 12px;font-size:12.5px;margin-top:8px;color:#3f4a5a}
+
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--brand-l);color:var(--brand-d);font-weight:700;font-size:13px}
+  tr:last-child td{border-bottom:none}
+  .pill{display:inline-block;padding:2px 9px;border-radius:12px;font-size:11.5px;font-weight:700;white-space:nowrap}
+  .pill.b{background:var(--brand-l);color:var(--brand-d)}
+  .pill.t{background:var(--teal-l);color:var(--teal)}
+  .pill.a{background:var(--amber-l);color:var(--amber)}
+  .pill.r{background:var(--red-l);color:var(--red)}
+
+  /* 审批流 */
+  .flow{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+  .flow .node{background:var(--brand);color:#fff;padding:6px 12px;border-radius:8px;font-size:12.5px;font-weight:600}
+  .flow .node.last{background:var(--teal)}
+  .flow .arr{color:var(--mute);font-weight:700}
+  .chain-item{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+  .chain-item .cat{font-weight:700;font-size:14.5px;margin-bottom:2px}
+  .chain-item .note{font-size:12.5px;color:var(--sub);margin-top:6px}
+
+  /* 物资网格 */
+  .goods{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .good{border:1px solid var(--line);border-radius:11px;padding:12px 14px;display:flex;align-items:center;gap:10px}
+  .good .ic{font-size:24px}
+  .good .nm{font-size:13.5px;font-weight:600}
+  .good .pr{font-size:12.5px;color:var(--red);font-weight:700}
+
+  /* FAQ */
+  details{border:1px solid var(--line);border-radius:11px;padding:0 16px;margin-bottom:9px;background:var(--card)}
+  summary{cursor:pointer;font-weight:600;font-size:14px;padding:13px 0;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";color:var(--brand);font-size:20px;font-weight:400;flex:none}
+  details[open] summary::after{content:"−"}
+  details .ans{font-size:13.5px;color:var(--sub);padding:0 0 14px;line-height:1.75}
+
+  /* 页脚 */
+  .foot{text-align:center;color:var(--mute);font-size:12px;margin-top:36px;padding-top:20px;border-top:1px solid var(--line)}
+  .foot b{color:var(--brand)}
+
+  @media(max-width:560px){
+    .hero{padding:36px 18px 28px;border-radius:0 0 22px 22px}
+    .hero h1{font-size:22px}
+    .toc{grid-template-columns:1fr}
+    .entry-grid,.fn-grid,.goods{grid-template-columns:1fr}
+    .card{padding:16px}
+    table{font-size:12.5px}
+    th,td{padding:9px 8px}
+  }
+  @media print{
+    body{background:#fff;font-size:12px}
+    .hero{border-radius:0;box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .card,.toc{box-shadow:none;border:1px solid var(--line)}
+    section{break-inside:avoid}
+    .toc{display:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <span class="badge">门店店长 · 培训宣贯版</span>
+  <h1>物资采购系统<br>使用手册</h1>
+  <p>从登录下单到收货验收，一篇讲清店长要用的全部功能</p>
+  <div class="meta">
+    <span>📱 手机 / 企业微信内使用</span>
+    <span>🏬 仅限本门店</span>
+    <span>📅 2026.12 更新</span>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <nav class="toc">
+    <a href="#s1"><b>1</b>怎么登录系统</a>
+    <a href="#s2"><b>2</b>首页四个功能</a>
+    <a href="#s3"><b>3</b>如何下单（重点）</a>
+    <a href="#s4"><b>4</b>审批流程说明</a>
+    <a href="#s5"><b>5</b>现在能订什么</a>
+    <a href="#s6"><b>6</b>查订单与收货</a>
+    <a href="#s7"><b>7</b>预算怎么算</a>
+    <a href="#s8"><b>8</b>常见问题</a>
+  </nav>
+
+  <!-- 1 登录 -->
+  <section id="s1">
+    <div class="sec-head"><span class="no">1</span><h2>怎么登录系统</h2></div>
+    <div class="card">
+      <p style="margin-bottom:12px">在<b>企业微信内置浏览器</b>中打开系统，或直接用浏览器访问：</p>
+      <div class="url-box"><small>系统访问地址</small>https://purchase.szajly.com</div>
+      <div class="entry-grid" style="margin-top:16px">
+        <div class="entry">
+          <div class="ic">💬</div>
+          <h4>企业微信扫码 / 免登录</h4>
+          <p>在企业微信里点开通知卡片，自动登录直达审批/订单页；也可在登录页点"企业微信扫码登录"</p>
+        </div>
+        <div class="entry">
+          <div class="ic">🔑</div>
+          <h4>账号密码登录</h4>
+          <p>输入管理员分发的账号和密码。忘了密码请联系运营管理部重置</p>
+        </div>
+      </div>
+      <div class="tip teal" style="margin-bottom:0">✅ 登录后首页会显示你的身份和"本店预算占用"，确认门店名无误再下单。</div>
+    </div>
+  </section>
+
+  <!-- 2 首页功能 -->
+  <section id="s2">
+    <div class="sec-head"><span class="no">2</span><h2>首页四个功能</h2></div>
+    <div class="card">
+      <div class="fn-grid">
+        <div class="fn"><div class="ic" style="background:var(--brand-l)">🛒</div><div><h4>采购下单</h4><p>选物资、填收货信息、提交订单</p></div></div>
+        <div class="fn"><div class="ic" style="background:#eef0fb">📋</div><div><h4>我的订单</h4><p>查看本店所有订单及状态</p></div></div>
+        <div class="fn"><div class="ic" style="background:var(--teal-l)">📷</div><div><h4>收货验收</h4><p>货到后确认收货、反馈异常</p></div></div>
+        <div class="fn"><div class="ic" style="background:#f0f2f5">🗂️</div><div><h4>草稿箱</h4><p>暂存未提交的订单，稍后继续</p></div></div>
+      </div>
+      <div class="tip" style="margin-bottom:0">店长只能看到和操作<b>本门店</b>的数据。如需查看整个战区，需由运营官账号登录。</div>
+    </div>
+  </section>
+
+  <!-- 3 下单 -->
+  <section id="s3">
+    <div class="sec-head"><span class="no">3</span><h2>如何下单（重点）</h2></div>
+    <div class="card">
+      <div class="steps">
+        <div class="step">
+          <div class="n">1</div>
+          <div class="body">
+            <h4>进入"采购下单"，挑选物资</h4>
+            <p>从物资目录选择需要的物资，填写数量。当前可订物资见第 5 节。</p>
+            <div class="sub">💡 系统会实时算出本单金额和审批路径，边填边看。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">2</div>
+          <div class="body">
+            <h4>填写收货信息</h4>
+            <p><b>收货人、联系电话、收货地址</b>为必填。可点"从通讯录选择"复用上次保存的联系人和地址，勾选"保存到常用通讯录"下次自动带出。</p>
+            <div class="sub">期望到货、采购用途、备注为选填；增值服务单的"期望到货"会显示为"期望活动日期"。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">3</div>
+          <div class="body">
+            <h4>确认审批路径与预算</h4>
+            <p>页面会显示本单走哪条审批链、占用哪个费用科目、门店还剩多少可用额度。超预算时需填写"超预算说明"（至少 4 个字）。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">4</div>
+          <div class="body">
+            <h4>提交或存草稿</h4>
+            <p>确认无误点<b>"提交订单"</b>；暂时不提交可点"存草稿"，稍后在草稿箱继续编辑。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">5</div>
+          <div class="body">
+            <h4>等审批，跟踪进度</h4>
+            <p>提交后依次经过战区负责人、中台审批；审批通过由系统汇总邮件通知供应商发货。进度可在"我的订单"里随时查看。</p>
+          </div>
+        </div>
+      </div>
+      <div class="tip danger" style="margin-bottom:0">⚠️ <b>一张订单只能包含同一类物料</b>（印刷品 / 社群活动 / 客诉 / 增值服务）。不同类别请分开下单，否则系统会拦截提交。</div>
+    </div>
+  </section>
+
+  <!-- 4 审批流 -->
+  <section id="s4">
+    <div class="sec-head"><span class="no">4</span><h2>审批流程说明</h2></div>
+    <div class="card">
+      <p style="margin-bottom:12px">所有门店订单都<b>先经本战区负责人审核</b>，再按物料类别走对应中台审批。审批与订单金额无关，只看物料类别。</p>
+      <div class="chain-item">
+        <div class="cat">🛍️ 增值服务 <span class="pill t">创收，不占预算</span></div>
+        <div class="flow"><span class="node">门店下单</span><span class="arr">→</span><span class="node">战区负责人</span><span class="arr">→</span><span class="node">谢文涛</span><span class="arr">→</span><span class="node last">供应商发货</span></div>
+        <div class="note">门店采购后自行售卖创收，不占用门店费用预算。</div>
+      </div>
+      <div class="chain-item">
+        <div class="cat">🖨️ 印刷品物料 <span class="pill b">营销预算</span></div>
+        <div class="flow"><span class="node">门店下单</span><span class="arr">→</span><span class="node">战区负责人</span><span class="arr">→</span><span class="node">刘鹏</span><span class="arr">→</span><span class="node last">供应商发货</span></div>
+        <div class="note">海报、折页、展架等；定制画面源文件随邮件附上。</div>
+      </div>
+      <div class="chain-item">
+        <div class="cat">🎪 社群活动物资 <span class="pill b">社群活动预算</span></div>
+        <div class="flow"><span class="node">门店下单</span><span class="arr">→</span><span class="node">战区负责人</span><span class="arr">→</span><span class="node">李华</span><span class="arr">→</span><span class="node last">供应商发货</span></div>
+      </div>
+      <div class="chain-item">
+        <div class="cat">🛠️ 客诉维护物资 <span class="pill b">客诉预算</span></div>
+        <div class="flow"><span class="node">门店下单</span><span class="arr">→</span><span class="node">战区负责人</span><span class="arr">→</span><span class="node last">供应商发货</span></div>
+        <div class="note"><b>预算内</b>战区审核通过即直接发货；<b>超预算</b>才转指定中台（刘鹏）核定追加额度。</div>
+      </div>
+      <div class="tip" style="margin-bottom:0">⏱️ 每个审批节点的处理时效为 <b>24 小时</b>，超时会进入预警。系统每天 16:00 自动汇总待发订单，邮件通知供应商。</div>
+    </div>
+  </section>
+
+  <!-- 5 在售物资 -->
+  <section id="s5">
+    <div class="sec-head"><span class="no">5</span><h2>现在能订什么</h2></div>
+    <div class="card">
+      <div class="tip warn" style="margin-top:0">📌 目前印刷品、客诉、社群活动等品类的合同尚未签订，已统一<b>下架</b>；待正式合同生效后再开放。当前仅<b>增值服务</b>品类在售。</div>
+      <p style="margin:12px 0">当前在售的 <b>8 个增值服务套装</b>（价格为采购价，以系统实时显示为准）：</p>
+      <div class="goods">
+        <div class="good"><span class="ic">🛏️</span><div><div class="nm">纯色床笠</div><div class="pr">¥21 / 套</div></div></div>
+        <div class="good"><span class="ic">🧴</span><div><div class="nm">生活用品组合（升级版）</div><div class="pr">¥101.4 / 套</div></div></div>
+        <div class="good"><span class="ic">🏠</span><div><div class="nm">入住省心组合</div><div class="pr">¥63.6 / 套</div></div></div>
+        <div class="good"><span class="ic">🧽</span><div><div class="nm">居家清洁组合</div><div class="pr">¥45.8 / 套</div></div></div>
+        <div class="good"><span class="ic">☀️</span><div><div class="nm">舒适睡眠双人套装（夏季）</div><div class="pr">¥138.5 / 套</div></div></div>
+        <div class="good"><span class="ic">🍂</span><div><div class="nm">舒适睡眠双人套装（秋季）</div><div class="pr">¥149.5 / 套</div></div></div>
+        <div class="good"><span class="ic">❄️</span><div><div class="nm">舒适睡眠双人套装（冬季）</div><div class="pr">¥154.5 / 套</div></div></div>
+        <div class="good"><span class="ic">⛵</span><div><div class="nm">深梦扬帆套装</div><div class="pr">¥70.5 / 套</div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 查订单与收货 -->
+  <section id="s6">
+    <div class="sec-head"><span class="no">6</span><h2>查订单与确认收货</h2></div>
+    <div class="card">
+      <p style="margin-bottom:10px"><b>我的订单</b>里可按状态筛选、搜索订单号，点订单卡片查看详情。</p>
+      <table>
+        <tr><th>状态</th><th>含义</th><th>店长要做什么</th></tr>
+        <tr><td><span class="pill a">审批中</span></td><td>正在战区 / 中台审批</td><td>等待即可，可查看进度</td></tr>
+        <tr><td><span class="pill b">待发货</span></td><td>审批通过，已通知供应商</td><td>等待供应商发货</td></tr>
+        <tr><td><span class="pill t">已发货</span></td><td>供应商已录入物流单号</td><td>留意收货，货到后确认</td></tr>
+        <tr><td><span class="pill r">到货异常</span></td><td>收货时反馈了问题</td><td>供应商会协助核查</td></tr>
+        <tr><td><span class="pill b">已完成</span></td><td>已确认收货，订单完结</td><td>无需操作</td></tr>
+      </table>
+      <div class="tip teal" style="margin-bottom:0">📦 供应商录入物流单号后，订单列表会出现<b>"确认收货"</b>按钮，核对货品无误后点击即可完结；有"再来一单"可快速复购。货有问题可在收货时反馈异常。</div>
+    </div>
+  </section>
+
+  <!-- 7 预算 -->
+  <section id="s7">
+    <div class="sec-head"><span class="no">7</span><h2>预算怎么算</h2></div>
+    <div class="card">
+      <div class="tip" style="margin-top:0">📐 <b>每个科目额度 = 管理房间数 × 科目系数</b>。例如 1000 间房 × 10 元/间 = 该科目 ¥10,000。</div>
+      <table style="margin-top:12px">
+        <tr><th>费用科目</th><th>对应物资</th><th>举例</th></tr>
+        <tr><td><b>社群活动预算</b></td><td>社群活动物资</td><td>社区活动、茶歇互动、氛围布置</td></tr>
+        <tr><td><b>客诉预算</b></td><td>客诉维护物资</td><td>客诉礼品、日常耗材、维修安全</td></tr>
+        <tr><td><b>营销预算</b></td><td>印刷品物料</td><td>海报、折页、展架、定制印刷</td></tr>
+      </table>
+      <div class="tip teal" style="margin-bottom:0">✅ <b>增值服务不占门店预算</b>——它是门店采购后自行售卖创收的项目，无需担心超预算。</div>
+    </div>
+  </section>
+
+  <!-- 8 FAQ -->
+  <section id="s8">
+    <div class="sec-head"><span class="no">8</span><h2>常见问题</h2></div>
+    <div class="card">
+      <details open>
+        <summary>为什么我提交订单时被拦截？</summary>
+        <div class="ans">常见原因：①一张单混用了不同类别的物料——请按类别分开下单；②超出门店可下单范围——请缩减数量或拆分下单；③超预算未填写说明——请补充至少 4 个字的超预算原因。</div>
+      </details>
+      <details>
+        <summary>订单提交后能撤销吗？</summary>
+        <div class="ans">在系统汇总邮件<b>发给供应商之前</b>，可联系运营管理部撤销；一旦邮件已发出，门店不可自行撤销，需由系统管理员或原审批人执行"关闭订单"，系统会自动发取消通知。所以提交前请务必核对清楚。</div>
+      </details>
+      <details>
+        <summary>供应商是怎么收到订单的？我需要通知他们吗？</summary>
+        <div class="ans">不需要。系统每天 16:00 自动把待发订单按供应商汇总，发送下单邮件 + 明细附件，并抄送合同对接人。供应商收到邮件后直接安排发货，无需你单独通知。</div>
+      </details>
+      <details>
+        <summary>货到了怎么确认？有问题怎么办？</summary>
+        <div class="ans">供应商发货并录入物流单号后，订单会出现"确认收货"按钮。核对无误点击即可完结；若数量、质量有问题，在收货时反馈"到货异常"，供应商会协助核查。</div>
+      </details>
+      <details>
+        <summary>扫码登录后没有回到我要看的页面？</summary>
+        <div class="ans">在企业微信里直接点消息通知卡片，登录后会自动跳到对应审批或订单页。若从浏览器进入，可先登录再从首页进入相应功能。</div>
+      </details>
+      <details>
+        <summary>忘记密码 / 账号无法登录怎么办？</summary>
+        <div class="ans">请联系运营管理部（刘鹏）重置密码或确认账号状态。也可改用"企业微信扫码登录"。</div>
+      </details>
+    </div>
+  </section>
+
+  <div class="foot">
+    <b>安居乐寓 · 物资采购管理系统</b><br>
+    使用问题请联系运营管理部 · 本手册随系统更新同步修订（2026.12）
+  </div>
+
+</div>
+</body>
+</html>
