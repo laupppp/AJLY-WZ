@@ -1,16 +1,17 @@
 // 费用科目与预算基数：门店某项费用额度 = 门店房间数 × 科目系数（可被中台按门店覆盖或直接定额）
 // 纯逻辑，无 wx.* 依赖，小程序与 H5 共用。
+const { STORE_ROOMS } = require('./catalog');
 const round2 = function (n) { return Math.round(Number(n || 0) * 100) / 100; };
 
 // 三项费用科目。coef 为默认系数（元/间房/年）
 const ITEMS = [
   {
-    key: 'community', name: '社群活动预算', short: '社群', coef: 10, tone: 'blue', contract: '运营物资合同',
-    desc: '运营物资合同 · 社群活动、茶歇互动与现场氛围物资'
+    key: 'community', name: '社区文化活动费', short: '社区活动', coef: 30, tone: 'blue', contract: '运营物资合同',
+    desc: '运营物资合同 · 社区文化活动、茶歇互动与现场氛围物资（2.5元/套/月）'
   },
   {
-    key: 'customer', name: '客诉预算', short: '客诉', coef: 10, tone: 'teal', contract: '运营物资合同',
-    desc: '运营物资合同 · 客诉安抚礼品、日常客户维护与运营耗材'
+    key: 'customer', name: '客户维护费', short: '客户维护', coef: 12, tone: 'teal', contract: '运营物资合同',
+    desc: '运营物资合同 · 客户维护礼品、客诉安抚与日常运营耗材（1元/套/月）'
   },
   {
     key: 'marketing', name: '营销预算', short: '营销', coef: 10, tone: 'violet', contract: '印刷品物料合同',
@@ -90,7 +91,9 @@ function normalize(cfg) {
 
 function roomsOf(cfg, store) {
   const n = cfg && cfg.rooms ? Number(cfg.rooms[store]) : NaN;
-  return isFinite(n) && n > 0 ? n : DEFAULT_ROOMS;
+  if (isFinite(n) && n > 0) return n;
+  const preset = STORE_ROOMS && Number(STORE_ROOMS[store]);
+  return isFinite(preset) && preset > 0 ? preset : DEFAULT_ROOMS;
 }
 
 // 门店科目系数：门店覆盖优先，其次全局

@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const BUDGET = require('../miniprogram/data/budget');
+const { STORE_ROOMS } = require('../miniprogram/data/catalog');
 
 const DATA = path.resolve(process.env.AJLY_DATA || path.join(__dirname, '..', '..', 'ajly-shared-data'));
 const rosterPath = path.join(DATA, 'roster-source.json');
@@ -40,7 +41,7 @@ const addedRooms = [];
 const addedBase = [];
 stores.forEach(function (s) {
   if (state.budgetConfig.rooms[s] === undefined) {
-    state.budgetConfig.rooms[s] = BUDGET.DEFAULT_ROOMS;
+    state.budgetConfig.rooms[s] = (STORE_ROOMS && STORE_ROOMS[s]) || BUDGET.DEFAULT_ROOMS;
     addedRooms.push(s);
   }
   if (state.budgetConfig.baseUsed[s] === undefined) {
